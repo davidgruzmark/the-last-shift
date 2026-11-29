@@ -36,6 +36,7 @@ import { MissionUI } from '../ui/MissionUI';
 import { PhoneManager } from '../ui/PhoneManager';
 import { PrototypeHUD } from '../ui/PrototypeHUD';
 import { SettingsUI } from '../ui/SettingsUI';
+import { DynamicPropSystem } from '../vehicles/DynamicPropSystem';
 import { VehicleManager } from '../vehicles/VehicleManager';
 import { CollisionManager } from '../world/CollisionManager';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
@@ -95,6 +96,7 @@ export class GameEngine {
   private readonly surveillance = new SurveillanceCameraSystem();
   private readonly staffingSystem: ControlRoomStaffingSystem;
   private readonly vehicleManager: VehicleManager;
+  private readonly dynamicProps: DynamicPropSystem;
   private readonly sunLight: THREE.DirectionalLight;
 
   private rafId = 0;
@@ -275,6 +277,10 @@ export class GameEngine {
     });
     this.scene.add(kfirCar.rig.root);
 
+    this.dynamicProps = new DynamicPropSystem(this.collision);
+    this.dynamicProps.populateParkingLotProps(this.worldManager.palette);
+    this.scene.add(this.dynamicProps.group);
+
     this.thirdPersonCamera = new ThirdPersonCamera(
       container.clientWidth / Math.max(1, container.clientHeight),
       this.collision,
@@ -302,6 +308,7 @@ export class GameEngine {
       this.state.graphicsQuality,
       () => this.syncOverlayState(),
     );
+    this.worldManager.setTimeOfDay(this.settingsUI.getTimeOfDay(), true);
     this.footballUI = new FootballUI(hudRoot, this.eventBus, this.footballMiniGame);
     this.applyGraphicsQuality(this.state.graphicsQuality);
 
@@ -361,6 +368,10 @@ export class GameEngine {
   private bindEvents(): void {
     this.eventBus.on('graphics:changed', ({ quality }) => {
       this.setGraphicsQuality(quality);
+    });
+
+    this.eventBus.on('timeOfDay:changed', ({ mode }) => {
+      this.worldManager.setTimeOfDay(mode);
     });
 
     this.eventBus.on('debug:toggled', () => {
@@ -669,6 +680,7 @@ export class GameEngine {
         );
       }
 
+      this.dynamicProps.update(worldDt, this.vehicleManager.getVehicles());
       this.accumulator -= PHYSICS_STEP;
       firstStep = false;
     }
@@ -723,7 +735,7 @@ export class GameEngine {
     );
 
     this.syncVisuals(rawDt * playerScale);
-    this.worldManager.updateAtmosphere(rawDt, this.state.currentZone);
+    this.worldManager.updateAtmosphere(rawDt, this.state.currentZone, this.scene);
 
     if (this.computer.isOpen()) {
       const canvases = this.interactionUI.getSurveillanceCanvases();

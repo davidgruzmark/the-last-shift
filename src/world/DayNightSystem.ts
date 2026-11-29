@@ -1,0 +1,270 @@
+import * as THREE from 'three';
+import type { WorldZoneId } from '../config/constants';
+
+export type TimeOfDay = 'day' | 'night';
+
+const DAY_SKY_COLOR = new THREE.Color(0x9bc7f0);
+const NIGHT_SKY_COLOR = new THREE.Color(0x0b1530);
+
+const DAY_HEMI_SKY = new THREE.Color(0xdceeff);
+const DAY_HEMI_GROUND = new THREE.Color(0x7d746b);
+const DAY_SUN_COLOR = new THREE.Color(0xfff6e8);
+
+const NIGHT_HEMI_SKY = new THREE.Color(0x4f74b8);
+const NIGHT_HEMI_GROUND = new THREE.Color(0x1e293b);
+const NIGHT_SUN_COLOR = new THREE.Color(0x93c5fd);
+
+const LAMP_DAY_COLOR = new THREE.Color(0xf8fafc);
+const LAMP_NIGHT_COLOR = new THREE.Color(0xfde68a);
+
+function createSkyTexture(mode: TimeOfDay): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  if (mode === 'day') {
+    grad.addColorStop(0.0, '#3b82f6');
+    grad.addColorStop(0.38, '#7dd3fc');
+    grad.addColorStop(0.65, '#bae6fd');
+    grad.addColorStop(1.0, '#e0f2fe');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Soft sun halo
+    const sunGrad = ctx.createRadialGradient(390, 62, 4, 390, 62, 48);
+    sunGrad.addColorStop(0, 'rgba(255, 252, 232, 0.98)');
+    sunGrad.addColorStop(0.35, 'rgba(254, 240, 138, 0.55)');
+    sunGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(335, 10, 110, 110);
+
+    // Subtle procedural cirrus clouds
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+    [
+      [92, 64, 58, 12],
+      [130, 60, 44, 10],
+      [250, 48, 70, 13],
+      [295, 52, 48, 9],
+      [440, 82, 54, 11],
+    ].forEach(([cx, cy, rx, ry]) => {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else {
+    grad.addColorStop(0.0, '#020617');
+    grad.addColorStop(0.45, '#0b1530');
+    grad.addColorStop(0.75, '#172554');
+    grad.addColorStop(1.0, '#1e293b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Deterministic procedural stars in upper hemisphere
+    for (let i = 0; i < 160; i++) {
+      const sx = (i * 197 + 29) % canvas.width;
+      const sy = (i * 89 + 13) % Math.floor(canvas.height * 0.58);
+      const radius = i % 7 === 0 ? 1.65 : i % 3 === 0 ? 1.15 : 0.75;
+      const alpha = i % 5 === 0 ? 0.92 : 0.6;
+      ctx.fillStyle = `rgba(241, 245, 249, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Glowing moon disc
+    const moonGlow = ctx.createRadialGradient(132, 54, 8, 132, 54, 42);
+    moonGlow.addColorStop(0, 'rgba(248, 250, 252, 0.96)');
+    moonGlow.addColorStop(0.32, 'rgba(186, 230, 253, 0.42)');
+    moonGlow.addColorStop(1, 'rgba(147, 197, 253, 0)');
+    ctx.fillStyle = moonGlow;
+    ctx.fillRect(86, 8, 94, 94);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(132, 54, 12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Coordinates outdoor Day/Night sky rendering, parking lot & employee yard lamps,
+ * and smooth zone-aware atmospheric lighting while keeping indoor store areas
+ * comfortable and Control Room dark-ops intact.
+ */
+export class DayNightSystem {
+  readonly skyGroup = new THREE.Group();
+  private readonly dayDomeMat: THREE.MeshBasicMaterial;
+  private readonly nightDomeMat: THREE.MeshBasicMaterial;
+  private readonly parkingLampLight: THREE.PointLight;
+  private readonly yardLampLight: THREE.PointLight;
+  private readonly lampMaterials: THREE.MeshStandardMaterial[] = [];
+
+  private mode: TimeOfDay = 'day';
+  private nightFactor = 0;
+  private lampsScanned = false;
+
+  constructor() {
+    this.skyGroup.name = 'SkyDomeRoot';
+
+    const dayTex = createSkyTexture('day');
+    const nightTex = createSkyTexture('night');
+
+    this.dayDomeMat = new THREE.MeshBasicMaterial({
+      ...(dayTex ? { map: dayTex } : {}),
+      color: dayTex ? 0xffffff : 0x9bc7f0,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    });
+
+    this.nightDomeMat = new THREE.MeshBasicMaterial({
+      ...(nightTex ? { map: nightTex } : {}),
+      color: nightTex ? 0xffffff : 0x0b1530,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      transparent: true,
+      opacity: 0,
+    });
+
+    const dayDome = new THREE.Mesh(new THREE.SphereGeometry(185, 24, 16), this.dayDomeMat);
+    dayDome.name = 'SkyDome_Day';
+    const nightDome = new THREE.Mesh(new THREE.SphereGeometry(183, 24, 16), this.nightDomeMat);
+    nightDome.name = 'SkyDome_Night';
+    this.skyGroup.add(dayDome, nightDome);
+
+    // Practical outdoor warm sodium/LED pools active only at night
+    this.parkingLampLight = new THREE.PointLight(0xffdfb0, 0, 48, 1.5);
+    this.parkingLampLight.position.set(20, 6.4, 41);
+    this.yardLampLight = new THREE.PointLight(0xffe6ba, 0, 34, 1.4);
+    this.yardLampLight.position.set(66, 6.4, 46);
+    this.skyGroup.add(this.parkingLampLight, this.yardLampLight);
+  }
+
+  setMode(mode: TimeOfDay, immediate = false): void {
+    this.mode = mode;
+    if (immediate) {
+      this.nightFactor = mode === 'night' ? 1 : 0;
+      this.nightDomeMat.opacity = this.nightFactor;
+      this.syncLampVisuals();
+    }
+  }
+
+  getMode(): TimeOfDay {
+    return this.mode;
+  }
+
+  getNightFactor(): number {
+    return this.nightFactor;
+  }
+
+  registerOutdoorLampRoot(root: THREE.Object3D): void {
+    if (this.lampsScanned) return;
+    this.lampsScanned = true;
+    root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh && obj.userData.isOutdoorLampHead) {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.material instanceof THREE.MeshStandardMaterial) {
+          this.lampMaterials.push(mesh.material);
+        }
+      }
+    });
+    this.syncLampVisuals();
+  }
+
+  update(
+    dt: number,
+    zone: WorldZoneId,
+    lights: { hemi: THREE.HemisphereLight; sun: THREE.DirectionalLight },
+    scene?: THREE.Scene,
+    lampRoot?: THREE.Object3D,
+  ): void {
+    if (lampRoot && !this.lampsScanned) {
+      this.registerOutdoorLampRoot(lampRoot);
+    }
+
+    const targetNight = this.mode === 'night' ? 1 : 0;
+    const skyBlend = 1 - Math.exp(-3.8 * dt);
+    this.nightFactor += (targetNight - this.nightFactor) * skyBlend;
+    if (Math.abs(this.nightFactor - targetNight) < 0.002) {
+      this.nightFactor = targetNight;
+    }
+
+    this.nightDomeMat.opacity = this.nightFactor;
+    this.syncLampVisuals();
+
+    // Update outdoor Scene background & fog smoothly
+    if (scene) {
+      const targetBg = DAY_SKY_COLOR.clone().lerp(NIGHT_SKY_COLOR, this.nightFactor);
+      if (scene.background instanceof THREE.Color) {
+        scene.background.copy(targetBg);
+      } else {
+        scene.background = targetBg;
+      }
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.color.copy(targetBg);
+        scene.fog.near = THREE.MathUtils.lerp(52, 46, this.nightFactor);
+        scene.fog.far = THREE.MathUtils.lerp(118, 114, this.nightFactor);
+      }
+    }
+
+    // Zone-aware atmosphere lighting:
+    // 1. Control Room ALWAYS stays dark-ops regardless of outdoor time of day
+    // 2. Parking Lot responds fully to Night sky
+    // 3. Indoor Store (Showroom / Market Hall / Warehouse / Checkout) stays comfortably illuminated in both Day & Night
+    let targetHemiIntensity: number;
+    let targetSunIntensity: number;
+    let targetHemiSky: THREE.Color;
+    let targetHemiGround: THREE.Color;
+    let targetSunColor: THREE.Color;
+
+    if (zone === 'Control Room') {
+      targetHemiIntensity = 0.36;
+      targetSunIntensity = 0.16;
+      targetHemiSky = DAY_HEMI_SKY;
+      targetHemiGround = DAY_HEMI_GROUND;
+      targetSunColor = DAY_SUN_COLOR;
+    } else if (zone === 'Parking Lot') {
+      targetHemiIntensity = THREE.MathUtils.lerp(0.94, 0.42, this.nightFactor);
+      targetSunIntensity = THREE.MathUtils.lerp(1.28, 0.44, this.nightFactor);
+      targetHemiSky = DAY_HEMI_SKY.clone().lerp(NIGHT_HEMI_SKY, this.nightFactor);
+      targetHemiGround = DAY_HEMI_GROUND.clone().lerp(NIGHT_HEMI_GROUND, this.nightFactor);
+      targetSunColor = DAY_SUN_COLOR.clone().lerp(NIGHT_SUN_COLOR, this.nightFactor);
+    } else {
+      targetHemiIntensity = THREE.MathUtils.lerp(0.92, 0.80, this.nightFactor);
+      targetSunIntensity = THREE.MathUtils.lerp(1.22, 0.88, this.nightFactor);
+      targetHemiSky = DAY_HEMI_SKY;
+      targetHemiGround = DAY_HEMI_GROUND;
+      targetSunColor = DAY_SUN_COLOR;
+    }
+
+    const lightBlend = 1 - Math.exp(-5.0 * dt);
+    lights.hemi.intensity += (targetHemiIntensity - lights.hemi.intensity) * lightBlend;
+    lights.sun.intensity += (targetSunIntensity - lights.sun.intensity) * lightBlend;
+    lights.hemi.color.lerp(targetHemiSky, lightBlend);
+    lights.hemi.groundColor.lerp(targetHemiGround, lightBlend);
+    lights.sun.color.lerp(targetSunColor, lightBlend);
+  }
+
+  private syncLampVisuals(): void {
+    const glowIntensity = THREE.MathUtils.lerp(0.25, 1.85, this.nightFactor);
+    const activeColor = LAMP_DAY_COLOR.clone().lerp(LAMP_NIGHT_COLOR, this.nightFactor);
+
+    for (const mat of this.lampMaterials) {
+      mat.emissive.copy(activeColor);
+      mat.emissiveIntensity = glowIntensity;
+    }
+
+    this.parkingLampLight.intensity = this.nightFactor * 2.4;
+    this.yardLampLight.intensity = this.nightFactor * 2.6;
+  }
+}

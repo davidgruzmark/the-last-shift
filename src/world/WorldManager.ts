@@ -14,6 +14,7 @@ import type { DialogueManager } from '../npcs/DialogueManager';
 import { NPCInteraction } from '../npcs/NPCInteraction';
 import type { CollisionManager, FloorId } from './CollisionManager';
 import { buildControlRoom } from './ControlRoomBuilder';
+import { DayNightSystem, type TimeOfDay } from './DayNightSystem';
 import { buildStoreWorld } from './EnvironmentBuilder';
 import { buildShowroomFloor2 } from './ShowroomFloor2Builder';
 import { resolveFloorRegion, WORLD_ANCHORS } from './WorldAnchors';
@@ -35,6 +36,7 @@ export class WorldManager {
   readonly root = new THREE.Group();
   readonly palette: MaterialPalette;
   readonly sunLight: THREE.DirectionalLight;
+  readonly dayNight: DayNightSystem;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly collision: CollisionManager;
   private readonly sunOffset = new THREE.Vector3(14, 24, 16);
@@ -78,6 +80,10 @@ export class WorldManager {
 
     this.root.add(this.sunLight);
     this.root.add(this.sunLight.target);
+
+    this.dayNight = new DayNightSystem();
+    this.dayNight.registerOutdoorLampRoot(this.storeWorld);
+    this.root.add(this.dayNight.skyGroup);
   }
 
   /** Populates Phase 3 doors, NPCs, collectibles, and Control Room security computer. */
@@ -190,14 +196,23 @@ export class WorldManager {
     updater?.(dt);
   }
 
-  /** Smoothly shifts ambient lighting dark inside the Control Room so monitor glow pops cleanly. */
-  updateAtmosphere(dt: number, zone: WorldZoneId): void {
-    const isDarkOps = zone === 'Control Room';
-    const targetHemi = isDarkOps ? 0.36 : 0.92;
-    const targetSun = isDarkOps ? 0.16 : 1.25;
-    const blend = 1 - Math.exp(-5.0 * dt);
-    this.hemiLight.intensity += (targetHemi - this.hemiLight.intensity) * blend;
-    this.sunLight.intensity += (targetSun - this.sunLight.intensity) * blend;
+  setTimeOfDay(mode: TimeOfDay, immediate = false): void {
+    this.dayNight.setMode(mode, immediate);
+  }
+
+  getTimeOfDay(): TimeOfDay {
+    return this.dayNight.getMode();
+  }
+
+  /** Smoothly shifts sky, outdoor lamps, Control Room dark ops, and indoor lighting. */
+  updateAtmosphere(dt: number, zone: WorldZoneId, scene?: THREE.Scene): void {
+    this.dayNight.update(
+      dt,
+      zone,
+      { hemi: this.hemiLight, sun: this.sunLight },
+      scene,
+      this.storeWorld,
+    );
   }
 
   /** Keeps directional shadows crisp around Kfir across the entire connected map. */

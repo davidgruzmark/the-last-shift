@@ -122,6 +122,13 @@ export class VehicleController implements Interactable {
     return this.speed;
   }
 
+  /** Applies gentle momentum loss after bumping a lightweight dynamic world prop. */
+  applyCollisionDrag(speedRetention: number): void {
+    const retention = THREE.MathUtils.clamp(speedRetention, 0.25, 1.0);
+    this.speed *= retention;
+    if (Math.abs(this.speed) < 0.08) this.speed = 0;
+  }
+
   getSpeedKmh(): number {
     return Math.round(Math.abs(this.speed) * 3.6);
   }

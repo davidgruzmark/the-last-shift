@@ -2,6 +2,9 @@ import { GRAPHICS_PRESETS, type GraphicsQuality } from '../config/graphicsPreset
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
 import type { LanguageCode } from '../i18n/translations';
+import type { TimeOfDay } from '../world/DayNightSystem';
+
+const TIME_STORAGE_KEY = 'kfir_time_of_day';
 
 /**
  * IKEA-styled Settings modal supporting live language switching (English / עברית),
@@ -15,6 +18,7 @@ export class SettingsUI {
 
   private open = false;
   private activeQuality: GraphicsQuality;
+  private activeTimeOfDay: TimeOfDay;
   private unsubscribers: Array<() => void> = [];
 
   constructor(
@@ -29,6 +33,7 @@ export class SettingsUI {
 
     this.eventBus = eventBus;
     this.activeQuality = initialQuality;
+    this.activeTimeOfDay = this.loadSavedTimeOfDay();
     this.onStateChange = onStateChange;
 
     this.render();
@@ -41,7 +46,24 @@ export class SettingsUI {
         this.activeQuality = quality;
         this.syncButtons();
       }),
+      this.eventBus.on('timeOfDay:changed', ({ mode }) => {
+        this.activeTimeOfDay = mode;
+        this.syncButtons();
+      }),
     );
+  }
+
+  getTimeOfDay(): TimeOfDay {
+    return this.activeTimeOfDay;
+  }
+
+  private loadSavedTimeOfDay(): TimeOfDay {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(TIME_STORAGE_KEY) : null;
+      return saved === 'night' ? 'night' : 'day';
+    } catch {
+      return 'day';
+    }
   }
 
   isOpen(): boolean {
@@ -122,6 +144,18 @@ export class SettingsUI {
           </div>
 
           <div class="settings-section">
+            <div class="settings-label">${i18n.t('settings.timeOfDayTitle')}</div>
+            <div class="settings-btn-row">
+              <button type="button" class="hud-btn settings-choice-btn" id="btn-time-day" data-time-of-day="day">
+                ${i18n.t('settings.timeOfDay.day')}
+              </button>
+              <button type="button" class="hud-btn settings-choice-btn" id="btn-time-night" data-time-of-day="night">
+                ${i18n.t('settings.timeOfDay.night')}
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-section">
             <div class="settings-label">${i18n.t('settings.displayTitle')}</div>
             <div class="settings-btn-row">
               <button type="button" class="hud-btn settings-choice-btn" id="btn-settings-fullscreen">
@@ -162,6 +196,22 @@ export class SettingsUI {
       });
 
     this.container
+      .querySelectorAll<HTMLButtonElement>('[data-time-of-day]')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.timeOfDay === 'night' ? 'night' : 'day';
+          this.activeTimeOfDay = mode;
+          try {
+            if (typeof localStorage !== 'undefined') localStorage.setItem(TIME_STORAGE_KEY, mode);
+          } catch {
+            // ignore storage errors
+          }
+          this.eventBus.emit('timeOfDay:changed', { mode });
+          this.syncButtons();
+        });
+      });
+
+    this.container
       .querySelector('#btn-settings-fullscreen')!
       .addEventListener('click', () => {
         if (!document.fullscreenElement) {
@@ -183,6 +233,11 @@ export class SettingsUI {
       .querySelectorAll<HTMLButtonElement>('[data-settings-quality]')
       .forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.settingsQuality === this.activeQuality);
+      });
+    this.container
+      .querySelectorAll<HTMLButtonElement>('[data-time-of-day]')
+      .forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.timeOfDay === this.activeTimeOfDay);
       });
   }
 }

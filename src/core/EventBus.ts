@@ -5,6 +5,7 @@ export type PlayerAnimState = 'idle' | 'walk' | 'run' | 'sprint' | 'jump';
 export interface GameEvents {
   'player:stateChanged': { state: PlayerAnimState; grounded: boolean };
   'graphics:changed': { quality: GraphicsQuality };
+  'timeOfDay:changed': { mode: 'day' | 'night' };
   'debug:toggled': { visible: boolean };
   'pointerlock:changed': { locked: boolean };
   'input:interact': Record<string, never>;

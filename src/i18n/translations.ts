@@ -91,6 +91,9 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'settings.graphics.low': 'Low',
     'settings.graphics.medium': 'Med',
     'settings.graphics.high': 'High',
+    'settings.timeOfDayTitle': 'Outdoor Sky',
+    'settings.timeOfDay.day': 'Daylight',
+    'settings.timeOfDay.night': 'Night',
     'settings.displayTitle': 'Display Mode',
 
     // Door / Computer / Ambient Collectible Prompts
@@ -529,6 +532,9 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'settings.graphics.low': 'נמוכה',
     'settings.graphics.medium': 'בינונית',
     'settings.graphics.high': 'גבוהה',
+    'settings.timeOfDayTitle': 'שמיים בחוץ',
+    'settings.timeOfDay.day': 'יום',
+    'settings.timeOfDay.night': 'לילה',
     'settings.displayTitle': 'תצוגה',
 
     // Door / Computer / Ambient Collectible Prompts

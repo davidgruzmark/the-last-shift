@@ -504,7 +504,14 @@ export function createStreetLamp(palette: MaterialPalette): PropBuildResult {
   pole.position.y = 2.6;
   const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.12), palette.metalDark);
   arm.position.set(0.45, 5.15, 0);
-  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.24), palette.lightPanel);
+  const lampMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    emissive: 0xf8fafc,
+    emissiveIntensity: 0.25,
+    roughness: 0.3,
+  });
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.24), lampMat);
+  lamp.userData.isOutdoorLampHead = true;
   lamp.position.set(0.85, 5.06, 0);
   group.add(pole, arm, lamp);
   setShadows(group);
