@@ -38,6 +38,16 @@ export interface SlopeCollider {
   enabled: boolean;
 }
 
+export interface ConveyorZone {
+  id: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  y: number;
+  conveyorVelocity: THREE.Vector3;
+}
+
 export interface MovementResult {
   position: THREE.Vector3;
   grounded: boolean;
@@ -68,6 +78,7 @@ const SLOPE_SNAP_ABOVE = 0.45;
 export class CollisionManager {
   private colliders: ColliderBox[] = [];
   private slopes: SlopeCollider[] = [];
+  private conveyorZones: ConveyorZone[] = [];
 
   addBox(
     id: string,
@@ -185,6 +196,27 @@ export class CollisionManager {
   clear(): void {
     this.colliders = [];
     this.slopes = [];
+    this.conveyorZones = [];
+  }
+
+  addConveyorZone(options: {
+    id: string;
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    y: number;
+    conveyorVelocity: THREE.Vector3;
+  }): void {
+    this.conveyorZones.push({
+      id: options.id,
+      minX: Math.min(options.minX, options.maxX),
+      maxX: Math.max(options.minX, options.maxX),
+      minZ: Math.min(options.minZ, options.maxZ),
+      maxZ: Math.max(options.minZ, options.maxZ),
+      y: options.y,
+      conveyorVelocity: options.conveyorVelocity.clone(),
+    });
   }
 
   private sampleSlopeAt(
@@ -311,7 +343,11 @@ export class CollisionManager {
     // Resolve Slope / Stair / Escalator support
     const slopeHit = this.sampleSlopeAt(nextPos.x, nextPos.z, nextPos.y, radius);
     if (slopeHit && (desiredDelta.y <= 0.08 || nextPos.y <= slopeHit.surfaceY + 0.05)) {
-      if (slopeHit.surfaceY >= nextPos.y - SLOPE_SNAP_ABOVE && (!grounded || slopeHit.surfaceY >= nextPos.y - 0.02)) {
+      const isEscalatorSlope = Boolean(slopeHit.slope.conveyorVelocity);
+      if (
+        slopeHit.surfaceY >= nextPos.y - SLOPE_SNAP_ABOVE &&
+        (!grounded || slopeHit.surfaceY >= nextPos.y - 0.02 || isEscalatorSlope)
+      ) {
         nextPos.y = slopeHit.surfaceY;
         grounded = true;
         supportingSurfaceId = slopeHit.slope.id;
@@ -334,6 +370,22 @@ export class CollisionManager {
           grounded = true;
           supportingSurfaceId = box.id;
           supportingFloor = box.surfaceMeta?.floor ?? supportingFloor;
+          break;
+        }
+      }
+    }
+
+    // Also apply flat escalator entry/exit comb-plate conveyor zones when standing flush on F1/F2 landings
+    if (!conveyorVelocity && grounded) {
+      for (const zone of this.conveyorZones) {
+        if (
+          nextPos.x >= zone.minX - radius * 0.25 &&
+          nextPos.x <= zone.maxX + radius * 0.25 &&
+          nextPos.z >= zone.minZ &&
+          nextPos.z <= zone.maxZ &&
+          Math.abs(nextPos.y - zone.y) <= 0.16
+        ) {
+          conveyorVelocity = zone.conveyorVelocity.clone();
           break;
         }
       }

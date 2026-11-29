@@ -38,6 +38,7 @@ export class WorldManager {
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly collision: CollisionManager;
   private readonly sunOffset = new THREE.Vector3(14, 24, 16);
+  private readonly storeWorld: THREE.Group;
 
   constructor(
     assets: AssetManager,
@@ -52,6 +53,7 @@ export class WorldManager {
     this.root.add(controlRoom.group);
 
     const storeWorld = buildStoreWorld(this.palette, collision);
+    this.storeWorld = storeWorld;
     this.root.add(storeWorld);
 
     const floor2Showroom = buildShowroomFloor2(this.palette, collision);
@@ -110,7 +112,7 @@ export class WorldManager {
         totalWidth: 6.0,
         height: 3.55,
         thickness: 0.14,
-        triggerRadius: 4.4,
+        triggerRadius: 8.0,
       },
       this.palette,
       this.collision,
@@ -180,6 +182,12 @@ export class WorldManager {
     interactions.register(computer);
 
     return { collectibles, computer, doors, npcs, staffDoor, staffGuards };
+  }
+
+  /** Advances animated world mechanisms (escalator steps). */
+  update(dt: number): void {
+    const updater = this.storeWorld.userData.updateEscalators as ((stepDt: number) => void) | undefined;
+    updater?.(dt);
   }
 
   /** Smoothly shifts ambient lighting dark inside the Control Room so monitor glow pops cleanly. */

@@ -179,7 +179,15 @@ export class PlayerController {
 
     const resolvedDx = this.position.x - prevX;
     const resolvedDz = this.position.z - prevZ;
-    this.actualHorizontalSpeed = dt > 1e-6 ? Math.hypot(resolvedDx, resolvedDz) / dt : 0;
+    if (!hasMoveInput && this.lastConveyorVelocity.lengthSq() > 1e-4 && Math.hypot(this.velocity.x, this.velocity.z) < 0.08) {
+      // Standing passenger riding moving escalator steps keeps calm idle stance
+      this.actualHorizontalSpeed = 0;
+    } else {
+      const conveyorDx = this.grounded ? this.lastConveyorVelocity.x * dt : 0;
+      const conveyorDz = this.grounded ? this.lastConveyorVelocity.z * dt : 0;
+      this.actualHorizontalSpeed =
+        dt > 1e-6 ? Math.hypot(resolvedDx - conveyorDx, resolvedDz - conveyorDz) / dt : 0;
+    }
 
     if (result.grounded && this.velocity.y < 0) {
       this.velocity.y = 0;

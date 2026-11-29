@@ -81,6 +81,9 @@ export function placeProp(
   rotY = 0,
   baseY = 0,
 ): void {
+  if (!prop.group.name) {
+    prop.group.name = id;
+  }
   prop.group.position.set(x, baseY, z);
   prop.group.rotation.y = rotY;
   parent.add(prop.group);

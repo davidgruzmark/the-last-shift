@@ -626,9 +626,10 @@ export class GameEngine {
       const worldDt = PHYSICS_STEP * worldScale;
       const playerDt = PHYSICS_STEP * playerScale;
 
-      // Advance moving mission obstacles/colliders & Control Room guard rotation
+      // Advance moving mission obstacles/colliders, Control Room guards & animated escalators
       this.missionProps.update(worldDt);
       this.staffingSystem.update(worldDt);
+      this.worldManager.update(worldDt);
       this.footballMiniGame.update(
         worldDt,
         this.playerController.position,

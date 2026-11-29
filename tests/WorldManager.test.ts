@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { createKfirModel } from '../src/assets/characters/KfirModel';
 import { PLAYER_CONFIG, WORLD_ZONES } from '../src/config/constants';
 import { AssetManager } from '../src/core/AssetManager';
+import { EventBus, type GameEvents } from '../src/core/EventBus';
 import type { InputState } from '../src/core/InputManager';
+import { InteractionManager } from '../src/interaction/InteractionManager';
+import { DialogueManager } from '../src/npcs/DialogueManager';
 import { PlayerController } from '../src/player/PlayerController';
+import { VehicleManager } from '../src/vehicles/VehicleManager';
 import { CollisionManager } from '../src/world/CollisionManager';
 import { createStoreNavGraph } from '../src/world/NavGraph';
 import { WorldManager } from '../src/world/WorldManager';
@@ -131,5 +136,102 @@ describe('WorldManager & Two-Floor Store (Stage 2B.3)', () => {
       player.update(1 / 60, makeInput({ moveZ: 1, sprint: true }), Math.PI);
     }
     expect(player.position.z).toBeLessThanOrEqual(maxZ - PLAYER_CONFIG.radius + 0.01);
+  });
+
+  it('transports an idle passenger automatically up & down moving escalators with open glass rails, directional signs, single F2 MALM, and drivable entrance', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const bus = new EventBus<GameEvents>();
+    const interactions = new InteractionManager(bus, collision);
+    const dialogue = new DialogueManager(bus);
+    const world = new WorldManager(assets, collision);
+    world.populateInteractions(interactions, dialogue, bus);
+
+    // 1. Only ONE MALM bed exists in the entire store, exclusively on Floor 2
+    expect(collision.getColliders().find((c) => c.id === 'sr-malm-bed')).toBeUndefined();
+    expect(world.root.getObjectByName('sr-malm-bed')).toBeUndefined();
+    const f2Malm = world.root.getObjectByName('f2-sr-malm-bed');
+    expect(f2Malm).toBeDefined();
+    expect(f2Malm!.position.y).toBeCloseTo(5.8, 1);
+
+    // 2. Open escalator installation: directional signs present, invisible safety colliders active, zero black enclosing meshes
+    expect(world.root.getObjectByName('EscalatorSign_Up_F1')).toBeDefined();
+    expect(world.root.getObjectByName('EscalatorSign_Up_F2')).toBeDefined();
+    expect(world.root.getObjectByName('EscalatorSign_Down_F1')).toBeDefined();
+    expect(world.root.getObjectByName('EscalatorSign_Down_F2')).toBeDefined();
+    for (let idx = 0; idx < 4; idx++) {
+      expect(collision.getColliders().find((c) => c.id === `atrium-rail-col-${idx}`)).toBeDefined();
+      expect(world.root.getObjectByName(`atrium-rail-col-${idx}`)).toBeUndefined();
+    }
+
+    // Visual steps animate continuously via world.update(dt) (use mid-slope step 13 to avoid 0..1 loop wrap)
+    const upStep13 = world.root.getObjectByName('EscalatorStep_Up_13')!;
+    const downStep13 = world.root.getObjectByName('EscalatorStep_Down_13')!;
+    const upBeforeY = upStep13.position.y;
+    const downBeforeY = downStep13.position.y;
+    world.update(0.45);
+    expect(upStep13.position.y).toBeGreaterThan(upBeforeY);
+    expect(downStep13.position.y).toBeLessThan(downBeforeY);
+
+    // 3. Standing completely STILL (zero movement input) on Up Escalator carries Kfir cleanly onto F2
+    const idleInput = makeInput({ moveX: 0, moveZ: 0 });
+    const riderUp = new PlayerController(new THREE.Vector3(21.6, 0, 12.25), collision);
+    for (let i = 0; i < 480; i++) {
+      riderUp.update(1 / 60, idleInput, 0);
+      if (riderUp.getFloorState().committedFloor === 2 && !riderUp.getFloorState().onTransition && riderUp.position.z < 1.6) {
+        break;
+      }
+    }
+    expect(riderUp.position.y).toBeCloseTo(5.8, 1);
+    expect(riderUp.position.z).toBeLessThan(1.65);
+    expect(riderUp.getFloorState().committedFloor).toBe(2);
+    expect(riderUp.animState).toBe('idle');
+
+    // 4. Standing completely STILL on Down Escalator carries Kfir cleanly onto F1
+    const riderDown = new PlayerController(new THREE.Vector3(24.4, 5.8, 1.75), collision);
+    for (let i = 0; i < 480; i++) {
+      riderDown.update(1 / 60, idleInput, Math.PI);
+      if (riderDown.getFloorState().committedFloor === 1 && !riderDown.getFloorState().onTransition && riderDown.position.z > 12.4) {
+        break;
+      }
+    }
+    expect(riderDown.position.y).toBeCloseTo(0, 1);
+    expect(riderDown.position.z).toBeGreaterThan(12.35);
+    expect(riderDown.getFloorState().committedFloor).toBe(1);
+    expect(riderDown.animState).toBe('idle');
+
+    // 5. Entrance bollards removed: car drives straight in through sliding doors into Checkout and back out
+    expect(collision.getColliders().find((c) => c.id === 'entrance-bollard-0')).toBeUndefined();
+    expect(world.root.getObjectByName('entrance-bollard-0')).toBeUndefined();
+    const kfirRig = createKfirModel(world.palette);
+    const dummyPlayer = new PlayerController(new THREE.Vector3(21.0, 0, 29.0), collision, bus);
+    const vm = new VehicleManager(world.palette, collision, interactions, bus, kfirRig, dummyPlayer);
+    const car = vm.spawnVehicle({
+      id: 'car-entrance-test',
+      name: 'Car',
+      position: new THREE.Vector3(21.0, 0, 29.5),
+      yaw: Math.PI, // Facing -Z North straight into Main Entrance (x=21, z=23.82)
+      bodyMat: world.palette.carColors[0],
+    });
+    vm.enterVehicle(car);
+    for (let i = 0; i < 25; i++) {
+      vm.updateDriving(1 / 60, makeInput(), true);
+      interactions.update(1 / 60, dummyPlayer.position, Math.PI, false);
+    }
+    // Drive forward (-Z) into Checkout Hall
+    for (let i = 0; i < 120; i++) {
+      vm.updateDriving(1 / 60, makeInput({ moveZ: 1 }), true);
+      interactions.update(1 / 60, dummyPlayer.position, Math.PI, false);
+      if (car.position.z <= 19.5) break;
+    }
+    expect(car.position.z).toBeLessThan(20.0);
+
+    // Reverse cleanly (+Z) back out into the Parking Lot without getting stuck
+    for (let i = 0; i < 180; i++) {
+      vm.updateDriving(1 / 60, makeInput({ moveZ: -1 }), true);
+      interactions.update(1 / 60, dummyPlayer.position, Math.PI, false);
+      if (car.position.z >= 29.0) break;
+    }
+    expect(car.position.z).toBeGreaterThan(28.5);
   });
 });

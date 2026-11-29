@@ -8,7 +8,6 @@ import {
   createKallaxUnit,
   createKitchenDisplay,
   createLowPolyTree,
-  createMalmBed,
   createParkedCar,
   createPoangChair,
   createProductPlacard,
@@ -45,6 +44,33 @@ export function buildStoreWorld(
   buildParkingLot(worldGroup, palette, collision);
 
   return worldGroup;
+}
+
+function createEscalatorArrowMaterial(direction: 'up' | 'down'): THREE.MeshBasicMaterial {
+  const accent = direction === 'up' ? '#22c55e' : '#38bdf8';
+  const symbol = direction === 'up' ? '▲ UP' : '▼ DOWN';
+  if (typeof document === 'undefined') {
+    return new THREE.MeshBasicMaterial({ color: direction === 'up' ? 0x22c55e : 0x38bdf8 });
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, 244, 116);
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 54px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(symbol, 128, 66);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map: texture });
 }
 
 function buildMarketHallAndAtrium(
@@ -217,7 +243,7 @@ function buildMarketHallAndAtrium(
   addArrow(33.5, 6.0, -Math.PI / 2); // East into Market Hall Lighting & Kitchens wing
 
   // Central Atrium Vertical Circulation Hub (Escalator Up, Escalator Down, Wide Staircase)
-  buildVerticalHub(group, palette, collision);
+  buildVerticalHub(group, palette, collision, root);
 
   // --- Market Hall Vignettes (West side kept west of x=16, East side placed x in [32..43]) ---
   const livingRug = createRug(5.0, 4.0, palette.rugBeige);
@@ -233,16 +259,17 @@ function buildMarketHallAndAtrium(
   kallaxTag.position.set(9.4, 0, 10.5);
   group.add(poangTag, kallaxTag);
 
-  const bedRug = createRug(4.8, 4.4, palette.ikeaBlue);
-  bedRug.position.set(12.2, 0.02, -8.5);
-  group.add(bedRug);
-  placeProp(group, collision, 'sr-malm-bed', createMalmBed(palette), 12.2, -9.2, 0);
+  // North-West Market Hall Storage Corner (single canonical MALM display stays upstairs on Floor 2)
+  const storageRug = createRug(4.6, 4.0, palette.rugBeige);
+  storageRug.position.set(12.2, 0.02, -8.5);
+  group.add(storageRug);
+  placeProp(group, collision, 'sr-market-kallax', createKallaxUnit(palette), 12.8, -9.2, 0);
   placeProp(group, collision, 'sr-billy', createBillyBookcase(palette), 9.0, -8.8, Math.PI / 2);
-  const malmTag = createProductPlacard(palette, 'MALM');
-  malmTag.position.set(14.6, 0, -7.2);
+  const nwKallaxTag = createProductPlacard(palette, 'KALLAX');
+  nwKallaxTag.position.set(14.6, 0, -7.2);
   const billyTag = createProductPlacard(palette, 'BILLY');
   billyTag.position.set(9.4, 0, -6.7);
-  group.add(malmTag, billyTag);
+  group.add(nwKallaxTag, billyTag);
 
   // East Market Hall Kitchen & Storage Bestsellers Wing (x [32..43])
   placeProp(group, collision, 'sr-kitchen', createKitchenDisplay(palette), 40.5, 8.2, -Math.PI / 2);
@@ -257,6 +284,7 @@ function buildVerticalHub(
   parent: THREE.Group,
   palette: MaterialPalette,
   collision: CollisionManager,
+  worldRoot: THREE.Group,
 ): void {
   const hub = new THREE.Group();
   hub.name = 'CentralAtriumVerticalHub';
@@ -269,6 +297,7 @@ function buildVerticalHub(
   const hyp = Math.hypot(run, rise);
   const centerZ = (minZ + maxZ) / 2; // 7.0
   const centerY = rise / 2; // 2.9
+  const escalatorSpeed = 1.8;
 
   // Walkable slopes: Up Escalator (x 20.5..22.7), Down Escalator (x 23.3..25.5), Wide Stairs (x 26.2..29.6)
   collision.addSlope({
@@ -281,7 +310,7 @@ function buildVerticalHub(
     yLow: 0,
     yHigh: rise,
     lowSide: 'max',
-    conveyorVelocity: new THREE.Vector3(0, 0, -1.8),
+    conveyorVelocity: new THREE.Vector3(0, 0, -escalatorSpeed),
     surfaceMeta: { floor: 'transition', fromFloor: 1, toFloor: 2 },
   });
 
@@ -295,8 +324,46 @@ function buildVerticalHub(
     yLow: 0,
     yHigh: rise,
     lowSide: 'max',
-    conveyorVelocity: new THREE.Vector3(0, 0, 1.8),
+    conveyorVelocity: new THREE.Vector3(0, 0, escalatorSpeed),
     surfaceMeta: { floor: 'transition', fromFloor: 1, toFloor: 2 },
+  });
+
+  // Entry & exit comb plates on F1 and F2 landings so standing still smoothly transports Kfir onto/off either floor
+  collision.addConveyorZone({
+    id: 'comb-up-f1-entry',
+    minX: 20.5,
+    maxX: 22.7,
+    minZ: 11.85,
+    maxZ: 12.6,
+    y: 0,
+    conveyorVelocity: new THREE.Vector3(0, 0, -escalatorSpeed),
+  });
+  collision.addConveyorZone({
+    id: 'comb-up-f2-exit',
+    minX: 20.5,
+    maxX: 22.7,
+    minZ: 1.35,
+    maxZ: 2.15,
+    y: rise,
+    conveyorVelocity: new THREE.Vector3(0, 0, -escalatorSpeed),
+  });
+  collision.addConveyorZone({
+    id: 'comb-down-f2-entry',
+    minX: 23.3,
+    maxX: 25.5,
+    minZ: 1.35,
+    maxZ: 2.48,
+    y: rise,
+    conveyorVelocity: new THREE.Vector3(0, 0, escalatorSpeed),
+  });
+  collision.addConveyorZone({
+    id: 'comb-down-f1-exit',
+    minX: 23.3,
+    maxX: 25.5,
+    minZ: 11.85,
+    maxZ: 12.6,
+    y: 0,
+    conveyorVelocity: new THREE.Vector3(0, 0, escalatorSpeed),
   });
 
   collision.addSlope({
@@ -312,53 +379,132 @@ function buildVerticalHub(
     surfaceMeta: { floor: 'transition', fromFloor: 1, toFloor: 2 },
   });
 
-  // Solid side guardrails flanking each lane cleanly inside [2.15, 11.85] so entrances remain wide open
+  // Open IKEA-style glass balustrades + steel skirt rails + invisible collision dividers (NO black enclosing walls)
   const railXs = [20.32, 23.0, 25.85, 29.78];
+  const brushedMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.36, metalness: 0.62 });
+  const rubberRailMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.1 });
+
   railXs.forEach((rx, idx) => {
-    addBox(hub, collision, `atrium-rail-col-${idx}`, rx, 3.45, centerZ, 0.24, 6.9, 9.7, palette.metalDark, {
-      castShadow: false,
-      blocksCamera: false,
-    });
-    const glassBalustrade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, hyp), palette.glass);
-    glassBalustrade.position.set(rx, centerY + 0.58, centerZ);
+    // Invisible vertical safety collider keeps Kfir inside escalator/stair lane without rendering dark walls
+    collision.addBox(
+      `atrium-rail-col-${idx}`,
+      new THREE.Vector3(rx - 0.12, 0, centerZ - 4.85),
+      new THREE.Vector3(rx + 0.12, 6.9, centerZ + 4.85),
+      false,
+    );
+
+    const skirtPanel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, hyp), brushedMat);
+    skirtPanel.position.set(rx, centerY + 0.06, centerZ);
+    skirtPanel.rotation.x = slopeAngle;
+
+    const glassBalustrade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.02, hyp), palette.glass);
+    glassBalustrade.position.set(rx, centerY + 0.64, centerZ);
     glassBalustrade.rotation.x = slopeAngle;
-    const capRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, hyp), palette.metalDark);
-    capRail.position.set(rx, centerY + 1.14, centerZ);
+
+    const capRail = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.075, hyp + 0.4), rubberRailMat);
+    capRail.position.set(rx, centerY + 1.16, centerZ);
     capRail.rotation.x = slopeAngle;
-    hub.add(glassBalustrade, capRail);
+
+    // Slim stainless end newels on Floor 1 & Floor 2 landings
+    const botPost = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 1.1, 8), brushedMat);
+    botPost.position.set(rx, 0.55, maxZ + 0.18);
+    const topPost = botPost.clone();
+    topPost.position.set(rx, rise + 0.55, minZ - 0.18);
+
+    hub.add(skirtPanel, glassBalustrade, capRail, botPost, topPost);
   });
 
-  // Escalator Visual Trusses & Treads (Up + Down)
+  // Animated Escalator Trusses, Moving Stepped Treads, and Clear Up/Down Directional Arrows
+  const stepCount = 26;
+  const upTreads: THREE.Mesh[] = [];
+  const downTreads: THREE.Mesh[] = [];
+  const upNoses: THREE.Mesh[] = [];
+  const downNoses: THREE.Mesh[] = [];
+
+  const upSignMat = createEscalatorArrowMaterial('up');
+  const downSignMat = createEscalatorArrowMaterial('down');
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 });
+
   [21.6, 24.4].forEach((ex, i) => {
-    const truss = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.36, hyp), palette.metalDark);
-    truss.position.set(ex, centerY - 0.19, centerZ);
+    const isUp = i === 0;
+    const truss = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.34, hyp), brushedMat);
+    truss.position.set(ex, centerY - 0.22, centerZ);
     truss.rotation.x = slopeAngle;
     hub.add(truss);
 
-    // Individual ribbed tread steps along incline
-    const stepCount = 24;
+    // Light metallic under-carriage panels so underside looks bright and architectural
+    const soffit = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.06, hyp), palette.wall);
+    soffit.position.set(ex, centerY - 0.41, centerZ);
+    soffit.rotation.x = slopeAngle;
+    hub.add(soffit);
+
     for (let s = 0; s < stepCount; s++) {
       const t = (s + 0.5) / stepCount;
-      const tread = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.09, 0.44), palette.metalGrey);
-      tread.position.set(ex, t * rise - 0.02, maxZ - t * run);
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.12, 0.42), palette.metalGrey);
+      tread.name = `EscalatorStep_${isUp ? 'Up' : 'Down'}_${s}`;
+      tread.position.set(ex, t * rise - 0.05, maxZ - t * run);
       tread.receiveShadow = true;
-      hub.add(tread);
+
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.025, 0.04), noseMat);
+      nose.position.set(ex, t * rise + 0.015, maxZ - t * run + (isUp ? 0.19 : -0.19));
+
+      hub.add(tread, nose);
+      if (isUp) {
+        upTreads.push(tread);
+        upNoses.push(nose);
+      } else {
+        downTreads.push(tread);
+        downNoses.push(nose);
+      }
     }
 
-    // Glowing directional floor plate at F1 entry / F2 top
-    const plateColor = i === 0 ? 0x22c55e : 0x3b82f6;
+    // Glowing directional floor plate + legible overhead/post arrow signage on both F1 & F2
+    const plateColor = isUp ? 0x22c55e : 0x38bdf8;
     const plateMat = new THREE.MeshStandardMaterial({
       color: plateColor,
       emissive: plateColor,
-      emissiveIntensity: 0.7,
-      roughness: 0.4,
+      emissiveIntensity: 0.65,
+      roughness: 0.35,
     });
-    const bottomPlate = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.03, 0.45), plateMat);
-    bottomPlate.position.set(ex, 0.02, maxZ + 0.25);
-    const topPlate = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.03, 0.45), plateMat);
-    topPlate.position.set(ex, rise + 0.02, minZ - 0.25);
+    const bottomPlate = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.028, 0.52), plateMat);
+    bottomPlate.position.set(ex, 0.015, maxZ + 0.28);
+    const topPlate = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.028, 0.52), plateMat);
+    topPlate.position.set(ex, rise + 0.015, minZ - 0.28);
     hub.add(bottomPlate, topPlate);
+
+    const signMat = isUp ? upSignMat : downSignMat;
+    const addArrowPost = (name: string, x: number, yBase: number, z: number) => {
+      const signGroup = new THREE.Group();
+      signGroup.name = name;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.8, 6), brushedMat);
+      post.position.y = 0.9;
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.46, 0.06), signMat);
+      board.position.y = 1.95;
+      signGroup.add(post, board);
+      signGroup.position.set(x, yBase, z);
+      hub.add(signGroup);
+    };
+
+    const signX = isUp ? 20.32 : 25.85;
+    addArrowPost(isUp ? 'EscalatorSign_Up_F1' : 'EscalatorSign_Down_F1', signX, 0, maxZ + 0.24);
+    addArrowPost(isUp ? 'EscalatorSign_Up_F2' : 'EscalatorSign_Down_F2', signX, rise, minZ - 0.24);
   });
+
+  // Live continuous step animation synchronized with escalatorSpeed (1.8 m/s across 10m run = 0.18/s)
+  let stepPhase = 0;
+  const phaseRate = escalatorSpeed / run;
+  worldRoot.userData.updateEscalators = (dt: number): void => {
+    stepPhase = (stepPhase + dt * phaseRate) % 1;
+    for (let s = 0; s < stepCount; s++) {
+      const tUp = ((s + 0.5) / stepCount + stepPhase) % 1;
+      upTreads[s].position.set(21.6, tUp * rise - 0.05, maxZ - tUp * run);
+      upNoses[s].position.set(21.6, tUp * rise + 0.015, maxZ - tUp * run + 0.19);
+
+      const tDown = (((s + 0.5) / stepCount - stepPhase) % 1 + 1) % 1;
+      downTreads[s].position.set(24.4, tDown * rise - 0.05, maxZ - tDown * run);
+      downNoses[s].position.set(24.4, tDown * rise + 0.015, maxZ - tDown * run - 0.19);
+    }
+  };
 
   // Wide Architectural Staircase Visual Treads (x = 27.9)
   const stringer = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.32, hyp), palette.darkWood);
@@ -646,19 +792,11 @@ function buildParkingLot(
   logoSign.position.set(21, 12.4, minZ + 0.43);
   group.add(logoSign);
 
-  // Main Entrance canopy
+  // Main Entrance canopy (entrance open cleanly to both pedestrians and vehicles — no blocking entrance bollards)
   const canopy = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.28, 3.1), palette.ikeaYellow);
   canopy.position.set(21, 3.7, minZ + 1.5);
   canopy.castShadow = true;
   group.add(canopy);
-
-  // Steel safety bollards across Main Entrance (z = 25.0): passable on foot (gaps ~1.45m), impassable by cars
-  [18.8, 20.25, 21.75, 23.2].forEach((bx, i) => {
-    addBox(group, collision, `entrance-bollard-${i}`, bx, 0.45, 25.0, 0.28, 0.9, 0.28, palette.metalGrey);
-    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.16, 10), palette.ikeaYellow);
-    tip.position.set(bx, 0.92, 25.0);
-    group.add(tip);
-  });
 
   // InstancedMesh for painted parking bay lines (Row A z=33.5, Row B z=43.0, Row C z=54.5 — old pitch area restored to customer parking)
   const rowABays = [-4, 0, 4, 8, 12, 16, 28, 32, 36, 40];

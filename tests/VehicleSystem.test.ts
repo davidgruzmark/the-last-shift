@@ -149,10 +149,19 @@ describe('Phase 5 Vehicle System', () => {
     expect(car.position.z).toBeLessThanOrEqual(maxZ - car.rig.halfExtents.z + 0.35);
     expect(car.position.y).toBe(0);
 
-    // Entrance steel bollards at z = 25.0 must block Kfir's Car from driving North inside Checkout Hall
+    // Open Main Entrance at z = 25.0 allows Kfir's Car to drive North inside Checkout Hall (no bollards)
     car.position.set(21.0, 0, 29.0);
     car.yaw = Math.PI;
     for (let i = 0; i < 120; i++) {
+      manager.updateDriving(1 / 60, makeInput({ moveZ: 1, sprint: true }), true);
+    }
+    expect(car.position.z).toBeLessThan(23.0);
+
+    // Solid outer Checkout facade wall beside the doors (x = 9.0) blocks entry outside the open doorway
+    car.position.set(9.0, 0, 29.0);
+    car.yaw = Math.PI;
+    car.updatePhysics(1 / 60, makeInput(), false);
+    for (let i = 0; i < 90; i++) {
       manager.updateDriving(1 / 60, makeInput({ moveZ: 1, sprint: true }), true);
     }
     expect(car.position.z).toBeGreaterThanOrEqual(25.0);
