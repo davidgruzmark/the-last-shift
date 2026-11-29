@@ -1783,6 +1783,12 @@ body {
   color: var(--text-primary);
 }
 
+.football-result-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 /* Responsive HUD clearances so top panels never overlap on 1024px / 1280px / narrow viewports */
 @media (max-width: 1180px) {
   .hud-top-left {

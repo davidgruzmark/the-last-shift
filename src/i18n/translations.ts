@@ -29,7 +29,6 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'hud.controls.lights': 'Lights',
     'hud.controls.exitCar': 'Exit Car',
     'hud.controls.kick': 'Kick',
-    'hud.controls.pass': 'Pass',
 
     // Zones
     'zone.Control Room': 'Control Room',
@@ -335,17 +334,22 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'mprop.m5-clue-bag': 'PRESS E TO INSPECT IKEA BAG',
     'mprop.m5-jpg-le-male-bottle': 'PRESS E TO COLLECT JPG LE MALE LE PARFUM',
     'mprop.m6-warehouse-ball': 'PRESS E TO PICK UP SOCCER BALL',
-    'mprop.m6-start-match': 'PRESS E TO START FIFA AT IKEA MATCH',
+    'mprop.m6-start-match': 'PRESS E TO START 1V1 MATCH VS YOSSI',
 
-    // Football Mini-Game (M06)
-    'football.league': 'IKEA CUP 1V1',
+    // Optional Improvised Football Minigame
+    'football.league': 'EMPLOYEE YARD 1V1',
     'football.teamKfir': 'KFIR',
     'football.teamYossi': 'YOSSI',
     'football.goalBanner': 'GOAL!',
     'football.resultWin': 'KFIR WINS!',
     'football.resultDraw': 'MATCH DRAW',
     'football.resultLoss': 'YOSSI TAKES THE ROUND',
-    'football.rematch': 'TRY AGAIN',
+    'football.rematch': 'PLAY AGAIN (E)',
+    'football.leave': 'LEAVE PITCH',
+    'football.ballFoundToastTitle': 'SOCCER BALL FOUND',
+    'football.ballFoundToastBody': 'Head out to the East Employee Break Yard to play 1v1 anytime.',
+    'football.winToastTitle': 'MATCH COMPLETE!',
+    'football.winToastBody': 'Personal Football added to your items — keep playing anytime.',
 
     // Mission 01–05 Definitions & Dialogues
     'm1.title': 'ANOTHER DAY AT IKEA',
@@ -433,15 +437,6 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'm5.report.1': 'You recovered Le Male Le Parfum! Good thing—the Shift Manager told me the promo bottle actually belongs to Security now.',
     'm5.report.2': 'Finally, a bonus that smells better than meatball gravy.',
     'm5.complete': 'Jean Paul Gaultier Le Male Le Parfum recovered and added to your Perfume Collection!',
-
-    'm6.title': 'FIFA AT IKEA',
-    'm6.desc': 'Spot a stray soccer ball in the Warehouse and challenge Yossi to a 1v1 Parking Lot pitch match.',
-    'm6.phone': 'Quick break window! Check the Warehouse doorway—someone left a soccer ball there. Winner of a Parking Lot 1v1 gets bragging rights.',
-    'm6.obj.findBall': 'Pick up the soccer ball near the Warehouse doorway',
-    'm6.findDone.1': 'A match-grade low-poly football just sitting in the Warehouse. Time to set up goals with Yossi out in the Parking Lot!',
-    'm6.obj.startMatch': 'Head to the Parking Lot IKEA Mini-Pitch and challenge Yossi',
-    'm6.obj.winMatch': 'Win the 1v1 football match (Kick: F · Pass: G)',
-    'm6.complete': 'KFIR WINS! Personal Football unlocked for Parking Lot free play!',
   },
 
   he: {
@@ -472,7 +467,6 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'hud.controls.lights': 'פנסים',
     'hud.controls.exitCar': 'יציאה מרכב',
     'hud.controls.kick': 'בעיטה',
-    'hud.controls.pass': 'מסירה',
 
     // Zones
     'zone.Control Room': 'חדר בקרה',
@@ -778,17 +772,22 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'mprop.m5-clue-bag': 'לחץ E לבדיקת שקית איקאה הכחולה',
     'mprop.m5-jpg-le-male-bottle': 'לחץ E לאיסוף JPG Le Male Le Parfum',
     'mprop.m6-warehouse-ball': 'לחץ E לאיסוף כדורגל',
-    'mprop.m6-start-match': 'לחץ E להתחלת משחק FIFA באיקאה',
+    'mprop.m6-start-match': 'לחץ E למשחק 1 על 1 מול יוסי',
 
-    // Football Mini-Game (M06)
-    'football.league': 'גביע איקאה 1 על 1',
+    // Optional Improvised Football Minigame
+    'football.league': 'מגרש העובדים 1 על 1',
     'football.teamKfir': 'כפיר',
     'football.teamYossi': 'יוסי',
     'football.goalBanner': 'שער!',
     'football.resultWin': 'KFIR WINS! כפיר ניצח!',
     'football.resultDraw': 'תיקו בסיום הזמן',
     'football.resultLoss': 'יוסי ניצח בסיבוב הזה',
-    'football.rematch': 'נסה שוב',
+    'football.rematch': 'שחק שוב (E)',
+    'football.leave': 'צא מהמגרש',
+    'football.ballFoundToastTitle': 'נמצא כדורגל',
+    'football.ballFoundToastBody': 'צא למתחם העובדים המזרחי כדי לשחק 1 על 1 בכל רגע.',
+    'football.winToastTitle': 'המשחק הושלם!',
+    'football.winToastBody': 'כדורגל אישי נוסף לפריטים — אפשר להמשיך לשחק בחופשיות.',
 
     // Mission 01–05 Definitions & Dialogues
     'm1.title': 'עוד יום באיקאה',
@@ -876,14 +875,5 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'm5.report.1': 'מצאת את Le Male Le Parfum! איזה יופי — מנהל המשמרת אמר שבקבוק התצוגה עובר עכשיו לאוסף האבטחה שלך.',
     'm5.report.2': 'סוף סוף בונוס שמריח טוב יותר מרוטב כדורי בשר.',
     'm5.complete': 'Jean Paul Gaultier Le Male Le Parfum הושב בהצלחה ונוסף לאוסף הבשמים שלך!',
-
-    'm6.title': 'FIFA באיקאה',
-    'm6.desc': 'מצא כדורגל תועה במחסן והזמן את יוסי למשחק 1 על 1 במגרש בחניון.',
-    'm6.phone': 'חלון הפסקה קצר! תבדוק ליד פתח המחסן — מישהו השאיר שם כדורגל. הזדמנות למשחק 1 על 1 בחניון.',
-    'm6.obj.findBall': 'אסוף את הכדורגל ליד פתח המחסן',
-    'm6.findDone.1': 'כדורגל מסוגנן שמחכה דווקא במחסן. זמן לפתוח משחק מול יוסי במגרש שבחניון!',
-    'm6.obj.startMatch': 'הגע למגרש המיני-פיץ׳ בחניון והתחל משחק מול יוסי',
-    'm6.obj.winMatch': 'נצח במשחק 1 על 1 (בעיטה: F · מסירה: G)',
-    'm6.complete': 'KFIR WINS! קיבלת כדורגל אישי למשחק חופשי בחניון!',
   },
 };

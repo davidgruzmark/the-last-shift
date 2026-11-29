@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPalette } from '../src/assets/materials/Palette';
 import { CollectibleManager } from '../src/collectibles/CollectibleManager';
 import { AssetManager } from '../src/core/AssetManager';
@@ -29,89 +29,109 @@ function setupFootballTest() {
   const interactions = new InteractionManager(bus);
   const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, collectibles);
 
-  const football = new FootballMiniGame(palette, interactions, mm, bus);
-  return { bus, dialogue, collectibles, interactions, mm, football };
+  const football = new FootballMiniGame(palette, interactions, mm, bus, undefined, {
+    collectibles,
+    phone,
+  });
+  return { bus, dialogue, phone, collectibles, interactions, mm, football };
 }
 
-describe('Phase 6.3 FIFA at IKEA Football Mini-Game (Mission 06)', () => {
+describe('Improvised Employee Football Minigame (Optional, Relocated, Goal Resets, E Controls)', () => {
   afterEach(() => {
     i18n.setLanguage('en');
   });
 
-  it('progresses from Warehouse ball pickup -> Mini-Pitch match -> aimed kick -> 3-goal win & Personal Football reward', () => {
-    const { dialogue, collectibles, mm, football } = setupFootballTest();
-    mm.startCampaign(5); // Mission 06
-    expect(mm.getActiveMission()?.id).toBe('mission-06');
-    expect(mm.getActiveObjective()?.id).toBe('m6-find-ball');
+  it('plays voluntarily at relocated employee yard without blocking M01-M05 campaign, resets both players after every goal, and unlocks Personal Football on win', () => {
+    const { collectibles, phone, mm, football } = setupFootballTest();
+    mm.startCampaign(0); // Mission 01 active (optional football must still be playable immediately!)
+    expect(FOOTBALL_PITCH_BOUNDS.centerX).toBe(66);
+    expect(FOOTBALL_PITCH_BOUNDS.centerZ).toBe(46);
 
-    // Pitch and Warehouse ball respect progression visibility
+    const resetCalls: number[] = [];
+    const kfirSimPos = new THREE.Vector3(
+      FOOTBALL_PITCH_BOUNDS.centerX,
+      0,
+      FOOTBALL_PITCH_BOUNDS.kfirGoalZ - 1.8,
+    );
+    football.setOnKickoff(() => {
+      resetCalls.push(1);
+      kfirSimPos.set(FOOTBALL_PITCH_BOUNDS.centerX, 0, FOOTBALL_PITCH_BOUNDS.kfirGoalZ - 1.8);
+    });
+
+    // Optional warehouse pickup works without affecting campaign
     football.update(0.016, new THREE.Vector3(21, 0, -16.8), new THREE.Vector3());
     expect(football.group.getObjectByName('FootballProp_m6-warehouse-ball')!.visible).toBe(true);
+    expect((football as unknown as { pass?: unknown }).pass).toBeUndefined();
 
-    // Pick up Warehouse ball -> advance to Mini-Pitch challenge
-    mm.notifyInteract('m6-warehouse-ball');
-    while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getActiveObjective()?.id).toBe('m6-start-match');
-
-    // Start 1v1 match cleanly
+    // Start 1v1 match voluntarily regardless of mission progress
     football.startMatch();
-    mm.notifyInteract('m6-start-match');
-    expect(mm.getActiveObjective()?.id).toBe('m6-win-match');
     expect(football.isMatchActive()).toBe(true);
     expect(football.getSnapshot().kfirScore).toBe(0);
     expect(football.getSnapshot().opponentScore).toBe(0);
+    expect(resetCalls.length).toBe(1);
 
-    // Score 3 goals by positioning behind the ball facing North goal (-Z) and kicking cleanly
+    // 1. Score as Yossi first -> verifies post-goal reset fires even when opponent scores
+    kfirSimPos.set(FOOTBALL_PITCH_BOUNDS.centerX, 0, FOOTBALL_PITCH_BOUNDS.opponentGoalZ + 1.0); // Kfir deep in opponent half
+    football.ballPosition.set(FOOTBALL_PITCH_BOUNDS.centerX, 0.24, FOOTBALL_PITCH_BOUNDS.kfirGoalZ - 0.8);
+    football.ballVelocity.set(0, 0, 12.0);
+    for (let t = 0; t < 20; t++) {
+      football.update(0.04, kfirSimPos, new THREE.Vector3());
+      if (football.getSnapshot().opponentScore === 1) break;
+    }
+    expect(football.getSnapshot().opponentScore).toBe(1);
+    expect(football.isGoalPause()).toBe(true);
+    // Both players & ball reset to own sides immediately upon goal!
+    expect(kfirSimPos.z).toBeCloseTo(FOOTBALL_PITCH_BOUNDS.kfirGoalZ - 1.8, 2);
+    expect(football.opponentPosition.z).toBeCloseTo(FOOTBALL_PITCH_BOUNDS.opponentGoalZ + 1.6, 2);
+    expect(football.ballPosition.x).toBeCloseTo(FOOTBALL_PITCH_BOUNDS.centerX, 2);
+    expect(football.ballPosition.z).toBeCloseTo(FOOTBALL_PITCH_BOUNDS.centerZ, 2);
+    expect(football.ballVelocity.length()).toBe(0);
+
+    // Clear goal pause -> resumes active cleanly
+    for (let t = 0; t < 35; t++) {
+      football.update(0.05, kfirSimPos, new THREE.Vector3());
+    }
+    expect(football.getSnapshot().phase).toBe('active');
+
+    // 2. Score 3 goals as Kfir -> resets after goals 1 & 2, wins match on goal 3 & grants reward
     for (let goal = 1; goal <= FOOTBALL_WIN_GOALS; goal++) {
-      // Clear any goal pause between goals
       if (football.getSnapshot().phase === 'goal_pause') {
         for (let t = 0; t < 35; t++) {
-          football.update(0.05, new THREE.Vector3(23.5, 0, 45.2), new THREE.Vector3());
+          football.update(0.05, kfirSimPos, new THREE.Vector3());
         }
       }
-      // Move ball out from opponent block onto clean attacking spot and kick North (-Z)
+      // Put Kfir right near opponent goal, then score -> reset must pull Kfir back to own goal side!
       football.ballPosition.set(FOOTBALL_PITCH_BOUNDS.centerX, 0.24, FOOTBALL_PITCH_BOUNDS.minZ + 2.2);
       football.opponentPosition.set(FOOTBALL_PITCH_BOUNDS.minX + 1.0, 0, FOOTBALL_PITCH_BOUNDS.centerZ);
-      const kickerPos = new THREE.Vector3(
-        FOOTBALL_PITCH_BOUNDS.centerX,
-        0,
-        FOOTBALL_PITCH_BOUNDS.minZ + 3.2,
-      );
-      expect(football.kick(kickerPos, new THREE.Vector3(0, 0, -1))).toBe(true);
+      kfirSimPos.set(FOOTBALL_PITCH_BOUNDS.centerX, 0, FOOTBALL_PITCH_BOUNDS.minZ + 3.2);
+      expect(football.kick(kfirSimPos, new THREE.Vector3(0, 0, -1))).toBe(true);
 
       for (let t = 0; t < 30; t++) {
-        football.update(0.04, kickerPos, new THREE.Vector3());
+        football.update(0.04, kfirSimPos, new THREE.Vector3());
+        if (football.getSnapshot().kfirScore === goal) break;
       }
       expect(football.getSnapshot().kfirScore).toBe(goal);
+      expect(kfirSimPos.z).toBeCloseTo(FOOTBALL_PITCH_BOUNDS.kfirGoalZ - 1.8, 2);
+      expect(football.opponentPosition.z).toBeCloseTo(FOOTBALL_PITCH_BOUNDS.opponentGoalZ + 1.6, 2);
     }
 
-    // Match won -> Mission 06 completed & Personal Football unlocked
+    // Match won -> ended screen shown (replayable with E), Personal Football & Friends burst granted, M01 still unblocked!
     expect(football.getSnapshot().winner).toBe('kfir');
-    expect(football.getSnapshot().phase).toBe('ended');
-    expect(mm.getStatus()).toBe('completed_screen');
+    expect(football.isMatchEnded()).toBe(true);
+    expect(mm.getActiveMission()?.id).toBe('mission-01');
     expect(collectibles.hasCollected('personal-football')).toBe(true);
-    expect(mm.getSnapshot().money).toBe(700);
+    expect(phone.hasGroupEventSent('m6-complete')).toBe(true);
 
-    // Continue -> campaign complete & permanent Parking Lot free-play mode active!
-    mm.continueAfterCompletion();
-    const freeplaySpot = new THREE.Vector3(
-      FOOTBALL_PITCH_BOUNDS.centerX,
-      0,
-      FOOTBALL_PITCH_BOUNDS.centerZ + 1.0,
-    );
-    football.update(0.016, freeplaySpot, new THREE.Vector3());
+    // Leaving match returns smoothly to casual free-play without blocking campaign
+    football.leaveMatch();
     expect(football.getSnapshot().mode).toBe('freeplay');
-    expect(
-      football.pass(freeplaySpot, new THREE.Vector3(0, 0, -1)),
-    ).toBe(true);
+    expect(football.canFreeplayKick(new THREE.Vector3(FOOTBALL_PITCH_BOUNDS.centerX, 0, FOOTBALL_PITCH_BOUNDS.centerZ + 1.0))).toBe(true);
   });
 
-  it('supports ball dribbling, sideline wall rebound, and rematch recovery on timer draw/loss', () => {
+  it('supports ball dribbling, sideline wall rebound, leaveMatch, and E rematch recovery on win/draw/loss', () => {
     const { mm, football } = setupFootballTest();
-    mm.startCampaign(5);
-    mm.notifyInteract('m6-warehouse-ball');
+    mm.startCampaign(0);
     football.startMatch();
-    mm.notifyInteract('m6-start-match');
 
     // Touchball dribble pushes ball forward cleanly
     const startZ = football.ballPosition.z;
@@ -130,12 +150,12 @@ describe('Phase 6.3 FIFA at IKEA Football Mini-Game (Mission 06)', () => {
       new THREE.Vector3(1, 0, 0),
     );
     for (let i = 0; i < 20; i++) {
-      football.update(0.03, new THREE.Vector3(20, 0, 44), new THREE.Vector3());
+      football.update(0.03, new THREE.Vector3(FOOTBALL_PITCH_BOUNDS.centerX - 3, 0, FOOTBALL_PITCH_BOUNDS.centerZ), new THREE.Vector3());
     }
     expect(football.ballPosition.x).toBeLessThanOrEqual(FOOTBALL_PITCH_BOUNDS.maxX);
     expect(football.ballVelocity.x).toBeLessThan(0);
 
-    // Run match timer down cleanly to 0 -> draw ends match without softlocking, rematch resets cleanly
+    // Run match timer down cleanly to 0 -> draw ends match without softlocking, restartMatch resets cleanly
     football.opponentPosition.set(FOOTBALL_PITCH_BOUNDS.minX + 1.5, 0, FOOTBALL_PITCH_BOUNDS.minZ + 2.0);
     football.ballPosition.set(FOOTBALL_PITCH_BOUNDS.minX + 1.5, 0.24, FOOTBALL_PITCH_BOUNDS.maxZ - 2.0);
     football.ballVelocity.set(0, 0, 0);
@@ -155,14 +175,13 @@ describe('Phase 6.3 FIFA at IKEA Football Mini-Game (Mission 06)', () => {
     expect(football.getSnapshot().timeRemaining).toBe(FOOTBALL_MATCH_DURATION);
     expect(football.getSnapshot().kfirScore).toBe(0);
     expect(football.getSnapshot().opponentScore).toBe(0);
+    void vi;
   });
 
   it('deflects kicked balls off Yossi body without tunneling and runs active intercept/shoot AI', () => {
     const { mm, football } = setupFootballTest();
-    mm.startCampaign(5);
-    mm.notifyInteract('m6-warehouse-ball');
+    mm.startCampaign(0);
     football.startMatch();
-    mm.notifyInteract('m6-start-match');
 
     // Position Yossi directly between Kfir and North goal, then kick straight through Yossi
     football.opponentPosition.set(FOOTBALL_PITCH_BOUNDS.centerX, 0, FOOTBALL_PITCH_BOUNDS.opponentGoalZ + 2.2);
@@ -354,10 +373,8 @@ describe('Phase 6.3 FIFA at IKEA Football Mini-Game (Mission 06)', () => {
 
   it('gives Kfir a contest grace window, lets angled shots beat Yossi, yet keeps Yossi dangerous enough to win if unguarded', () => {
     const { mm, football } = setupFootballTest();
-    mm.startCampaign(5);
-    mm.notifyInteract('m6-warehouse-ball');
+    mm.startCampaign(0);
     football.startMatch();
-    mm.notifyInteract('m6-start-match');
 
     // Clear initial kickoff cooldown cleanly before setting up contest spot
     football.ballPosition.set(FOOTBALL_PITCH_BOUNDS.centerX, 0.24, FOOTBALL_PITCH_BOUNDS.maxZ - 2.0);

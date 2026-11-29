@@ -660,12 +660,12 @@ function buildParkingLot(
     group.add(tip);
   });
 
-  // InstancedMesh for painted parking bay lines (Row A z=33.5, Row B z=43.0 west, Row C z=54.5 west — leaves [29..39, 42..54] open for Football Pitch)
+  // InstancedMesh for painted parking bay lines (Row A z=33.5, Row B z=43.0, Row C z=54.5 — old pitch area restored to customer parking)
   const rowABays = [-4, 0, 4, 8, 12, 16, 28, 32, 36, 40];
-  const rowBaysWest = [-4, 0, 4, 8, 12, 16, 20, 24];
+  const rowBCBays = [-4, 0, 4, 8, 12, 16, 20, 24, 30, 34, 38, 42];
   const lineEntries: Array<{ x: number; z: number }> = [];
   rowABays.forEach((x) => lineEntries.push({ x, z: 33.5 }));
-  rowBaysWest.forEach((x) => {
+  rowBCBays.forEach((x) => {
     lineEntries.push({ x, z: 43.0 });
     lineEntries.push({ x, z: 54.5 });
   });
@@ -752,17 +752,68 @@ function buildParkingLot(
     placeProp(group, collision, `road-lamp-${i}`, createStreetLamp(palette), x, 61.5, Math.PI);
   });
 
-  // Landscaping trees around outer verge
+  // Landscaping trees around outer verge (east border shifted to x = 76.4 past the employee yard)
   [
     [-16.8, 28.0],
     [-16.8, 46.0],
     [-16.8, 62.0],
-    [54.8, 28.0],
-    [54.8, 46.0],
-    [54.8, 62.0],
+    [76.4, 28.0],
+    [76.4, 46.0],
+    [76.4, 62.0],
   ].forEach(([x, z], i) => {
     placeProp(group, collision, `tree-${i}`, createLowPolyTree(palette), x, z, i * 0.7);
   });
+
+  // --- Remote East Employee Break & Improvised Football Yard (x [56..77], z [35..57]) ---
+  const yardApron = new THREE.Mesh(
+    new THREE.BoxGeometry(20.5, 0.025, 22.0),
+    new THREE.MeshStandardMaterial({ color: 0x2c333d, roughness: 0.94, flatShading: true }),
+  );
+  yardApron.position.set(66.5, 0.012, 46.0);
+  yardApron.receiveShadow = true;
+  group.add(yardApron);
+
+  // Guard curbs flanking the open vehicle/foot driveway from East Access Road (open z [41..51])
+  addBox(group, collision, 'emp-yard-curb-n', 55.2, 0.1, 37.2, 0.65, 0.2, 7.6, palette.sidewalk, {
+    castShadow: false,
+    blocksCamera: false,
+  });
+  addBox(group, collision, 'emp-yard-curb-s', 55.2, 0.1, 54.8, 0.65, 0.2, 7.6, palette.sidewalk, {
+    castShadow: false,
+    blocksCamera: false,
+  });
+
+  // Repurposed employee break props along yard sidelines (outside active pitch [61..71, 40..52])
+  // Stacked wooden shipping pallets + DIY bench on West-North sideline
+  const buildPalletBench = (id: string, x: number, z: number): void => {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 2.2), palette.wood);
+    base.position.y = 0.12;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 2.15), palette.darkWood);
+    seat.position.y = 0.34;
+    g.add(base, seat);
+    placeProp(group, collision, id, { group: g, colliderSize: new THREE.Vector3(1.0, 0.5, 2.25), colliderOffset: new THREE.Vector3(0, 0.25, 0) }, x, z, 0);
+  };
+  buildPalletBench('emp-bench-west', 58.6, 38.6);
+  buildPalletBench('emp-bench-east', 73.6, 46.0);
+
+  // Spare cardboard boxes & warehouse storage crate beside bench + floodlight poles
+  addBox(group, collision, 'emp-crate-stack-1', 73.4, 0.45, 39.2, 1.3, 0.9, 1.3, palette.wood);
+  addBox(group, collision, 'emp-crate-box-top', 73.3, 1.15, 39.1, 0.85, 0.5, 0.85, palette.boxLabel);
+  addBox(group, collision, 'emp-cooler-box', 58.6, 0.24, 40.3, 0.65, 0.48, 0.45, palette.ikeaBlue);
+
+  // Practical outdoor work floodlights lighting the improvised break pitch
+  [
+    { x: 59.2, z: 36.2, rot: -Math.PI * 0.25 },
+    { x: 73.0, z: 55.6, rot: Math.PI * 0.75 },
+  ].forEach((fl, i) => {
+    const pole = createStreetLamp(palette);
+    pole.group.name = `EmployeeYardFloodlight_${i}`;
+    placeProp(group, collision, `emp-floodlight-${i}`, pole, fl.x, fl.z, fl.rot);
+  });
+
+  // Back customer lot parked car in restored bays away from pitch
+  placeProp(group, collision, 'car-8', createParkedCar(palette, palette.carColors[2]), 34.0, 43.0, Math.PI);
 
   const grassStrip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 1.8), palette.grass);
   grassStrip.position.set(cx, 0.03, maxZ - 0.9);
@@ -774,7 +825,7 @@ function buildParkingLot(
   addBox(group, collision, 'parking-bound-e', maxX + 0.25, 1.5, cz, 0.5, 3, d, palette.metalDark);
   // North boundary wings outside store building (x < 7 and x > 45 at z = 24)
   addBox(group, collision, 'parking-bound-nw', -5.5, 1.5, minZ - 0.25, 25, 3, 0.5, palette.grass);
-  addBox(group, collision, 'parking-bound-ne', 50.5, 1.5, minZ - 0.25, 11, 3, 0.5, palette.grass);
+  addBox(group, collision, 'parking-bound-ne', 61.5, 1.5, minZ - 0.25, 33, 3, 0.5, palette.grass);
 
   root.add(group);
 }

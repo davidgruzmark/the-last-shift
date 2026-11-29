@@ -106,7 +106,7 @@ export const WORLD_ANCHORS = {
   },
   parking: {
     kfirCar: anchor('parking.kfirCar', 14.0, 0, 33.5, 1, 'Parking Lot', 0),
-    miniPitchCenter: anchor('parking.miniPitchCenter', 34.0, 0, 48.0, 1, 'Parking Lot'),
+    miniPitchCenter: anchor('parking.miniPitchCenter', 66.0, 0, 46.0, 1, 'Parking Lot'),
     omegaSeamaster: anchor('parking.omegaSeamaster', 43.2, 0, 30.5, 1, 'Parking Lot'),
   },
 } as const;
@@ -119,7 +119,7 @@ export const DEFAULT_FLOOR_REGIONS: readonly WorldFloorRegion[] = [
   { id: 'reg-showroom-f2', floor: 2, zone: 'Showroom', minX: 7, maxX: 45, minY: 5.3, maxY: 11.0, minZ: -14, maxZ: 24 },
   { id: 'reg-markethall-f1', floor: 1, zone: 'Market Hall', minX: 7, maxX: 45, minY: -0.5, maxY: 5.75, minZ: -14, maxZ: 14 },
   { id: 'reg-checkout-f1', floor: 1, zone: 'Checkout', minX: 7, maxX: 45, minY: -0.5, maxY: 5.75, minZ: 14, maxZ: 24 },
-  { id: 'reg-parking', floor: 1, zone: 'Parking Lot', minX: -24, maxX: 60, minY: -0.5, maxY: 10.0, minZ: 24, maxZ: 80 },
+  { id: 'reg-parking', floor: 1, zone: 'Parking Lot', minX: -24, maxX: 80, minY: -0.5, maxY: 10.0, minZ: 24, maxZ: 80 },
 ];
 
 /** Resolves explicit 3D region matching a world position and optional committed floor. */

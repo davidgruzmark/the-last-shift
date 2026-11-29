@@ -12,8 +12,6 @@ export interface GameEvents {
   'input:collection': Record<string, never>;
   'input:settings': Record<string, never>;
   'input:slowmo': Record<string, never>;
-  'input:kick': Record<string, never>;
-  'input:pass': Record<string, never>;
   'input:headlights': Record<string, never>;
   'input:cancel': Record<string, never>;
   'football:stateChanged': {

@@ -212,12 +212,9 @@ export class GameEngine {
       this.collision,
       this.worldProgression,
     );
-    this.missionManager.setDynamicMarkerResolver((obj) => {
-      if (obj.id === 'm6-find-ball') {
-        return this.footballMiniGame.getWarehouseBallPosition();
-      }
-      return this.missionProps.getDynamicMarkerPosition(obj);
-    });
+    this.missionManager.setDynamicMarkerResolver((obj) =>
+      this.missionProps.getDynamicMarkerPosition(obj),
+    );
     this.missionManager.setDynamicTravelGetter((key) =>
       this.missionProps.getDynamicTravelDistance(key),
     );
@@ -230,13 +227,14 @@ export class GameEngine {
       this.missionManager,
       this.eventBus,
       this.collision,
+      { collectibles: this.collectibles, phone: this.phone },
     );
     this.footballMiniGame.setOnKickoff(() => {
       if (!this.vehicleManager.isInVehicle()) {
         this.playerController.position.set(
           FOOTBALL_PITCH_BOUNDS.centerX,
           0,
-          FOOTBALL_PITCH_BOUNDS.centerZ + 2.6,
+          FOOTBALL_PITCH_BOUNDS.kfirGoalZ - 1.8,
         );
         this.playerController.velocity.set(0, 0, 0);
         this.playerController.facingYaw = Math.PI;
@@ -321,7 +319,15 @@ export class GameEngine {
       import.meta.env.DEV &&
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('qa') === 'm6';
-    this.missionManager.startCampaign(qaM6 ? 5 : 0);
+    this.missionManager.startCampaign(0);
+    if (qaM6) {
+      this.playerController.position.set(
+        FOOTBALL_PITCH_BOUNDS.minX - 0.9,
+        0,
+        FOOTBALL_PITCH_BOUNDS.centerZ,
+      );
+      this.playerController.facingYaw = Math.PI / 2;
+    }
     this.phone.deliverFriendsMilestone('shift-start');
   }
 
@@ -428,6 +434,21 @@ export class GameEngine {
       if (this.state.activeOverlay === 'none') {
         if (this.vehicleManager.isInVehicle()) {
           this.vehicleManager.tryExit();
+        } else if (this.footballMiniGame.isMatchEnded()) {
+          this.footballMiniGame.restartMatch();
+        } else if (this.footballMiniGame.isMatchActive()) {
+          this.footballMiniGame.kick(
+            this.playerController.position,
+            this.thirdPersonCamera.getGazeRay().direction,
+          );
+        } else if (
+          this.footballMiniGame.canFreeplayKick(this.playerController.position) &&
+          this.interactions.getActiveTarget()?.id !== 'm6-start-match'
+        ) {
+          this.footballMiniGame.kick(
+            this.playerController.position,
+            this.thirdPersonCamera.getGazeRay().direction,
+          );
         } else {
           this.interactions.interact();
         }
@@ -437,24 +458,6 @@ export class GameEngine {
     this.eventBus.on('input:headlights', () => {
       if (this.state.activeOverlay === 'none' && this.vehicleManager.isInVehicle()) {
         this.vehicleManager.toggleHeadlights();
-      }
-    });
-
-    this.eventBus.on('input:kick', () => {
-      if (this.state.activeOverlay === 'none' && !this.vehicleManager.isInVehicle()) {
-        this.footballMiniGame.kick(
-          this.playerController.position,
-          this.thirdPersonCamera.getGazeRay().direction,
-        );
-      }
-    });
-
-    this.eventBus.on('input:pass', () => {
-      if (this.state.activeOverlay === 'none' && !this.vehicleManager.isInVehicle()) {
-        this.footballMiniGame.pass(
-          this.playerController.position,
-          this.thirdPersonCamera.getGazeRay().direction,
-        );
       }
     });
 
@@ -611,7 +614,9 @@ export class GameEngine {
     this.accumulator += rawDt;
     let firstStep = true;
     while (this.accumulator >= PHYSICS_STEP) {
-      const inputState = controlsActive ? this.input.getInputState() : { ...IDLE_INPUT };
+      const footControlActive =
+        controlsActive && (this.vehicleManager.isInVehicle() || !this.footballMiniGame.isGoalPause());
+      const inputState = footControlActive ? this.input.getInputState() : { ...IDLE_INPUT };
       if (!firstStep) {
         inputState.lookDeltaX = 0;
         inputState.lookDeltaY = 0;

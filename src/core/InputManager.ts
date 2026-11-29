@@ -137,12 +137,6 @@ export class InputManager {
     if (event.code === 'KeyQ' && !event.repeat) {
       this.eventBus.emit('input:slowmo', {});
     }
-    if (event.code === 'KeyF' && !event.repeat) {
-      this.eventBus.emit('input:kick', {});
-    }
-    if (event.code === 'KeyG' && !event.repeat) {
-      this.eventBus.emit('input:pass', {});
-    }
     if (event.code === 'KeyH' && !event.repeat) {
       this.eventBus.emit('input:headlights', {});
     }

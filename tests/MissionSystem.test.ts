@@ -240,31 +240,17 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
     expect(mm.getSnapshot().money).toBe(1850);
 
     mm.continueAfterCompletion();
-    expect(mm.getStatus()).toBe('active');
-    expect(mm.getActiveMission()?.id).toBe('mission-06');
-
-    // --- MISSION 06 (FIFA at IKEA) ---
-    mm.notifyInteract('m6-warehouse-ball');
-    while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getActiveObjective()?.id).toBe('m6-start-match');
-
-    mm.notifyInteract('m6-start-match');
-    expect(mm.getActiveObjective()?.id).toBe('m6-win-match');
-    mm.notifyMinigameComplete('fifa-at-ikea');
-    expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(2550);
-    expect(collectibles.hasCollected('personal-football')).toBe(true);
-
-    mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('campaign_complete');
+    expect(mm.getSnapshot().money).toBe(1850);
     expect(mm.getSnapshot().completedMissions).toEqual([
       'mission-01',
       'mission-02',
       'mission-03',
       'mission-04',
       'mission-05',
-      'mission-06',
     ]);
+    // Campaign finishes cleanly after M05 without playing optional football
+    expect(collectibles.hasCollected('personal-football')).toBe(false);
   });
 
   it('supports Mission 03 early physical clue discovery and dynamic cart/forklift physics without teleporting', () => {

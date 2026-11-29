@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { createNpcModel } from '../assets/characters/NpcModel';
 import {
   createFootballMesh,
-  createIkeaGoalMesh,
+  createImprovisedGoalMesh,
+  createPitchConeMesh,
   FOOTBALL_RADIUS,
 } from '../assets/collectibles/FootballModel';
 import type { MaterialPalette } from '../assets/materials/Palette';
+import type { CollectibleManager } from '../collectibles/CollectibleManager';
 import {
   IKEA_COLORS,
   PLAYER_CONFIG,
@@ -16,6 +18,7 @@ import { i18n } from '../i18n/LocalizationManager';
 import type { Interactable } from '../interaction/Interactable';
 import type { InteractionManager } from '../interaction/InteractionManager';
 import type { MissionManager } from '../missions/MissionManager';
+import type { PhoneManager } from '../ui/PhoneManager';
 import type { CollisionManager } from '../world/CollisionManager';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 
@@ -167,8 +170,9 @@ export class FootballMiniGame {
   readonly group = new THREE.Group();
 
   private readonly eventBus: EventBus<GameEvents>;
-  private readonly missions: MissionManager;
   private readonly collision?: CollisionManager;
+  private readonly collectibles?: CollectibleManager;
+  private readonly phone?: PhoneManager;
   private readonly pitchGroup = new THREE.Group();
   private readonly ballMesh: THREE.Group;
   private readonly opponentRig: THREE.Group;
@@ -184,11 +188,11 @@ export class FootballMiniGame {
   readonly opponentPosition = new THREE.Vector3(
     FOOTBALL_PITCH_BOUNDS.centerX,
     0,
-    FOOTBALL_PITCH_BOUNDS.opponentGoalZ + 1.8,
+    FOOTBALL_PITCH_BOUNDS.opponentGoalZ + 1.6,
   );
   readonly opponentVelocity = new THREE.Vector3();
 
-  private mode: FootballMode = 'none';
+  private mode: FootballMode = 'freeplay';
   private phase: FootballPhase = 'idle';
   private kfirScore = 0;
   private opponentScore = 0;
@@ -210,7 +214,8 @@ export class FootballMiniGame {
   private dribbleCooldown = 0;
   private lastBallInRange = false;
   private lastEmitSec = -1;
-  private matchCompletedM06 = false;
+  private warehouseBallCollected = false;
+  private firstWinRewardGranted = false;
   private onKickoffCb?: () => void;
 
   setOnKickoff(cb: () => void): void {
@@ -225,19 +230,26 @@ export class FootballMiniGame {
     return this.opponentDeflections;
   }
 
+  hasFoundWarehouseBall(): boolean {
+    return this.warehouseBallCollected;
+  }
+
   constructor(
     palette: MaterialPalette,
     interactions: InteractionManager,
     missions: MissionManager,
     eventBus: EventBus<GameEvents>,
     collision?: CollisionManager,
+    extras?: { collectibles?: CollectibleManager; phone?: PhoneManager },
   ) {
     this.group.name = 'FootballMiniGameGroup';
-    this.missions = missions;
+    void missions;
     this.eventBus = eventBus;
     this.collision = collision;
+    this.collectibles = extras?.collectibles;
+    this.phone = extras?.phone;
 
-    // 1. Warehouse football discovery pickup (visible only during M06 find-ball)
+    // 1. Optional Warehouse football discovery pickup (kept clear of Forklift #2!)
     const warehouseBallVisual = createFootballMesh();
     warehouseBallVisual.position.y = FOOTBALL_RADIUS + 0.12;
     this.warehouseBallProp = new PitchInteractable({
@@ -246,23 +258,28 @@ export class FootballMiniGame {
       radius: 2.8,
       mesh: warehouseBallVisual,
       getPrompt: () => i18n.t('mprop.m6-warehouse-ball'),
-      canInteract: () => this.missions.getActiveObjective()?.id === 'm6-find-ball',
+      canInteract: () => !this.warehouseBallCollected,
       onTrigger: () => {
+        this.warehouseBallCollected = true;
         this.warehouseBallProp.meshGroup.visible = false;
-        this.missions.notifyInteract('m6-warehouse-ball');
+        this.eventBus.emit('mission:notification', {
+          kind: 'completed',
+          title: i18n.t('football.ballFoundToastTitle'),
+          subtitle: i18n.t('football.ballFoundToastBody'),
+        });
       },
     });
-    this.warehouseBallProp.meshGroup.visible = false;
+    this.warehouseBallProp.meshGroup.visible = true;
     this.group.add(this.warehouseBallProp.meshGroup);
     interactions.register(this.warehouseBallProp);
 
-    // 2. Parking Lot IKEA Mini-Pitch visuals (goals, turf, markings)
+    // 2. Relocated Employee Break & Improvised Football Yard visuals
     this.pitchGroup.name = 'IkeaFootballPitch';
     this.buildPitchGeometry(palette);
-    this.pitchGroup.visible = false;
+    this.pitchGroup.visible = true;
     this.group.add(this.pitchGroup);
 
-    // 3. Kickoff starter marker on the pitch center spot
+    // 3. Kickoff starter marker beside the pitch west touchline (avoids E conflict with kicking)
     const markerCone = new THREE.Mesh(
       new THREE.CylinderGeometry(0.14, 0.22, 0.45, 10),
       new THREE.MeshStandardMaterial({ color: IKEA_COLORS.yellow, roughness: 0.4 }),
@@ -270,26 +287,24 @@ export class FootballMiniGame {
     markerCone.position.y = 0.25;
     this.startPitchProp = new PitchInteractable({
       id: 'm6-start-match',
-      position: new THREE.Vector3(FOOTBALL_PITCH_BOUNDS.centerX, 0, FOOTBALL_PITCH_BOUNDS.centerZ),
-      radius: 3.4,
+      position: new THREE.Vector3(FOOTBALL_PITCH_BOUNDS.minX - 0.85, 0, FOOTBALL_PITCH_BOUNDS.centerZ),
+      radius: 3.0,
       mesh: markerCone,
       getPrompt: () => i18n.t('mprop.m6-start-match'),
-      canInteract: () =>
-        this.missions.getActiveObjective()?.id === 'm6-start-match' && this.phase === 'idle',
+      canInteract: () => this.mode !== 'match' && this.phase === 'idle',
       onTrigger: () => {
         this.startPitchProp.meshGroup.visible = false;
-        this.missions.notifyInteract('m6-start-match');
         this.startMatch();
       },
     });
-    this.startPitchProp.meshGroup.visible = false;
+    this.startPitchProp.meshGroup.visible = true;
     this.group.add(this.startPitchProp.meshGroup);
     interactions.register(this.startPitchProp);
 
-    // 4. Playable 3D Soccer Ball
+    // 4. Playable 3D Soccer Ball (available immediately for casual free-play or 1v1 match)
     this.ballMesh = createFootballMesh();
     this.ballMesh.position.copy(this.ballPosition);
-    this.ballMesh.visible = false;
+    this.ballMesh.visible = true;
     this.group.add(this.ballMesh);
 
     // 5. 1v1 Opponent (Yossi on match pitch)
@@ -311,39 +326,80 @@ export class FootballMiniGame {
     const pitchW = maxX - minX;
     const pitchL = maxZ - minZ;
 
-    const turf = new THREE.Mesh(
-      new THREE.BoxGeometry(pitchW, 0.04, pitchL),
-      new THREE.MeshStandardMaterial({ color: 0x2f7d3a, roughness: 0.88 }),
+    // Weathered rubberized tarmac & scuffed employee turf patch (not a stadium lawn)
+    const wornBase = new THREE.Mesh(
+      new THREE.BoxGeometry(pitchW + 0.6, 0.025, pitchL + 0.6),
+      new THREE.MeshStandardMaterial({ color: 0x3b4450, roughness: 0.96, flatShading: true }),
     );
-    turf.position.set(centerX, 0.02, centerZ);
-    turf.receiveShadow = true;
-    this.pitchGroup.add(turf);
+    wornBase.position.set(centerX, 0.015, centerZ);
+    wornBase.receiveShadow = true;
+    this.pitchGroup.add(wornBase);
 
-    const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-    const addLine = (x: number, z: number, w: number, l: number) => {
-      const line = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, l), lineMat);
-      line.position.set(x, 0.046, z);
-      this.pitchGroup.add(line);
+    const scuffedTurf = new THREE.Mesh(
+      new THREE.BoxGeometry(pitchW - 0.15, 0.02, pitchL - 0.15),
+      new THREE.MeshStandardMaterial({ color: 0x3b6e3c, roughness: 0.92, flatShading: true }),
+    );
+    scuffedTurf.position.set(centerX, 0.03, centerZ);
+    scuffedTurf.receiveShadow = true;
+    this.pitchGroup.add(scuffedTurf);
+
+    // Worn muddy/scuffed goal-mouth patches
+    const scuffMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.95 });
+    [minZ + 1.1, maxZ - 1.1].forEach((gz) => {
+      const wear = new THREE.Mesh(new THREE.BoxGeometry(goalWidth + 0.6, 0.01, 1.8), scuffMat);
+      wear.position.set(centerX, 0.041, gz);
+      wear.receiveShadow = true;
+      this.pitchGroup.add(wear);
+    });
+
+    // Faded dashed warehouse floor tape & chalk lines instead of pristine paint
+    const tapeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.72 });
+    const addDashedLine = (x1: number, z1: number, x2: number, z2: number, segments: number) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const dashLen = (len / segments) * 0.68;
+      const angle = Math.atan2(x2 - x1, z2 - z1);
+      for (let i = 0; i < segments; i++) {
+        const t = (i + 0.5) / segments;
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.01, dashLen), tapeMat);
+        seg.position.set(
+          THREE.MathUtils.lerp(x1, x2, t),
+          0.045,
+          THREE.MathUtils.lerp(z1, z2, t),
+        );
+        seg.rotation.y = angle;
+        this.pitchGroup.add(seg);
+      }
     };
-    addLine(centerX, centerZ, pitchW - 0.3, 0.09); // Halfway line
-    addLine(centerX, minZ + 0.12, pitchW - 0.3, 0.09); // North goal line
-    addLine(centerX, maxZ - 0.12, pitchW - 0.3, 0.09); // South goal line
-    addLine(minX + 0.12, centerZ, 0.09, pitchL - 0.24); // West touchline
-    addLine(maxX - 0.12, centerZ, 0.09, pitchL - 0.24); // East touchline
+    addDashedLine(minX + 0.14, centerZ, maxX - 0.14, centerZ, 7);
+    addDashedLine(minX + 0.14, minZ + 0.14, maxX - 0.14, minZ + 0.14, 7);
+    addDashedLine(minX + 0.14, maxZ - 0.14, maxX - 0.14, maxZ - 0.14, 7);
+    addDashedLine(minX + 0.14, minZ + 0.14, minX + 0.14, maxZ - 0.14, 8);
+    addDashedLine(maxX - 0.14, minZ + 0.14, maxX - 0.14, maxZ - 0.14, 8);
 
-    const centerCircle = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.46, 24), lineMat);
+    const centerCircle = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.35, 16), tapeMat);
     centerCircle.rotation.x = -Math.PI / 2;
-    centerCircle.position.set(centerX, 0.048, centerZ);
+    centerCircle.position.set(centerX, 0.046, centerZ);
     this.pitchGroup.add(centerCircle);
 
-    // Opponent Goal (North end, z = minZ, facing +Z into pitch)
-    const oppGoal = createIkeaGoalMesh(palette, IKEA_COLORS.yellow, goalWidth, goalHeight, 1.0);
+    // Orange corner cones marking improvised pitch boundaries
+    [
+      [minX - 0.18, minZ - 0.18],
+      [maxX + 0.18, minZ - 0.18],
+      [minX - 0.18, maxZ + 0.18],
+      [maxX + 0.18, maxZ + 0.18],
+    ].forEach(([cx, cz]) => {
+      const cone = createPitchConeMesh();
+      cone.position.set(cx, 0.02, cz);
+      this.pitchGroup.add(cone);
+    });
+
+    // Improvised Goals constructed from warehouse steel pipes & pallets
+    const oppGoal = createImprovisedGoalMesh(palette, IKEA_COLORS.yellow, goalWidth, goalHeight, 1.0);
     oppGoal.position.set(centerX, 0.04, minZ);
     oppGoal.rotation.y = Math.PI;
     this.pitchGroup.add(oppGoal);
 
-    // Kfir Goal (South end, z = maxZ, facing -Z into pitch)
-    const kfirGoal = createIkeaGoalMesh(palette, IKEA_COLORS.blue, goalWidth, goalHeight, 1.0);
+    const kfirGoal = createImprovisedGoalMesh(palette, IKEA_COLORS.blue, goalWidth, goalHeight, 1.0);
     kfirGoal.position.set(centerX, 0.04, maxZ);
     this.pitchGroup.add(kfirGoal);
   }
@@ -425,6 +481,21 @@ export class FootballMiniGame {
     return this.mode === 'match' && (this.phase === 'active' || this.phase === 'goal_pause');
   }
 
+  isGoalPause(): boolean {
+    return this.mode === 'match' && this.phase === 'goal_pause';
+  }
+
+  isMatchEnded(): boolean {
+    return this.mode === 'match' && this.phase === 'ended';
+  }
+
+  canFreeplayKick(playerPos: THREE.Vector3): boolean {
+    if (this.mode !== 'freeplay') return false;
+    return (
+      Math.hypot(this.ballPosition.x - playerPos.x, this.ballPosition.z - playerPos.z) <= 2.35
+    );
+  }
+
   startMatch(): void {
     this.mode = 'match';
     this.phase = 'active';
@@ -434,7 +505,6 @@ export class FootballMiniGame {
     this.goalPauseTimer = 0;
     this.winner = null;
     this.lastScorer = null;
-    this.matchCompletedM06 = false;
     this.resetKickoffPositions();
     this.onKickoffCb?.();
     this.pitchGroup.visible = true;
@@ -445,6 +515,17 @@ export class FootballMiniGame {
 
   restartMatch(): void {
     this.startMatch();
+  }
+
+  leaveMatch(): void {
+    this.mode = 'freeplay';
+    this.phase = 'idle';
+    this.winner = null;
+    this.lastScorer = null;
+    this.goalPauseTimer = 0;
+    this.opponentRig.visible = false;
+    this.resetKickoffPositions();
+    this.emitState(true);
   }
 
   private resetKickoffPositions(): void {
@@ -472,16 +553,12 @@ export class FootballMiniGame {
     this.opponentInterceptTracking = false;
     this.opponentContestDelayTimer = 0;
     this.opponentMoveVel.set(0, 0);
+    this.dribbleCooldown = 0;
   }
 
   /** Kicks the ball along the camera's horizontal gaze direction if Kfir is within strike range. */
   kick(playerPos: THREE.Vector3, gazeDirXZ: THREE.Vector3): boolean {
     return this.strikeBall(playerPos, gazeDirXZ, 14.5, 3.2);
-  }
-
-  /** Performs a crisp lower ground pass along the camera's horizontal gaze direction. */
-  pass(playerPos: THREE.Vector3, gazeDirXZ: THREE.Vector3): boolean {
-    return this.strikeBall(playerPos, gazeDirXZ, 8.8, 1.05);
   }
 
   private strikeBall(
@@ -520,40 +597,26 @@ export class FootballMiniGame {
     playerVelocity: THREE.Vector3,
     allowInput = true,
   ): void {
-    const activeMission = this.missions.getActiveMission();
-    const activeObj = this.missions.getActiveObjective();
-    const m6Active = activeMission?.id === 'mission-06';
-    const m6Done = this.missions.hasCompletedMission('mission-06');
-    const m6FreePlayReady = m6Done && this.missions.getStatus() !== 'completed_screen';
-
-    // Sync world visibility for Warehouse pickup ball & Parking Lot mini-pitch
-    const showFindBall = m6Active && activeObj?.id === 'm6-find-ball';
-    if (showFindBall) {
+    // Keep optional Warehouse ball clear of Forklift #2 whenever uncollected
+    if (!this.warehouseBallCollected) {
       this.ensureSafeWarehouseBallPosition();
     }
-    this.warehouseBallProp.meshGroup.visible = showFindBall;
-    this.pitchGroup.visible = m6Active || m6Done;
-    this.startPitchProp.meshGroup.visible =
-      m6Active && activeObj?.id === 'm6-start-match' && this.phase === 'idle';
+    this.warehouseBallProp.meshGroup.visible = !this.warehouseBallCollected;
+    this.pitchGroup.visible = true;
+    this.startPitchProp.meshGroup.visible = this.mode !== 'match' && this.phase === 'idle';
+    this.ballMesh.visible = true;
 
-    if (m6FreePlayReady && this.mode !== 'freeplay') {
-      this.mode = 'freeplay';
-      this.phase = 'active';
-      this.opponentRig.visible = false;
-      this.ballMesh.visible = true;
-      this.emitState(true);
-    } else if (m6Active && activeObj?.id === 'm6-win-match' && this.mode === 'none') {
-      // Auto-begin match if activeObjective transitioned externally (e.g. QA / test hook)
-      this.startMatch();
-    } else if (!m6Active && !m6Done) {
-      this.mode = 'none';
-      this.phase = 'idle';
-      this.ballMesh.visible = false;
-      this.opponentRig.visible = false;
+    // Allow leaving the optional minigame cleanly without blocking progression
+    const distFromPitchCenter = Math.hypot(
+      playerPos.x - FOOTBALL_PITCH_BOUNDS.centerX,
+      playerPos.z - FOOTBALL_PITCH_BOUNDS.centerZ,
+    );
+    if (this.mode === 'match' && distFromPitchCenter > 16.5) {
+      this.leaveMatch();
       return;
     }
 
-    // Track proximity hint to show Kick/Pass prompt cleanly when near ball
+    // Track proximity hint to show Kick prompt cleanly when near ball
     const ballDist = Math.hypot(
       this.ballPosition.x - playerPos.x,
       this.ballPosition.z - playerPos.z,
@@ -579,6 +642,7 @@ export class FootballMiniGame {
           this.phase = 'active';
           this.lastScorer = null;
           this.resetKickoffPositions();
+          this.onKickoffCb?.();
           this.emitState(true);
         }
         return;
@@ -1006,7 +1070,10 @@ export class FootballMiniGame {
       this.opponentScore += 1;
     }
     this.lastScorer = scorer;
-    this.ballVelocity.set(0, 0, 0);
+
+    // Immediately reset ball and both players to their own goal sides so nobody lingers near opponent goal
+    this.resetKickoffPositions();
+    this.onKickoffCb?.();
 
     if (this.kfirScore >= FOOTBALL_WIN_GOALS || this.opponentScore >= FOOTBALL_WIN_GOALS) {
       this.finishMatch();
@@ -1023,9 +1090,18 @@ export class FootballMiniGame {
     if (this.kfirScore > this.opponentScore) {
       this.winner = 'kfir';
       this.emitState(true);
-      if (!this.matchCompletedM06) {
-        this.matchCompletedM06 = true;
-        this.missions.notifyMinigameComplete('fifa-at-ikea');
+      if (!this.firstWinRewardGranted) {
+        this.firstWinRewardGranted = true;
+        this.collectibles?.grantRewardItem(
+          'personal-football',
+          i18n.t('item.personal-football'),
+        );
+        this.phone?.deliverFriendsMilestone('m6-complete');
+        this.eventBus.emit('mission:notification', {
+          kind: 'completed',
+          title: i18n.t('football.winToastTitle'),
+          subtitle: i18n.t('football.winToastBody'),
+        });
       }
     } else if (this.opponentScore > this.kfirScore) {
       this.winner = 'opponent';

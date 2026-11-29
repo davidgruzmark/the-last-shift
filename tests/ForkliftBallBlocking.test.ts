@@ -32,10 +32,7 @@ function buildFullWarehouseScenario(startMissionIndex = 3) {
   const props = new MissionPropsController(world.palette, interactions, mm, collision, progression);
   const football = new FootballMiniGame(world.palette, interactions, mm, bus, collision);
 
-  mm.setDynamicMarkerResolver((obj) => {
-    if (obj.id === 'm6-find-ball') return football.getWarehouseBallPosition();
-    return props.getDynamicMarkerPosition(obj);
-  });
+  mm.setDynamicMarkerResolver((obj) => props.getDynamicMarkerPosition(obj));
   mm.setDynamicTravelGetter((key) => props.getDynamicTravelDistance(key));
   bus.on('mission:scriptEvent', ({ eventId }) => props.handleScriptEvent(eventId));
 
@@ -144,23 +141,22 @@ describe('Urgent Hotfix — Forklift Cannot Block M06 Warehouse Ball Pickup', ()
     expect(solidCheck).toBe(false);
   });
 
-  it('guarantees M06 ball never spawns inside an occupied forklift collider and remains collectable nearby', () => {
-    const s = buildFullWarehouseScenario(5); // Mission 06 (M04 already completed, forklift visible & solid)
+  it('guarantees optional Warehouse ball never spawns inside an occupied forklift collider and remains collectable nearby', () => {
+    const s = buildFullWarehouseScenario(4); // M04 already completed, forklift visible & solid
 
     // Scenario A: Forklift is parked cleanly outside reserved zone -> primary ball spot is clear & collectable
     const primaryBallPos = s.football.getWarehouseBallPosition();
     expect(s.collision.isPositionClear(primaryBallPos, 0.5, 1.0)).toBe(true);
 
-    // Confirm real InteractionManager targets and collects ball with forklift nearby
+    // Confirm real InteractionManager targets and collects optional ball with forklift nearby
     const standPos = new THREE.Vector3(primaryBallPos.x, 0, primaryBallPos.z + 1.25);
     s.interactions.update(0.016, standPos, Math.PI);
     expect(s.interactions.getActiveTarget()?.id).toBe('m6-warehouse-ball');
     expect(s.interactions.interact()).toBe(true);
-    while (s.dialogue.isActive()) s.dialogue.advance();
-    expect(s.mm.getActiveObjective()?.id).toBe('m6-start-match');
+    expect(s.football.hasFoundWarehouseBall()).toBe(true);
 
-    // Scenario B: Fresh M06 instance where m4-forklift-col forcibly occupies (21.0, 0, -16.8) -> ball safely relocates to unobstructed fallback!
-    const s2 = buildFullWarehouseScenario(5);
+    // Scenario B: Fresh instance where m4-forklift-col forcibly occupies (21.0, 0, -16.8) -> ball safely relocates to unobstructed fallback!
+    const s2 = buildFullWarehouseScenario(4);
     s2.collision.updateOrientedBox(
       'm4-forklift-col',
       new THREE.Vector3(WAREHOUSE_BALL_PICKUP_ZONE.x, 1.05, WAREHOUSE_BALL_PICKUP_ZONE.z),
@@ -177,13 +173,11 @@ describe('Urgent Hotfix — Forklift Cannot Block M06 Warehouse Ball Pickup', ()
       ),
     ).toBeGreaterThan(1.0);
     expect(s2.collision.isPositionClear(relocatedPos, 0.5, 1.0)).toBe(true);
-    expect(s2.mm.getCurrentMarkerPosition()?.distanceTo(relocatedPos)).toBeLessThan(0.05);
 
     const playerApproach = new THREE.Vector3(relocatedPos.x, 0, relocatedPos.z + 1.15);
     s2.interactions.update(0.016, playerApproach, Math.PI);
     expect(s2.interactions.getActiveTarget()?.id).toBe('m6-warehouse-ball');
     expect(s2.interactions.interact()).toBe(true);
-    while (s2.dialogue.isActive()) s2.dialogue.advance();
-    expect(s2.mm.getActiveObjective()?.id).toBe('m6-start-match');
+    expect(s2.football.hasFoundWarehouseBall()).toBe(true);
   });
 });

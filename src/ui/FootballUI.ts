@@ -58,10 +58,12 @@ export class FootballUI {
     this.lastState = state;
     const showHud = state.visible;
     this.scoreboardEl.classList.toggle('hidden', !showHud || state.mode !== 'match');
-    this.hintEl.classList.toggle(
-      'hidden',
-      !showHud || state.phase === 'ended' || (!state.ballInRange && state.mode !== 'match'),
-    );
+    const showHint =
+      showHud &&
+      state.phase !== 'ended' &&
+      state.phase !== 'goal_pause' &&
+      (state.mode === 'match' || state.ballInRange);
+    this.hintEl.classList.toggle('hidden', !showHint);
 
     if (state.mode === 'match') {
       this.kfirScoreEl.textContent = String(state.kfirScore);
@@ -75,14 +77,15 @@ export class FootballUI {
       this.goalBannerEl.textContent = i18n.t('football.goalBanner');
     }
 
-    const showRetry =
-      state.mode === 'match' &&
-      state.phase === 'ended' &&
-      state.winner !== 'kfir';
-    this.resultCardEl.classList.toggle('hidden', !showRetry);
-    if (showRetry) {
+    const showResult = state.mode === 'match' && state.phase === 'ended';
+    this.resultCardEl.classList.toggle('hidden', !showResult);
+    if (showResult) {
       this.resultTitleEl.textContent = i18n.t(
-        state.winner === 'draw' ? 'football.resultDraw' : 'football.resultLoss',
+        state.winner === 'kfir'
+          ? 'football.resultWin'
+          : state.winner === 'draw'
+            ? 'football.resultDraw'
+            : 'football.resultLoss',
       );
       this.resultSubEl.textContent = `${i18n.t('football.teamKfir')} ${state.kfirScore} - ${state.opponentScore} ${i18n.t('football.teamYossi')}`;
     }
@@ -111,15 +114,16 @@ export class FootballUI {
       <div class="hud-panel football-goal-banner hidden" id="football-goal-banner"></div>
 
       <div class="hud-panel football-controls-pill hidden" id="football-controls-pill">
-        <span><span class="hud-key">F</span> ${i18n.t('hud.controls.kick')}</span>
-        <span>·</span>
-        <span><span class="hud-key">G</span> ${i18n.t('hud.controls.pass')}</span>
+        <span><span class="hud-key">E</span> ${i18n.t('hud.controls.kick')}</span>
       </div>
 
       <div class="hud-panel football-result-card hidden" id="football-result-card">
         <div class="football-result-title" id="football-result-title"></div>
         <div class="football-result-sub" id="football-result-sub"></div>
-        <button type="button" class="hud-btn active" id="btn-football-rematch">${i18n.t('football.rematch')}</button>
+        <div class="football-result-actions">
+          <button type="button" class="hud-btn active" id="btn-football-rematch">${i18n.t('football.rematch')}</button>
+          <button type="button" class="hud-btn" id="btn-football-leave">${i18n.t('football.leave')}</button>
+        </div>
       </div>
     `;
 
@@ -136,6 +140,9 @@ export class FootballUI {
 
     this.rematchBtnEl.addEventListener('click', () => {
       this.football.restartMatch();
+    });
+    this.container.querySelector('#btn-football-leave')!.addEventListener('click', () => {
+      this.football.leaveMatch();
     });
   }
 }
