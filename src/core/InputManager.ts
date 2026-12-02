@@ -6,6 +6,7 @@ export interface InputState {
   sprint: boolean;
   jumpPressed: boolean;
   handbrake?: boolean;
+  aiming?: boolean;
   lookDeltaX: number;
   lookDeltaY: number;
 }
@@ -20,6 +21,7 @@ export class InputManager {
   private lookDeltaX = 0;
   private lookDeltaY = 0;
   private isDragging = false;
+  private isAimingHeld = false;
   private pointerLocked = false;
 
   private readonly targetElement: HTMLElement;
@@ -35,6 +37,7 @@ export class InputManager {
     document.addEventListener('pointerlockchange', this.handlePointerLockChange);
     document.addEventListener('mousemove', this.handleMouseMove);
     this.targetElement.addEventListener('mousedown', this.handleMouseDown);
+    this.targetElement.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('mouseup', this.handleMouseUp);
   }
 
@@ -71,6 +74,7 @@ export class InputManager {
     this.pressedKeys.clear();
     this.jumpQueued = false;
     this.isDragging = false;
+    this.isAimingHeld = false;
     this.lookDeltaX = 0;
     this.lookDeltaY = 0;
   }
@@ -100,6 +104,7 @@ export class InputManager {
       sprint,
       jumpPressed: this.jumpQueued,
       handbrake: this.pressedKeys.has('Space'),
+      aiming: this.isAimingHeld,
       lookDeltaX: this.lookDeltaX,
       lookDeltaY: this.lookDeltaY,
     };
@@ -118,6 +123,7 @@ export class InputManager {
     document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
     document.removeEventListener('mousemove', this.handleMouseMove);
     this.targetElement.removeEventListener('mousedown', this.handleMouseDown);
+    this.targetElement.removeEventListener('contextmenu', this.handleContextMenu);
     window.removeEventListener('mouseup', this.handleMouseUp);
   }
 
@@ -140,6 +146,13 @@ export class InputManager {
     if (event.code === 'KeyH' && !event.repeat) {
       this.eventBus.emit('input:headlights', {});
     }
+    if ((event.code === 'Digit1' || event.code === 'Tab') && !event.repeat) {
+      event.preventDefault();
+      this.eventBus.emit('input:weaponToggle', {});
+    }
+    if (event.code === 'KeyR' && !event.repeat) {
+      this.eventBus.emit('input:reload', {});
+    }
     if (event.code === 'Escape' && !event.repeat) {
       this.eventBus.emit('input:cancel', {});
     }
@@ -157,6 +170,7 @@ export class InputManager {
   private handleWindowBlur = (): void => {
     this.pressedKeys.clear();
     this.isDragging = false;
+    this.isAimingHeld = false;
     this.jumpQueued = false;
   };
 
@@ -165,16 +179,37 @@ export class InputManager {
     this.eventBus.emit('pointerlock:changed', { locked: this.pointerLocked });
   };
 
-  private handleMouseDown = (event: MouseEvent): void => {
-    if (event.button !== 0) return;
-    this.isDragging = true;
-    if (!this.pointerLocked) {
-      this.requestPointerLock();
-    }
+  private handleContextMenu = (event: MouseEvent): void => {
+    event.preventDefault();
   };
 
-  private handleMouseUp = (): void => {
-    this.isDragging = false;
+  private handleMouseDown = (event: MouseEvent): void => {
+    if (event.button === 2) {
+      event.preventDefault();
+      this.isAimingHeld = true;
+      return;
+    }
+    if (event.button !== 0) return;
+    const wasUnlocked = !this.pointerLocked;
+    this.isDragging = true;
+    if (wasUnlocked) {
+      this.requestPointerLock();
+      if (this.isAimingHeld) {
+        this.eventBus.emit('input:fire', {});
+      }
+      return;
+    }
+    this.eventBus.emit('input:fire', {});
+  };
+
+  private handleMouseUp = (event: MouseEvent): void => {
+    if (event.button === 2) {
+      this.isAimingHeld = false;
+      return;
+    }
+    if (event.button === 0) {
+      this.isDragging = false;
+    }
   };
 
   private handleMouseMove = (event: MouseEvent): void => {

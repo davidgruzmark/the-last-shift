@@ -96,6 +96,12 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'settings.timeOfDay.night': 'Night',
     'settings.displayTitle': 'Display Mode',
 
+    // Firearm HUD & NPC Reactions
+    'weapon.pistol': 'SERVICE PISTOL',
+    'weapon.reloading': 'RELOADING...',
+    'weapon.controls': 'LMB Fire · RMB Aim · R Reload · 1/Tab Holster',
+    'weapon.npcBark': 'Whoa, watch where you point that, Kfir!',
+
     // Door / Computer / Ambient Collectible Prompts
     'prompt.doorOpen': 'PRESS E TO OPEN DOOR',
     'prompt.doorClose': 'PRESS E TO CLOSE DOOR',
@@ -557,6 +563,12 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'settings.timeOfDay.day': 'יום',
     'settings.timeOfDay.night': 'לילה',
     'settings.displayTitle': 'תצוגה',
+
+    // Firearm HUD & NPC Reactions
+    'weapon.pistol': 'אקדח שירות',
+    'weapon.reloading': 'טוען...',
+    'weapon.controls': 'שמאלי ירי · ימני כיוון · R טעינה · 1/Tab נרתיק',
+    'weapon.npcBark': 'כפיר, תירגע עם האקדח!',
 
     // Door / Computer / Ambient Collectible Prompts
     'prompt.doorOpen': 'לחץ E לפתיחת דלת',

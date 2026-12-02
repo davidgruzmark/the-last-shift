@@ -15,6 +15,18 @@ export interface GameEvents {
   'input:slowmo': Record<string, never>;
   'input:headlights': Record<string, never>;
   'input:cancel': Record<string, never>;
+  'input:weaponToggle': Record<string, never>;
+  'input:reload': Record<string, never>;
+  'input:fire': Record<string, never>;
+  'weapon:stateChanged': {
+    drawn: boolean;
+    state: 'holstered' | 'drawing' | 'ready' | 'aiming' | 'firing' | 'reloading' | 'holstering';
+    ammo: number;
+    magSize: number;
+    reloading: boolean;
+    aiming: boolean;
+    hitMarker: boolean;
+  };
   'football:stateChanged': {
     visible: boolean;
     phase: 'idle' | 'active' | 'goal_pause' | 'ended';

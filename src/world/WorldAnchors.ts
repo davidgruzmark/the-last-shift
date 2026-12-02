@@ -110,7 +110,7 @@ export const WORLD_ANCHORS = {
     omegaSeamaster: anchor('parking.omegaSeamaster', 43.2, 0, 30.5, 1, 'Parking Lot'),
   },
   friends: {
-    david: anchor('friends.david', 33.5, 5.8, -4.5, 2, 'Restaurant', 0.4),
+    david: anchor('friends.david', 37.3, 5.8, -5.8, 2, 'Restaurant', 0.4),
     mor: anchor('friends.mor', 15.2, 5.8, 10.2, 2, 'Showroom', -0.4),
     lior: anchor('friends.lior', 16.8, 0, 19.6, 1, 'Checkout', Math.PI * 0.85),
   },

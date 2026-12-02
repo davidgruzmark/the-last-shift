@@ -1836,3 +1836,121 @@ body {
     top: 288px;
   }
 }
+
+/* Weapon Crosshair & Compact Ammo HUD */
+.weapon-crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 25;
+}
+
+.cross-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  transform: translate(-50%, -50%);
+}
+
+.cross-pip {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.65);
+  transition: transform 0.08s ease, background-color 0.08s ease;
+}
+
+.cross-top {
+  top: 1px;
+  left: 50%;
+  width: 2px;
+  height: 6px;
+  transform: translateX(-50%);
+}
+
+.cross-bottom {
+  bottom: 1px;
+  left: 50%;
+  width: 2px;
+  height: 6px;
+  transform: translateX(-50%);
+}
+
+.cross-left {
+  left: 1px;
+  top: 50%;
+  width: 6px;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.cross-right {
+  right: 1px;
+  top: 50%;
+  width: 6px;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.weapon-crosshair.aiming .cross-top {
+  transform: translateX(-50%) translateY(3px);
+}
+.weapon-crosshair.aiming .cross-bottom {
+  transform: translateX(-50%) translateY(-3px);
+}
+.weapon-crosshair.aiming .cross-left {
+  transform: translateY(-50%) translateX(3px);
+}
+.weapon-crosshair.aiming .cross-right {
+  transform: translateY(-50%) translateX(-3px);
+}
+
+.weapon-crosshair.hit .cross-pip,
+.weapon-crosshair.hit .cross-dot {
+  background: #ffda1a;
+}
+
+.weapon-badge {
+  position: fixed;
+  bottom: 18px;
+  inset-inline-end: 18px;
+  min-width: 195px;
+  padding: 9px 13px;
+  z-index: 22;
+  pointer-events: none;
+}
+
+.weapon-badge-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.weapon-name {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ikea-yellow);
+  text-transform: uppercase;
+}
+
+.weapon-ammo {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text-primary);
+  direction: ltr;
+}
+
+.weapon-sub {
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}

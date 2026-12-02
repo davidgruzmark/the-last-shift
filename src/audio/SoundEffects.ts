@@ -70,6 +70,28 @@ export class SoundEffects {
     this.playTone(680, 320, 0.1, 'square', 0.06, 0.05);
     this.playTone(460, 290, 0.11, 'triangle', 0.06, 0.14);
   }
+
+  playGunshot(): void {
+    this.playTone(420, 72, 0.085, 'sawtooth', 0.11);
+    this.playTone(190, 55, 0.11, 'triangle', 0.09, 0.01);
+  }
+
+  playHolsterClick(): void {
+    this.playTone(580, 320, 0.055, 'triangle', 0.06);
+  }
+
+  playReloadRack(): void {
+    this.playTone(740, 980, 0.06, 'square', 0.045, 0.02);
+    this.playTone(920, 540, 0.08, 'triangle', 0.05, 0.18);
+  }
+
+  playDryFire(): void {
+    this.playTone(1100, 820, 0.035, 'square', 0.04);
+  }
+
+  playImpactThud(): void {
+    this.playTone(185, 65, 0.075, 'sine', 0.07);
+  }
 }
 
 export const sfx = new SoundEffects();

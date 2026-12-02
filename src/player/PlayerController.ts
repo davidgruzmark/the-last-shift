@@ -65,7 +65,7 @@ export class PlayerController {
     };
   }
 
-  update(dt: number, input: InputState, cameraYaw: number): void {
+  update(dt: number, input: InputState, cameraYaw: number, forceFaceYaw?: number): void {
     const forwardX = -Math.sin(cameraYaw);
     const forwardZ = -Math.cos(cameraYaw);
     const rightX = Math.cos(cameraYaw);
@@ -196,9 +196,13 @@ export class PlayerController {
       this.velocity.y = 0;
     }
 
-    // Smoothly rotate Kfir toward movement input direction
+    // Smoothly rotate Kfir toward forced aim direction (if aiming) or movement input direction
     const cmdSpeed = Math.hypot(this.velocity.x, this.velocity.z);
-    if (hasMoveInput && cmdSpeed > 0.25) {
+    if (forceFaceYaw !== undefined) {
+      const diff = normalizeAngle(forceFaceYaw - this.facingYaw);
+      const turnBlend = 1 - Math.exp(-20 * dt);
+      this.facingYaw = normalizeAngle(this.facingYaw + diff * turnBlend);
+    } else if (hasMoveInput && cmdSpeed > 0.25) {
       const targetYaw = Math.atan2(wishX, wishZ);
       const diff = normalizeAngle(targetYaw - this.facingYaw);
       const turnBlend = 1 - Math.exp(-PLAYER_CONFIG.turnSpeed * dt);

@@ -21,6 +21,7 @@ import { i18n } from '../i18n/LocalizationManager';
 import type { ComputerInteraction } from '../interaction/ComputerInteraction';
 import { InteractionManager } from '../interaction/InteractionManager';
 import { DialogueManager } from '../npcs/DialogueManager';
+import type { NPCInteraction } from '../npcs/NPCInteraction';
 import { CAMPAIGN_MISSIONS } from '../missions/MissionDefinitions';
 import { MissionManager } from '../missions/MissionManager';
 import { MissionPropsController } from '../missions/MissionPropsController';
@@ -38,6 +39,10 @@ import { PrototypeHUD } from '../ui/PrototypeHUD';
 import { SettingsUI } from '../ui/SettingsUI';
 import { DynamicPropSystem } from '../vehicles/DynamicPropSystem';
 import { VehicleManager } from '../vehicles/VehicleManager';
+import { HitscanSystem } from '../weapons/HitscanSystem';
+import { WeaponController } from '../weapons/WeaponController';
+import { WeaponHUD } from '../weapons/WeaponHUD';
+import { WeaponModel } from '../weapons/WeaponModel';
 import { CollisionManager } from '../world/CollisionManager';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import { WorldManager } from '../world/WorldManager';
@@ -95,8 +100,13 @@ export class GameEngine {
   private readonly objectiveMarker = new ObjectiveMarker();
   private readonly surveillance = new SurveillanceCameraSystem();
   private readonly staffingSystem: ControlRoomStaffingSystem;
+  private readonly npcs: readonly NPCInteraction[];
   private readonly vehicleManager: VehicleManager;
   private readonly dynamicProps: DynamicPropSystem;
+  private readonly weaponController: WeaponController;
+  private readonly weaponModel: WeaponModel;
+  private readonly hitscan: HitscanSystem;
+  private readonly weaponHUD: WeaponHUD;
   private readonly sunLight: THREE.DirectionalLight;
 
   private rafId = 0;
@@ -166,6 +176,7 @@ export class GameEngine {
     );
     this.collectibles = handles.collectibles;
     this.computer = handles.computer;
+    this.npcs = handles.npcs;
     this.staffingSystem = new ControlRoomStaffingSystem({
       guards: handles.staffGuards,
       staffDoor: handles.staffDoor,
@@ -251,6 +262,11 @@ export class GameEngine {
     this.kfirRig = createKfirModel(this.worldManager.palette);
     this.scene.add(this.kfirRig.root);
 
+    this.weaponController = new WeaponController(this.eventBus);
+    this.weaponModel = new WeaponModel(this.kfirRig);
+    this.hitscan = new HitscanSystem(this.collision);
+    this.scene.add(this.hitscan.fxGroup);
+
     const spawn = new THREE.Vector3(
       CONTROL_ROOM_BOUNDS.spawnX,
       CONTROL_ROOM_BOUNDS.spawnY,
@@ -310,6 +326,7 @@ export class GameEngine {
     );
     this.worldManager.setTimeOfDay(this.settingsUI.getTimeOfDay(), true);
     this.footballUI = new FootballUI(hudRoot, this.eventBus, this.footballMiniGame);
+    this.weaponHUD = new WeaponHUD(hudRoot, this.eventBus);
     this.applyGraphicsQuality(this.state.graphicsQuality);
 
     this.bindEvents();
@@ -354,6 +371,7 @@ export class GameEngine {
     window.removeEventListener('resize', this.handleResize);
     this.input.dispose();
     this.surveillance.dispose();
+    this.weaponHUD.dispose();
     this.footballUI.dispose();
     this.settingsUI.dispose();
     this.collectionUI.dispose();
@@ -469,6 +487,69 @@ export class GameEngine {
     this.eventBus.on('input:headlights', () => {
       if (this.state.activeOverlay === 'none' && this.vehicleManager.isInVehicle()) {
         this.vehicleManager.toggleHeadlights();
+      }
+    });
+
+    this.eventBus.on('input:weaponToggle', () => {
+      if (
+        this.state.activeOverlay !== 'none' ||
+        this.dialogue.isActive() ||
+        this.vehicleManager.isInVehicle() ||
+        this.footballMiniGame.isMatchActive()
+      ) {
+        return;
+      }
+      this.weaponController.toggleDraw();
+      sfx.playHolsterClick();
+    });
+
+    this.eventBus.on('input:reload', () => {
+      if (
+        this.state.activeOverlay !== 'none' ||
+        this.dialogue.isActive() ||
+        this.vehicleManager.isInVehicle() ||
+        this.footballMiniGame.isMatchActive()
+      ) {
+        return;
+      }
+      if (this.weaponController.tryReload()) {
+        sfx.playReloadRack();
+      }
+    });
+
+    this.eventBus.on('input:fire', () => {
+      if (
+        this.state.activeOverlay !== 'none' ||
+        this.dialogue.isActive() ||
+        this.vehicleManager.isInVehicle() ||
+        this.footballMiniGame.isMatchActive()
+      ) {
+        return;
+      }
+      if (!this.weaponController.isDrawn()) return;
+      if (this.weaponController.tryFire()) {
+        sfx.playGunshot();
+        this.weaponModel.triggerMuzzleFlash();
+        const gaze = this.thirdPersonCamera.getGazeRay();
+        const muzzlePos = this.weaponModel.getMuzzleWorldPosition();
+        const hit = this.hitscan.fireShot(
+          gaze.origin,
+          gaze.direction,
+          muzzlePos,
+          this.npcs,
+          this.dynamicProps,
+        );
+        if (hit.hitType === 'npc' || hit.hitType === 'prop') {
+          this.weaponController.notifyHitTarget();
+          sfx.playImpactThud();
+          if (hit.npcBark) {
+            this.hud.showVehicleNotice(hit.npcBark);
+          }
+        } else if (hit.hitType === 'world') {
+          sfx.playImpactThud();
+        }
+      } else if (this.weaponController.isReloading()) {
+        sfx.playDryFire();
       }
     });
 
@@ -648,6 +729,19 @@ export class GameEngine {
         controlsActive && !this.vehicleManager.isInVehicle(),
       );
 
+      if (
+        this.state.activeOverlay !== 'none' ||
+        this.dialogue.isActive() ||
+        this.vehicleManager.isInVehicle() ||
+        this.footballMiniGame.isMatchActive()
+      ) {
+        this.weaponController.forceHolster();
+      }
+      this.weaponController.update(worldDt);
+      this.weaponModel.setDrawn(this.weaponController.isDrawn());
+      this.weaponModel.update(worldDt);
+      this.hitscan.update(worldDt);
+
       if (this.vehicleManager.isInVehicle()) {
         this.vehicleManager.updateDriving(playerDt, inputState, controlsActive);
         const activeCar = this.vehicleManager.getActiveVehicle();
@@ -667,16 +761,24 @@ export class GameEngine {
           );
         }
       } else {
+        this.weaponController.setAiming(controlsActive && Boolean(inputState.aiming));
+        const isAiming = this.weaponController.isAiming();
+        const aimFaceYaw =
+          isAiming || this.weaponController.getState() === 'firing'
+            ? this.thirdPersonCamera.getYaw() + Math.PI
+            : undefined;
         this.vehicleManager.updateIdle(worldDt);
         this.thirdPersonCamera.update(
           PHYSICS_STEP,
           this.playerController.position,
           inputState,
+          isAiming,
         );
         this.playerController.update(
           playerDt,
           inputState,
           this.thirdPersonCamera.getYaw(),
+          aimFaceYaw,
         );
       }
 
@@ -700,7 +802,12 @@ export class GameEngine {
             );
           }
         } else {
-          this.thirdPersonCamera.update(rawDt, this.playerController.position, inputState);
+          this.thirdPersonCamera.update(
+            rawDt,
+            this.playerController.position,
+            inputState,
+            this.weaponController.isAiming(),
+          );
         }
       }
     }
@@ -783,6 +890,13 @@ export class GameEngine {
         dt,
         this.playerController.animState,
         this.playerController.getHorizontalSpeed(),
+        {
+          drawn: this.weaponController.isDrawn(),
+          aiming: this.weaponController.isAiming(),
+          reloading: this.weaponController.isReloading(),
+          recoil: this.weaponController.getRecoil(),
+          pitch: this.thirdPersonCamera.getPitch(),
+        },
       );
     }
 

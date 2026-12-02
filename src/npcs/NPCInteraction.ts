@@ -66,6 +66,7 @@ export class NPCInteraction implements Interactable {
   private onPathArrive: (() => void) | null = null;
   private navDoors: readonly DoorInteraction[] = [];
   private stallTimer = 0;
+  private startleTimer = 0;
 
   constructor(
     def: NpcDefinition,
@@ -127,6 +128,12 @@ export class NPCInteraction implements Interactable {
     this.activePath = [];
     this.pathIdx = 0;
     this.onPathArrive = null;
+  }
+
+  /** Plays a non-lethal arcade startle flinch when fired at or near, returning a localized bark. */
+  triggerStartledReaction(): string {
+    this.startleTimer = 1.35;
+    return i18n.t('weapon.npcBark');
   }
 
   setPositionImmediate(pos: THREE.Vector3, facingYaw?: number): void {
@@ -346,7 +353,20 @@ export class NPCInteraction implements Interactable {
   }
 
   private applyArticulatedPose(mode: 'idle' | 'walk' | 'sit', dt: number, speed: number): void {
+    if (this.startleTimer > 0) {
+      this.startleTimer = Math.max(0, this.startleTimer - dt);
+      const duckK = 1 - Math.exp(-18 * dt);
+      this.rig.hips.position.y += (0.64 - this.rig.hips.position.y) * duckK;
+      this.rig.torso.rotation.x += (0.28 - this.rig.torso.rotation.x) * duckK;
+      this.rig.leftArm.rotation.x += (-1.35 - this.rig.leftArm.rotation.x) * duckK;
+      this.rig.rightArm.rotation.x += (-1.35 - this.rig.rightArm.rotation.x) * duckK;
+      this.rig.leftLeg.rotation.x += (-0.35 - this.rig.leftLeg.rotation.x) * duckK;
+      this.rig.rightLeg.rotation.x += (0.25 - this.rig.rightLeg.rotation.x) * duckK;
+      return;
+    }
+
     const k = 1 - Math.exp(-14 * dt);
+    this.rig.torso.rotation.x += (0 - this.rig.torso.rotation.x) * k;
     if (mode === 'sit') {
       const typing = Math.sin(this.idleTime * 2.4) * 0.08;
       this.rig.hips.position.y += (0.56 - this.rig.hips.position.y) * k;

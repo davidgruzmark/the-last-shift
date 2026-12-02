@@ -1,0 +1,177 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { createKfirModel } from '../src/assets/characters/KfirModel';
+import { bindContextAwareNpcDialogues } from '../src/config/worldInteractions';
+import { AssetManager } from '../src/core/AssetManager';
+import { EventBus, type GameEvents } from '../src/core/EventBus';
+import { InteractionManager } from '../src/interaction/InteractionManager';
+import { CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
+import { MissionManager } from '../src/missions/MissionManager';
+import { DialogueManager } from '../src/npcs/DialogueManager';
+import { PhoneManager } from '../src/ui/PhoneManager';
+import { DynamicPropSystem } from '../src/vehicles/DynamicPropSystem';
+import { HitscanSystem } from '../src/weapons/HitscanSystem';
+import { WEAPON_CONFIG, WeaponController } from '../src/weapons/WeaponController';
+import { WeaponModel } from '../src/weapons/WeaponModel';
+import { CollisionManager } from '../src/world/CollisionManager';
+import { WorldManager } from '../src/world/WorldManager';
+
+describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => {
+  it('spawns David, Mor, and Lior on F1/F2 in casual clothes with non-overlapping clear spots and reactive M03/M05 dialogues', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const bus = new EventBus<GameEvents>();
+    const dialogue = new DialogueManager(bus);
+    const interactions = new InteractionManager(bus, collision);
+    const world = new WorldManager(assets, collision, []);
+    const handles = world.populateInteractions(interactions, dialogue, bus);
+
+    const friends = ['friend-david', 'friend-mor', 'friend-lior'].map((id) =>
+      handles.npcs.find((n) => n.id === id),
+    );
+    expect(friends.every((f) => f !== undefined)).toBe(true);
+
+    const [david, mor, lior] = friends as NonNullable<(typeof friends)[number]>[];
+    expect(david.floor).toBe(2);
+    expect(mor.floor).toBe(2);
+    expect(lior.floor).toBe(1);
+
+    // Every friend stands clear of walls/displays (only their own collider excluded)
+    for (const friend of [david, mor, lior]) {
+      const pos = friend.getWorldPosition();
+      expect(collision.isPositionClear(pos, 0.36, 1.75, friend.colliderIds)).toBe(true);
+    }
+
+    // Bind reactive mission dialogue and test progression awareness
+    const phone = new PhoneManager(bus, true);
+    const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
+    mm.registerNpcs(handles.npcs);
+    bindContextAwareNpcDialogues(handles.npcs, mm);
+
+    david.onInteract();
+    expect(dialogue.getCurrentLine()?.text).toContain('meatballs');
+    dialogue.close();
+
+    // Advance campaign to index 3 (marks M01-M03 completed) -> David switches to Rolex Daytona remark
+    mm.startCampaign(3);
+    david.onInteract();
+    expect(dialogue.getCurrentLine()?.text).toContain('Rolex Daytona');
+    dialogue.close();
+
+    // Verify Mor switches to M05 reaction once mission-05 is completed
+    const completedSet = new Set(['mission-03', 'mission-05']);
+    bindContextAwareNpcDialogues(handles.npcs, {
+      hasCompletedMission: (id: string) => completedSet.has(id),
+    } as unknown as MissionManager);
+    mor.onInteract();
+    expect(dialogue.getCurrentLine()?.text).toContain('Jean Paul Gaultier');
+    dialogue.close();
+  });
+
+  it('toggles pistol cleanly between holster and hand, fires 12-round Option A mag, auto-reloads on empty, and force-holsters safely', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
+    const rig = createKfirModel(world.palette);
+    const bus = new EventBus<GameEvents>();
+    const wc = new WeaponController(bus);
+    const wm = new WeaponModel(rig);
+
+    expect(wc.isDrawn()).toBe(false);
+    expect(rig.holsteredPistol.visible).toBe(true);
+    expect(wm.heldGroup.visible).toBe(false);
+
+    // Draw pistol
+    wc.toggleDraw();
+    wm.setDrawn(wc.isDrawn());
+    expect(wc.getState()).toBe('drawing');
+    expect(rig.holsteredPistol.visible).toBe(false);
+    expect(wm.heldGroup.visible).toBe(true);
+
+    // Wait draw completion -> ready
+    wc.update(WEAPON_CONFIG.drawDurationSec + 0.05);
+    expect(wc.getState()).toBe('ready');
+
+    // Aiming shifts to 'aiming'
+    wc.setAiming(true);
+    expect(wc.isAiming()).toBe(true);
+
+    // Fire 11 shots -> decrements to 1 left, cooldown enforces fire rate
+    for (let i = 0; i < WEAPON_CONFIG.magSize - 1; i++) {
+      expect(wc.tryFire()).toBe(true);
+      expect(wc.tryFire()).toBe(false); // Cooldown blocks immediate rapid trigger
+      wc.update(WEAPON_CONFIG.fireCooldownSec + 0.02);
+    }
+    expect(wc.getAmmo()).toBe(1);
+
+    // 12th shot empties mag -> triggers auto-reload
+    expect(wc.tryFire()).toBe(true);
+    expect(wc.getAmmo()).toBe(0);
+    expect(wc.isReloading()).toBe(true);
+
+    // Finish reload -> refills to 12 cleanly
+    wc.update(WEAPON_CONFIG.reloadDurationSec + 0.05);
+    expect(wc.isReloading()).toBe(false);
+    expect(wc.getAmmo()).toBe(WEAPON_CONFIG.magSize);
+
+    // Force holster hides held gun & restores holster
+    wc.forceHolster();
+    wm.setDrawn(wc.isDrawn());
+    expect(wc.isDrawn()).toBe(false);
+    expect(rig.holsteredPistol.visible).toBe(true);
+    expect(wm.heldGroup.visible).toBe(false);
+  });
+
+  it('blocks hitscan shots cleanly at walls/racks, startles NPCs non-lethally, and knocks dynamic outdoor cones', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const bus = new EventBus<GameEvents>();
+    const dialogue = new DialogueManager(bus);
+    const interactions = new InteractionManager(bus, collision);
+    const world = new WorldManager(assets, collision, []);
+    const handles = world.populateInteractions(interactions, dialogue, bus);
+
+    const hitscan = new HitscanSystem(collision);
+    const dynamicProps = new DynamicPropSystem(collision);
+    dynamicProps.populateParkingLotProps(world.palette);
+
+    // 1. Shoot from behind a Warehouse rack (wh-rack-w2 at x=10.5, z=-28) toward Yossi -> MUST stop at rack!
+    const rackTest = hitscan.fireShot(
+      new THREE.Vector3(7.0, 1.3, -28.0),
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(7.0, 1.3, -28.0),
+      handles.npcs,
+      dynamicProps,
+    );
+    expect(rackTest.hitType).toBe('world');
+    expect(rackTest.hitPoint.x).toBeLessThan(11.0);
+
+    // 2. Shoot with clear line of sight toward Lior at (16.8, 0, 19.6) -> triggers non-lethal startled reaction
+    const lior = handles.npcs.find((n) => n.id === 'friend-lior')!;
+    const liorPos = lior.getWorldPosition();
+    const npcShot = hitscan.fireShot(
+      new THREE.Vector3(liorPos.x, 1.25, liorPos.z + 3.0),
+      new THREE.Vector3(0, 0, -1),
+      new THREE.Vector3(liorPos.x, 1.25, liorPos.z + 2.6),
+      handles.npcs,
+      dynamicProps,
+    );
+    expect(npcShot.hitType).toBe('npc');
+    expect(npcShot.npc?.id).toBe('friend-lior');
+    expect(npcShot.npcBark).toContain('Kfir');
+
+    // 3. Shoot an outdoor dynamic traffic cone (dyn-cone-2 at 11.8, 0, 42.5) -> pushes & tilts cone
+    const cone = dynamicProps.getProp('dyn-cone-2')!;
+    const startZ = cone.position.z;
+    const propShot = hitscan.fireShot(
+      new THREE.Vector3(11.8, 0.25, 38.0),
+      new THREE.Vector3(0, 0, 1),
+      new THREE.Vector3(11.8, 0.8, 38.5),
+      handles.npcs,
+      dynamicProps,
+    );
+    expect(propShot.hitType).toBe('prop');
+    for (let i = 0; i < 30; i++) dynamicProps.update(1 / 60, []);
+    expect(cone.position.z).toBeGreaterThan(startZ + 0.3);
+  });
+});

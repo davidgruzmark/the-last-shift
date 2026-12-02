@@ -1,0 +1,227 @@
+import * as THREE from 'three';
+import type { NPCInteraction } from '../npcs/NPCInteraction';
+import type { DynamicPropSystem } from '../vehicles/DynamicPropSystem';
+import type { CollisionManager } from '../world/CollisionManager';
+
+export interface HitscanShotResult {
+  hitType: 'npc' | 'prop' | 'world' | 'sky';
+  hitPoint: THREE.Vector3;
+  distance: number;
+  npc?: NPCInteraction;
+  npcBark?: string;
+}
+
+interface TransientTracer {
+  line: THREE.Line;
+  mat: THREE.LineBasicMaterial;
+  ttl: number;
+  maxTtl: number;
+}
+
+interface TransientSpark {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  ttl: number;
+  maxTtl: number;
+}
+
+function intersectRaySphereOrCylinder(
+  origin: THREE.Vector3,
+  dir: THREE.Vector3,
+  center: THREE.Vector3,
+  radius: number,
+  height: number,
+  maxDist: number,
+): number | null {
+  // Approximate standing humanoid / prop volume via 2 stacked spheres for fast, accurate arcade hits
+  const testSphere = (cy: number, r: number): number | null => {
+    const ocX = origin.x - center.x;
+    const ocY = origin.y - cy;
+    const ocZ = origin.z - center.z;
+    const b = ocX * dir.x + ocY * dir.y + ocZ * dir.z;
+    const c = ocX * ocX + ocY * ocY + ocZ * ocZ - r * r;
+    const disc = b * b - c;
+    if (disc < 0) return null;
+    const t = -b - Math.sqrt(disc);
+    if (t > 0.05 && t <= maxDist) return t;
+    return null;
+  };
+
+  if (height <= 0.8) {
+    return testSphere(center.y + height * 0.5, radius);
+  }
+  const lower = testSphere(center.y + 0.52, radius);
+  const upper = testSphere(center.y + Math.min(height - 0.35, 1.32), radius * 0.92);
+  if (lower !== null && upper !== null) return Math.min(lower, upper);
+  return lower ?? upper;
+}
+
+/**
+ * Arcade hitscan resolver that stops shots cleanly against solid walls/shelves,
+ * reacts on friendly NPCs (startled flinch) and dynamic props, and renders fading tracer/impact FX.
+ */
+export class HitscanSystem {
+  readonly fxGroup = new THREE.Group();
+  private readonly collision: CollisionManager;
+  private readonly tracers: TransientTracer[] = [];
+  private readonly sparks: TransientSpark[] = [];
+
+  constructor(collision: CollisionManager) {
+    this.fxGroup.name = 'WeaponHitscanFX';
+    this.collision = collision;
+  }
+
+  fireShot(
+    rayOrigin: THREE.Vector3,
+    rayDirection: THREE.Vector3,
+    muzzleWorldPos: THREE.Vector3,
+    npcs: readonly NPCInteraction[],
+    dynamicProps?: DynamicPropSystem,
+    maxDistance = 55,
+  ): HitscanShotResult {
+    const dir = rayDirection.clone().normalize();
+
+    // 1. Solid world geometry check (ignore NPC colliders so we test NPC silhouettes cleanly below)
+    const wallHit = this.collision.raycastWorld(
+      rayOrigin,
+      dir,
+      maxDistance,
+      ['kfir'],
+      ['npc-col-'],
+    );
+    const maxAllowedDist = wallHit ? wallHit.distance : maxDistance;
+
+    // 2. Check friendly NPCs strictly in front of walls
+    let bestNpc: NPCInteraction | undefined;
+    let bestNpcDist = maxAllowedDist;
+    const npcPos = new THREE.Vector3();
+
+    for (const npc of npcs) {
+      npcPos.copy(npc.getWorldPosition());
+      const t = intersectRaySphereOrCylinder(rayOrigin, dir, npcPos, 0.44, 1.75, bestNpcDist);
+      if (t !== null && t < bestNpcDist) {
+        bestNpcDist = t;
+        bestNpc = npc;
+      }
+    }
+
+    // 3. Check lightweight dynamic props strictly in front of wall & closer than NPC hit
+    let bestPropId: string | undefined;
+    let bestPropDist = bestNpc ? bestNpcDist : maxAllowedDist;
+    if (dynamicProps) {
+      for (const prop of dynamicProps.getProps()) {
+        const t = intersectRaySphereOrCylinder(
+          rayOrigin,
+          dir,
+          prop.position,
+          Math.max(0.32, prop.radius * 1.1),
+          Math.max(0.45, prop.height),
+          bestPropDist,
+        );
+        if (t !== null && t < bestPropDist) {
+          bestPropDist = t;
+          bestPropId = prop.id;
+        }
+      }
+    }
+
+    let result: HitscanShotResult;
+
+    if (bestPropId && dynamicProps) {
+      const prop = dynamicProps.getProp(bestPropId);
+      const hitPoint = rayOrigin.clone().addScaledVector(dir, bestPropDist);
+      if (prop) {
+        const impulse = Math.min(9.5, 4.2 / prop.mass);
+        prop.velocity.x += dir.x * impulse;
+        prop.velocity.z += dir.z * impulse;
+        prop.tiltVelX += dir.z * 5.0;
+        prop.tiltVelZ += -dir.x * 5.0;
+        prop.hitCount += 1;
+      }
+      this.spawnSpark(hitPoint, 0xfbbf24);
+      result = { hitType: 'prop', hitPoint, distance: bestPropDist };
+    } else if (bestNpc) {
+      const hitPoint = rayOrigin.clone().addScaledVector(dir, bestNpcDist);
+      const npcBark = bestNpc.triggerStartledReaction();
+      this.spawnSpark(hitPoint, 0xfef08a);
+      result = {
+        hitType: 'npc',
+        hitPoint,
+        distance: bestNpcDist,
+        npc: bestNpc,
+        npcBark,
+      };
+    } else if (wallHit) {
+      this.spawnSpark(wallHit.point, 0xf97316);
+      result = {
+        hitType: 'world',
+        hitPoint: wallHit.point,
+        distance: wallHit.distance,
+      };
+    } else {
+      const skyPoint = rayOrigin.clone().addScaledVector(dir, maxDistance);
+      result = {
+        hitType: 'sky',
+        hitPoint: skyPoint,
+        distance: maxDistance,
+      };
+    }
+
+    this.spawnTracer(muzzleWorldPos, result.hitPoint);
+    return result;
+  }
+
+  update(dt: number): void {
+    for (let i = this.tracers.length - 1; i >= 0; i--) {
+      const t = this.tracers[i];
+      t.ttl -= dt;
+      if (t.ttl <= 0) {
+        this.fxGroup.remove(t.line);
+        t.line.geometry.dispose();
+        t.mat.dispose();
+        this.tracers.splice(i, 1);
+      } else {
+        t.mat.opacity = Math.max(0, t.ttl / t.maxTtl);
+      }
+    }
+
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const s = this.sparks[i];
+      s.ttl -= dt;
+      if (s.ttl <= 0) {
+        this.fxGroup.remove(s.mesh);
+        s.mesh.geometry.dispose();
+        s.mat.dispose();
+        this.sparks.splice(i, 1);
+      } else {
+        const ratio = s.ttl / s.maxTtl;
+        s.mat.opacity = ratio;
+        s.mesh.scale.setScalar(0.6 + (1 - ratio) * 0.9);
+      }
+    }
+  }
+
+  private spawnTracer(start: THREE.Vector3, end: THREE.Vector3): void {
+    const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
+    const mat = new THREE.LineBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const line = new THREE.Line(geo, mat);
+    this.fxGroup.add(line);
+    this.tracers.push({ line, mat, ttl: 0.065, maxTtl: 0.065 });
+  }
+
+  private spawnSpark(point: THREE.Vector3, color: number): void {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), mat);
+    mesh.position.copy(point);
+    this.fxGroup.add(mesh);
+    this.sparks.push({ mesh, mat, ttl: 0.18, maxTtl: 0.18 });
+  }
+}

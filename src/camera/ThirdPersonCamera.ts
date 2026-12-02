@@ -14,6 +14,8 @@ export class ThirdPersonCamera {
   private currentDistance: number = CAMERA_CONFIG.distance;
   private activeDistanceLimit: number = CAMERA_CONFIG.distance;
   private activePivotHeight: number = CAMERA_CONFIG.pivotHeight;
+  private activeShoulderOffset = 0;
+  private activeFov = 60;
   private readonly smoothedPivot = new THREE.Vector3();
   private initialized = false;
 
@@ -26,6 +28,10 @@ export class ThirdPersonCamera {
 
   getYaw(): number {
     return this.yaw;
+  }
+
+  getPitch(): number {
+    return this.pitch;
   }
 
   getCurrentDistance(): number {
@@ -47,7 +53,7 @@ export class ThirdPersonCamera {
     this.camera.updateProjectionMatrix();
   }
 
-  update(dt: number, playerPosition: THREE.Vector3, input: InputState): void {
+  update(dt: number, playerPosition: THREE.Vector3, input: InputState, isAiming = false): void {
     // Rotate camera from mouse deltas
     this.yaw -= input.lookDeltaX * CAMERA_CONFIG.sensitivity;
     this.pitch = THREE.MathUtils.clamp(
@@ -56,11 +62,29 @@ export class ThirdPersonCamera {
       CAMERA_CONFIG.maxPitch,
     );
 
-    const modeBlend = 1 - Math.exp(-8 * dt);
-    this.activeDistanceLimit += (CAMERA_CONFIG.distance - this.activeDistanceLimit) * modeBlend;
-    this.activePivotHeight += (CAMERA_CONFIG.pivotHeight - this.activePivotHeight) * modeBlend;
+    const modeBlend = 1 - Math.exp(-10 * dt);
+    const targetDistLimit = isAiming ? 2.35 : CAMERA_CONFIG.distance;
+    const targetPivotH = isAiming ? 1.56 : CAMERA_CONFIG.pivotHeight;
+    const targetShoulder = isAiming ? 0.55 : 0;
+    const targetFov = isAiming ? 48 : 60;
 
-    this.applyCameraFrame(dt, playerPosition, this.activePivotHeight, this.activeDistanceLimit);
+    this.activeDistanceLimit += (targetDistLimit - this.activeDistanceLimit) * modeBlend;
+    this.activePivotHeight += (targetPivotH - this.activePivotHeight) * modeBlend;
+    this.activeShoulderOffset += (targetShoulder - this.activeShoulderOffset) * modeBlend;
+
+    if (Math.abs(targetFov - this.activeFov) > 0.05) {
+      this.activeFov += (targetFov - this.activeFov) * modeBlend;
+      this.camera.fov = this.activeFov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    this.applyCameraFrame(
+      dt,
+      playerPosition,
+      this.activePivotHeight,
+      this.activeDistanceLimit,
+      this.activeShoulderOffset,
+    );
   }
 
   /**
@@ -109,11 +133,14 @@ export class ThirdPersonCamera {
     targetPosition: THREE.Vector3,
     pivotHeight: number,
     desiredDistance: number,
+    shoulderRightOffset = 0,
   ): void {
+    const rightX = Math.cos(this.yaw) * shoulderRightOffset;
+    const rightZ = -Math.sin(this.yaw) * shoulderRightOffset;
     const targetPivot = new THREE.Vector3(
-      targetPosition.x,
+      targetPosition.x + rightX,
       targetPosition.y + pivotHeight,
-      targetPosition.z,
+      targetPosition.z + rightZ,
     );
 
     if (!this.initialized) {

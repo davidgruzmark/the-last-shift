@@ -41,6 +41,14 @@ const GAIT_CONFIGS: Record<'walk' | 'run' | 'sprint', GaitConfig> = {
   },
 };
 
+export interface WeaponAnimOverlay {
+  drawn: boolean;
+  aiming: boolean;
+  reloading: boolean;
+  recoil: number;
+  pitch: number;
+}
+
 /**
  * Procedural animation state machine for Kfir's Stylized Low-Poly rig.
  * Locks stride phase to actual ground speed to eliminate foot sliding.
@@ -64,7 +72,12 @@ export class PlayerAnimation {
     return this.keyTurnRemaining > 0;
   }
 
-  update(dt: number, state: PlayerAnimState, horizontalSpeed: number): void {
+  update(
+    dt: number,
+    state: PlayerAnimState,
+    horizontalSpeed: number,
+    weaponOverlay?: WeaponAnimOverlay,
+  ): void {
     const blend = 16;
 
     if (this.keyTurnRemaining > 0) {
@@ -108,6 +121,7 @@ export class PlayerAnimation {
       );
       this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, 0.11, blend, dt);
       this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.11, blend, dt);
+      this.applyWeaponUpperBody(dt, weaponOverlay);
       return;
     }
 
@@ -122,6 +136,7 @@ export class PlayerAnimation {
       this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, -0.65, blend, dt);
       this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, 0.28, blend, dt);
       this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.28, blend, dt);
+      this.applyWeaponUpperBody(dt, weaponOverlay);
       return;
     }
 
@@ -148,5 +163,45 @@ export class PlayerAnimation {
     this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, swing * gait.armAmp, 24, dt);
     this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, gait.armOutward, blend, dt);
     this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -gait.armOutward, blend, dt);
+    this.applyWeaponUpperBody(dt, weaponOverlay);
+  }
+
+  private applyWeaponUpperBody(dt: number, overlay?: WeaponAnimOverlay): void {
+    if (!overlay?.drawn) return;
+    const armRate = 24;
+    if (overlay.reloading) {
+      this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, -0.82, armRate, dt);
+      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.25, armRate, dt);
+      this.rig.leftArm.rotation.x = damp(this.rig.leftArm.rotation.x, -0.95, armRate, dt);
+      this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, 0.48, armRate, dt);
+      return;
+    }
+
+    const recoilKick = overlay.recoil * 0.24;
+    if (overlay.aiming) {
+      const pitchRaise = Math.max(-0.45, Math.min(0.45, overlay.pitch * 0.7));
+      this.rig.rightArm.rotation.x = damp(
+        this.rig.rightArm.rotation.x,
+        -1.56 + pitchRaise - recoilKick,
+        armRate,
+        dt,
+      );
+      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.14, armRate, dt);
+      this.rig.leftArm.rotation.x = damp(
+        this.rig.leftArm.rotation.x,
+        -1.45 + pitchRaise - recoilKick * 0.75,
+        armRate,
+        dt,
+      );
+      this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, 0.42, armRate, dt);
+    } else {
+      this.rig.rightArm.rotation.x = damp(
+        this.rig.rightArm.rotation.x,
+        -0.78 - recoilKick,
+        armRate,
+        dt,
+      );
+      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.08, armRate, dt);
+    }
   }
 }

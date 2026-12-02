@@ -621,6 +621,57 @@ export class CollisionManager {
     return true;
   }
 
+  /**
+   * Raycasts against enabled world colliders and returns the closest hit point/distance,
+   * or null if unobstructed up to maxDistance.
+   */
+  raycastWorld(
+    origin: THREE.Vector3,
+    direction: THREE.Vector3,
+    maxDistance: number,
+    ignoreColliderIds?: readonly string[],
+    ignorePrefixes?: readonly string[],
+  ): { distance: number; point: THREE.Vector3; colliderId: string } | null {
+    const dir = direction.clone();
+    if (dir.lengthSq() < 1e-8) return null;
+    dir.normalize();
+
+    let closestDist = maxDistance;
+    let hitId: string | null = null;
+
+    for (const box of this.colliders) {
+      if (!box.enabled) continue;
+      if (ignoreColliderIds && ignoreColliderIds.includes(box.id)) continue;
+      if (ignorePrefixes && ignorePrefixes.some((p) => box.id.startsWith(p))) continue;
+
+      let hitDist: number | null;
+      if (box.center && box.halfExtents && box.rotationY !== undefined) {
+        hitDist = this.intersectRayOBB(
+          origin,
+          dir,
+          closestDist,
+          box.center,
+          box.halfExtents,
+          box.rotationY,
+        );
+      } else {
+        hitDist = this.intersectRayAABB(origin, dir, closestDist, box.min, box.max);
+      }
+
+      if (hitDist !== null && hitDist < closestDist) {
+        closestDist = hitDist;
+        hitId = box.id;
+      }
+    }
+
+    if (!hitId) return null;
+    return {
+      distance: closestDist,
+      point: origin.clone().addScaledVector(dir, closestDist),
+      colliderId: hitId,
+    };
+  }
+
   isCircleOverlappingAABB(
     cx: number,
     cz: number,

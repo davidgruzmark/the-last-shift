@@ -11,6 +11,7 @@ export interface KfirRig {
   rightArm: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
+  holsteredPistol: THREE.Group;
 }
 
 function enableShadows(object: THREE.Object3D): void {
@@ -180,13 +181,16 @@ export function createKfirModel(palette: MaterialPalette): KfirRig {
   const retentionStrap = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.024, 0.092), palette.metalDark);
   retentionStrap.position.set(-0.012, 0.02, 0.005);
   // Service pistol seated inside holster (gunmetal slide + dark grip angled backward)
+  const holsteredPistol = new THREE.Group();
+  holsteredPistol.name = 'kfir-holstered-pistol';
   const pistolSlide = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.11, 0.056), gunmetalMat);
   pistolSlide.position.set(-0.012, -0.005, 0.015);
   pistolSlide.rotation.x = 0.12;
   const pistolGrip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.085, 0.046), pistolGripMat);
   pistolGrip.position.set(-0.012, 0.065, -0.028);
   pistolGrip.rotation.x = -0.35;
-  holsterGroup.add(beltLoop, holsterBody, retentionStrap, pistolSlide, pistolGrip);
+  holsteredPistol.add(pistolSlide, pistolGrip);
+  holsterGroup.add(beltLoop, holsterBody, retentionStrap, holsteredPistol);
 
   // Head group (moderately stylized larger proportions)
   const headGroup = new THREE.Group();
@@ -345,5 +349,6 @@ export function createKfirModel(palette: MaterialPalette): KfirRig {
     rightArm,
     leftLeg,
     rightLeg,
+    holsteredPistol,
   };
 }
