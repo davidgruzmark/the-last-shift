@@ -6,6 +6,8 @@ export interface NpcVisualConfig {
   skinColor?: number;
   hairColor?: number;
   shirtColor?: number;
+  pantsColor?: number;
+  casual?: boolean;
   variant?: 'default' | 'female';
   hairStyle?: 'short' | 'ponytail';
 }
@@ -46,7 +48,8 @@ export function createNpcModel(
   const skinMat = mat(config.skinColor ?? 0xe8be9e, 0.78);
   const hairMat = mat(config.hairColor ?? 0x3b281c, 0.88);
   const shirtMat = mat(config.shirtColor ?? IKEA_COLORS.yellow, 0.76);
-  const pantsMat = mat(0x1f2b3a, 0.85);
+  const pantsMat = mat(config.pantsColor ?? 0x1f2b3a, 0.85);
+  const isCasual = config.casual === true;
   const shoesMat = mat(0x1d1e22, 0.75);
   const eyeMat = mat(0x141418, 0.3);
 
@@ -101,11 +104,14 @@ export function createNpcModel(
     const chest = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.5, 0.21), shirtMat);
     chest.name = 'FemaleTorso';
     chest.position.y = 0.25;
-    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.065, 0.18), palette.ikeaBlue);
-    collar.position.set(0, 0.505, 0.01);
-    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.055, 0.02), palette.ikeaBlue);
-    badge.position.set(0.1, 0.34, 0.112);
-    torso.add(chest, collar, badge);
+    torso.add(chest);
+    if (!isCasual) {
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.065, 0.18), palette.ikeaBlue);
+      collar.position.set(0, 0.505, 0.01);
+      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.055, 0.02), palette.ikeaBlue);
+      badge.position.set(0.1, 0.34, 0.112);
+      torso.add(collar, badge);
+    }
 
     leftArm = buildArm(0.255, 0.105, 0.085);
     rightArm = buildArm(-0.255, 0.105, 0.085);
@@ -159,11 +165,14 @@ export function createNpcModel(
 
     const chest = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.52, 0.24), shirtMat);
     chest.position.y = 0.26;
-    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.2), palette.ikeaBlue);
-    collar.position.set(0, 0.52, 0.01);
-    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.02), palette.ikeaBlue);
-    badge.position.set(0.12, 0.36, 0.125);
-    torso.add(chest, collar, badge);
+    torso.add(chest);
+    if (!isCasual) {
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.2), palette.ikeaBlue);
+      collar.position.set(0, 0.52, 0.01);
+      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.02), palette.ikeaBlue);
+      badge.position.set(0.12, 0.36, 0.125);
+      torso.add(collar, badge);
+    }
 
     leftArm = buildArm(0.31, 0.13, 0.1);
     rightArm = buildArm(-0.31, 0.13, 0.1);

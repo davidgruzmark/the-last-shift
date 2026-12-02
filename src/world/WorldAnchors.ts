@@ -109,6 +109,11 @@ export const WORLD_ANCHORS = {
     miniPitchCenter: anchor('parking.miniPitchCenter', 66.0, 0, 46.0, 1, 'Parking Lot'),
     omegaSeamaster: anchor('parking.omegaSeamaster', 43.2, 0, 30.5, 1, 'Parking Lot'),
   },
+  friends: {
+    david: anchor('friends.david', 33.5, 5.8, -4.5, 2, 'Restaurant', 0.4),
+    mor: anchor('friends.mor', 15.2, 5.8, 10.2, 2, 'Showroom', -0.4),
+    lior: anchor('friends.lior', 16.8, 0, 19.6, 1, 'Checkout', Math.PI * 0.85),
+  },
 } as const;
 
 export const DEFAULT_FLOOR_REGIONS: readonly WorldFloorRegion[] = [

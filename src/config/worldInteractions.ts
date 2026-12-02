@@ -84,6 +84,114 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
   },
 ];
 
+export const FRIEND_NPCS: NpcDefinition[] = [
+  {
+    id: 'friend-david',
+    name: 'David',
+    nameKey: 'npc.David',
+    position: WORLD_ANCHORS.friends.david.position.clone(),
+    floor: WORLD_ANCHORS.friends.david.floor,
+    facingYaw: WORLD_ANCHORS.friends.david.facingYaw ?? 0.4,
+    visual: {
+      skinColor: 0xe3b695,
+      hairColor: 0x2f1e14,
+      shirtColor: 0x334155,
+      pantsColor: 0x1e293b,
+      casual: true,
+    },
+    lines: [
+      {
+        speaker: 'DAVID',
+        speakerKey: 'speaker.DAVID',
+        text: 'Kfir! We drove all the way to Rishon LeZion and your shift still has meatballs on every corner.',
+        textKey: 'ambient.david.1',
+      },
+      {
+        speaker: 'KFIR',
+        speakerKey: 'speaker.KFIR',
+        text: 'Try patrolling two floors before lunch without ordering a plate.',
+        textKey: 'ambient.david.2',
+      },
+      {
+        speaker: 'DAVID',
+        speakerKey: 'speaker.DAVID',
+        text: 'Text the group when you clock out—first round of beers is on whoever lost last week.',
+        textKey: 'ambient.david.3',
+      },
+    ],
+  },
+  {
+    id: 'friend-mor',
+    name: 'Mor',
+    nameKey: 'npc.Mor',
+    position: WORLD_ANCHORS.friends.mor.position.clone(),
+    floor: WORLD_ANCHORS.friends.mor.floor,
+    facingYaw: WORLD_ANCHORS.friends.mor.facingYaw ?? -0.4,
+    visual: {
+      skinColor: 0xe8bfa2,
+      hairColor: 0x261a14,
+      shirtColor: 0x0f766e,
+      pantsColor: 0x27272a,
+      casual: true,
+    },
+    lines: [
+      {
+        speaker: 'MOR',
+        speakerKey: 'speaker.MOR',
+        text: 'Look at our head of security—how is the night watch treating you, brother?',
+        textKey: 'ambient.mor.1',
+      },
+      {
+        speaker: 'KFIR',
+        speakerKey: 'speaker.KFIR',
+        text: 'Busy. Tell Shiran I am surviving on espresso and CCTV feeds.',
+        textKey: 'ambient.mor.2',
+      },
+      {
+        speaker: 'MOR',
+        speakerKey: 'speaker.MOR',
+        text: 'Wrap it up clean so we can all grab a proper steak after your shift.',
+        textKey: 'ambient.mor.3',
+      },
+    ],
+  },
+  {
+    id: 'friend-lior',
+    name: 'Lior',
+    nameKey: 'npc.Lior',
+    position: WORLD_ANCHORS.friends.lior.position.clone(),
+    floor: WORLD_ANCHORS.friends.lior.floor,
+    facingYaw: WORLD_ANCHORS.friends.lior.facingYaw ?? Math.PI * 0.85,
+    visual: {
+      skinColor: 0xddb08d,
+      hairColor: 0x3b2618,
+      shirtColor: 0x1d4ed8,
+      pantsColor: 0x334155,
+      casual: true,
+    },
+    lines: [
+      {
+        speaker: 'LIOR',
+        speakerKey: 'speaker.LIOR',
+        text: 'Bro, I just came in for one lamp and somehow I am carrying three KALLAX shelves and a fragrance.',
+        textKey: 'ambient.lior.1',
+      },
+      {
+        speaker: 'KFIR',
+        speakerKey: 'speaker.KFIR',
+        text: 'Let me guess—two sprays of Jimmy Choo Man and an emergency hot dog?',
+        textKey: 'ambient.lior.2',
+      },
+      {
+        speaker: 'LIOR',
+        speakerKey: 'speaker.LIOR',
+        text: 'Zero regrets. Also, if you head out back, Yossi left the warehouse ball near the yard!',
+        textKey: 'ambient.lior.3',
+      },
+    ],
+  },
+];
+
 export const COLLECTIBLE_DEFS: CollectibleDefinition[] = [
   {
     id: 'keycard-spare',
@@ -293,6 +401,66 @@ export function bindContextAwareNpcDialogues(
           },
         ];
       });
+    } else if (npc.id === 'friend-david') {
+      const baseLines = FRIEND_NPCS.find((f) => f.id === 'friend-david')?.lines ?? [];
+      npc.setAmbientDialogueResolver(() =>
+        missions.hasCompletedMission('mission-03')
+          ? [
+              {
+                speaker: 'DAVID',
+                speakerKey: 'speaker.DAVID',
+                text: 'Wait—you actually found a solid gold Rolex Daytona near the meatballs?! Only on your shift, Kfir.',
+                textKey: 'ambient.david.m3.1',
+              },
+              {
+                speaker: 'KFIR',
+                speakerKey: 'speaker.KFIR',
+                text: 'Just another Tuesday at IKEA Rishon LeZion.',
+                textKey: 'ambient.david.m3.2',
+              },
+            ]
+          : baseLines,
+      );
+    } else if (npc.id === 'friend-mor') {
+      const baseLines = FRIEND_NPCS.find((f) => f.id === 'friend-mor')?.lines ?? [];
+      npc.setAmbientDialogueResolver(() =>
+        missions.hasCompletedMission('mission-05')
+          ? [
+              {
+                speaker: 'MOR',
+                speakerKey: 'speaker.MOR',
+                text: 'Recovered a Daytona and chased down stolen Jean Paul Gaultier—Shiran is never going to believe half this shift.',
+                textKey: 'ambient.mor.m5.1',
+              },
+              {
+                speaker: 'KFIR',
+                speakerKey: 'speaker.KFIR',
+                text: 'Almost done. Keep a seat ready for later.',
+                textKey: 'ambient.mor.m5.2',
+              },
+            ]
+          : baseLines,
+      );
+    } else if (npc.id === 'friend-lior') {
+      const baseLines = FRIEND_NPCS.find((f) => f.id === 'friend-lior')?.lines ?? [];
+      npc.setAmbientDialogueResolver(() =>
+        missions.hasCompletedMission('mission-05')
+          ? [
+              {
+                speaker: 'LIOR',
+                speakerKey: 'speaker.LIOR',
+                text: 'Wait, someone boosted Le Male Le Parfum right off the display?! Good thing my Jimmy Choo bottle is safe in my pocket.',
+                textKey: 'ambient.lior.m5.1',
+              },
+              {
+                speaker: 'KFIR',
+                speakerKey: 'speaker.KFIR',
+                text: 'Please keep your cologne budget away from my crime scenes, Lior.',
+                textKey: 'ambient.lior.m5.2',
+              },
+            ]
+          : baseLines,
+      );
     }
   }
 }

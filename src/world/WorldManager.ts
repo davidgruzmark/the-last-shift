@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import * as THREE from 'three';
 import { createPalette, type MaterialPalette } from '../assets/materials/Palette';
-import { COLLECTIBLE_DEFS, EMPLOYEE_NPCS } from '../config/worldInteractions';
+import { COLLECTIBLE_DEFS, EMPLOYEE_NPCS, FRIEND_NPCS } from '../config/worldInteractions';
 import { CONTROL_ROOM_BOUNDS, WORLD_ZONES, type WorldZoneId } from '../config/constants';
 import { CollectibleManager } from '../collectibles/CollectibleManager';
 import type { AssetManager } from '../core/AssetManager';
@@ -151,7 +151,7 @@ export class WorldManager {
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('qa') === 'yossi-overlap';
 
-    const storyNpcs = EMPLOYEE_NPCS.map((def) => {
+    const storyNpcs = [...EMPLOYEE_NPCS, ...FRIEND_NPCS].map((def) => {
       const effectiveDef =
         qaYossiOverlap && def.id === 'employee-yossi'
           ? {
