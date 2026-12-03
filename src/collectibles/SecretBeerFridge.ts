@@ -10,7 +10,7 @@ import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import type { BeerCollection } from './BeerCollection';
 import type { CollectibleManager } from './CollectibleManager';
 
-export const SECRET_BEER_ID = 'beer-secret-corridor';
+export const SECRET_BEER_ID = 'beer-stella-artois';
 export const FRIDGE_INTERACTABLE_ID = 'f3-secret-beer-fridge';
 export const FRIDGE_COLLIDER_ID = 'f3-secret-beer-fridge-body';
 
@@ -247,8 +247,8 @@ export class SecretBeerFridge {
     this.interiorLight.position.set(0, cavityTopY - 0.18, 0.12);
     this.group.add(lightStrip, this.interiorLight);
 
-    // --- 3. Secret Collectible Beer (middle shelf, hidden until fridge opens) ---
-    const beerRig = createBeerModel('secret-reserve');
+    // --- 3. Secret Collectible Beer (Stella Artois golden-amber bottle on middle shelf, hidden until fridge opens) ---
+    const beerRig = createBeerModel('stella-artois');
     beerRig.group.scale.setScalar(1.22);
     this.beerSparkles = beerRig.sparkles;
     this.beerVisualPivot.add(beerRig.group);
@@ -321,7 +321,7 @@ export class SecretBeerFridge {
     this.beerHighlightRing = new THREE.Mesh(
       new THREE.RingGeometry(0.24, 0.34, 18),
       new THREE.MeshBasicMaterial({
-        color: 0x38bdf8,
+        color: 0xeab308,
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.85,

@@ -32,7 +32,7 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     expect(classifySteakDoneness(80)).toBe('burnt');
   });
 
-  it('spawns all 4 fictional cosmetic beers cleanly across F1, F2, F3 & Yard without collisions', () => {
+  it('spawns the 3 real-brand open beers (Heineken, Weihenstephaner, Maccabi) plus Stella Artois inside the Floor 3 fridge cleanly without collisions', () => {
     const assets = new AssetManager();
     const collision = new CollisionManager();
     const bus = new EventBus<GameEvents>();
@@ -51,32 +51,38 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
       perfumes,
       watches,
       bus,
-      { dialogue, beers },
+      { dialogue, beers, collision },
     );
 
-    expect(BEER_CATALOG).toHaveLength(5);
-    expect(beers.getProgress()).toEqual({ collected: 0, total: 5 });
+    expect(BEER_CATALOG).toHaveLength(4);
+    expect(BEER_CATALOG.map((b) => b.id)).toEqual([
+      'beer-heineken',
+      'beer-weihenstephaner',
+      'beer-maccabi',
+      'beer-stella-artois',
+    ]);
+    expect('serviceBeer' in WORLD_ANCHORS.floor3).toBe(false);
+    expect(beers.getProgress()).toEqual({ collected: 0, total: 4 });
 
-    // Confirm Beer anchors & Steak Station clearance
+    // Confirm the 3 external real beer anchors have clean clearance (4th is inside the F3 fridge)
     const beerAnchors = [
-      WORLD_ANCHORS.restaurant.beerNordic,
-      WORLD_ANCHORS.warehouse.beerMalm,
-      WORLD_ANCHORS.floor3.serviceBeer,
-      WORLD_ANCHORS.parking.beerKallax,
+      WORLD_ANCHORS.restaurant.beerHeineken,
+      WORLD_ANCHORS.warehouse.beerWeihenstephaner,
+      WORLD_ANCHORS.parking.beerMaccabi,
     ];
     for (const anchor of beerAnchors) {
       expect(collision.isPositionClear(anchor.position, 0.3, 1.6)).toBe(true);
     }
 
-    // Unlock all 5 fictional beers via WorldCollectionProps / BeerCollection
+    // Unlock all 4 real beers via WorldCollectionProps / BeerCollection
     for (const beer of BEER_CATALOG) {
       expect(beers.unlockBeer(beer.id)).toBe(true);
       expect(beers.hasBeer(beer.id)).toBe(true);
     }
-    expect(beers.getProgress()).toEqual({ collected: 5, total: 5 });
+    expect(beers.getProgress()).toEqual({ collected: 4, total: 4 });
   });
 
-  it('places an interactive Secret Beer Fridge in Floor 3 Service Corridor with hinged door, bluish interior light, hidden collectible, and reload persistence', () => {
+  it('places an interactive Secret Beer Fridge in Floor 3 Service Corridor with hinged door, bluish interior light, golden Stella Artois, and reload persistence', () => {
     const assets = new AssetManager();
     const collision = new CollisionManager();
     const bus = new EventBus<GameEvents>();
@@ -112,13 +118,14 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     const fridge = props.getSecretBeerFridge();
     expect(fridge).toBeDefined();
 
-    // 1. Fridge leaves main Floor 3 Service Corridor path completely navigable
+    // 1. Fridge leaves main Floor 3 Service Corridor path completely navigable & no external corridor beer prop exists
     expect(
       collision.isPositionClear(WORLD_ANCHORS.floor3.corridorWest.position, 0.36, 1.75),
     ).toBe(true);
     expect(
       collision.isPositionClear(WORLD_ANCHORS.floor3.corridorEast.position, 0.36, 1.75),
     ).toBe(true);
+    expect(props.group.getObjectByName('CollectionProp_beer-shift-stout')).toBeUndefined();
 
     // 2. While closed: secret beer is hidden and cannot be collected; light is off
     expect(fridge!.isBeerMeshVisible()).toBe(false);
@@ -137,7 +144,7 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     fridge!.doorInteractable.onInteract(); // spam input mid-animation does NOT close or glitch
     expect(fridge!.isTargetOpen()).toBe(true);
 
-    // Complete opening swing and verify InteractionManager prioritizes the exposed secret beer over closing fridge
+    // Complete opening swing and verify InteractionManager prioritizes exposed Stella Artois
     for (let i = 0; i < 20; i++) fridge!.doorInteractable.update?.(0.05, nearFridgePos);
     expect(fridge!.getOpenProgress()).toBe(1);
     expect(fridge!.getDoorAngle()).toBeLessThan(-1.5);
@@ -154,17 +161,26 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
       { origin: new THREE.Vector3(26.2, 12.9, 23.0), direction: new THREE.Vector3(0, -0.1, -1).normalize() },
       { committedFloor: 3, onTransition: false, lastGroundedPos: nearFridgePos, lastGroundedFloor: 3, supportingSurfaceId: 'f3-service-corridor-floor' },
     );
-    expect(interactions.getActiveTarget()?.id).toBe('beer-secret-corridor');
+    expect(interactions.getActiveTarget()?.id).toBe('beer-stella-artois');
 
-    // 4. Collect the secret beer -> updates progress to 1/5 & emits subtle notification
+    // Verify golden-amber bottle material color inside fridge (not light blue)
+    let foundAmberGlass = false;
+    fridge!.group.getObjectByName('SecretBeerInFridge')?.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+        if (obj.material.color.getHex() === 0xd99b26) foundAmberGlass = true;
+      }
+    });
+    expect(foundAmberGlass).toBe(true);
+
+    // 4. Collect Stella Artois -> updates progress to 1/4 & emits subtle notification
     const notifications: Array<{ title: string; subtitle: string }> = [];
     bus.on('mission:notification', (payload) => {
       notifications.push({ title: payload.title, subtitle: payload.subtitle });
     });
 
     fridge!.beerInteractable.onInteract();
-    expect(beers.hasBeer('beer-secret-corridor')).toBe(true);
-    expect(beers.getProgress()).toEqual({ collected: 1, total: 5 });
+    expect(beers.hasBeer('beer-stella-artois')).toBe(true);
+    expect(beers.getProgress()).toEqual({ collected: 1, total: 4 });
     expect(notifications.some((n) => n.title === i18n.t('beer.secret.toastTitle'))).toBe(true);
     for (let i = 0; i < 20; i++) fridge!.doorInteractable.update?.(0.05, nearFridgePos);
     expect(fridge!.isBeerMeshVisible()).toBe(false);
@@ -180,10 +196,9 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     expect(fridge!.isBeerMeshVisible()).toBe(false);
     expect(fridge!.beerInteractable.canInteract()).toBe(false);
     fridge!.beerInteractable.onInteract();
-    expect(beers.getProgress()).toEqual({ collected: 1, total: 5 });
+    expect(beers.getProgress()).toEqual({ collected: 1, total: 4 });
 
-    // 6. Simulated page reload restores persisted state (1/5, beer stays uncollectible/hidden)
-    const assets2 = new AssetManager();
+    // 6. Simulated page reload restores persisted state (1/4, beer stays uncollectible/hidden)
     const collision2 = new CollisionManager();
     const bus2 = new EventBus<GameEvents>();
     const interactions2 = new InteractionManager(bus2, collision2);
@@ -192,7 +207,7 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     const watches2 = new WatchCollection(collectibles2, bus2);
     const beers2 = new BeerCollection(collectibles2, bus2, 'test_beers', memoryStorage);
     const props2 = new WorldCollectionProps(
-      assets2 ? world.palette : world.palette,
+      world.palette,
       interactions2,
       collectibles2,
       perfumes2,
@@ -200,19 +215,18 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
       bus2,
       { beers: beers2, collision: collision2 },
     );
-    expect(beers2.getProgress()).toEqual({ collected: 1, total: 5 });
+    expect(beers2.getProgress()).toEqual({ collected: 1, total: 4 });
     const reloadedFridge = props2.getSecretBeerFridge()!;
     reloadedFridge.doorInteractable.onInteract();
     for (let i = 0; i < 20; i++) reloadedFridge.doorInteractable.update?.(0.05, nearFridgePos);
     expect(reloadedFridge.isBeerMeshVisible()).toBe(false);
     expect(reloadedFridge.beerInteractable.canInteract()).toBe(false);
 
-    // 4 original beers still unlock cleanly to reach 5/5
-    expect(beers2.unlockBeer('beer-nordic-lager')).toBe(true);
-    expect(beers2.unlockBeer('beer-malm-ipa')).toBe(true);
-    expect(beers2.unlockBeer('beer-shift-stout')).toBe(true);
-    expect(beers2.unlockBeer('beer-kallax-wheat')).toBe(true);
-    expect(beers2.getProgress()).toEqual({ collected: 5, total: 5 });
+    // 3 open beers unlock cleanly to reach 4/4
+    expect(beers2.unlockBeer('beer-heineken')).toBe(true);
+    expect(beers2.unlockBeer('beer-weihenstephaner')).toBe(true);
+    expect(beers2.unlockBeer('beer-maccabi')).toBe(true);
+    expect(beers2.getProgress()).toEqual({ collected: 4, total: 4 });
 
     beers.resetPersisted();
   });

@@ -154,9 +154,9 @@ describe('Phase 2D: Exterior Emergency Stairwell, Floor 2 Trigger & Floor 3 Serv
 
     // Verify exact EN & HE localization copy
     i18n.setLanguage('en');
-    expect(i18n.t('stair.floor2.1')).toBe('What did I do wrong?');
+    expect(i18n.t('stair.floor2.1')).toBe('How on earth did I end up here?');
     i18n.setLanguage('he');
-    expect(i18n.t('stair.floor2.1')).toBe('מה עשיתי לא נכון?');
+    expect(i18n.t('stair.floor2.1')).toBe('איך הגעתי לכאן, לכל הרוחות.');
     i18n.setLanguage('en');
 
     // 1. Walking around Floor 2 store interior and stepping onto F2 landing MUST NOT trigger
@@ -186,7 +186,7 @@ describe('Phase 2D: Exterior Emergency Stairwell, Floor 2 Trigger & Floor 3 Serv
     );
     expect(dialogue.isActive()).toBe(true);
     expect(dialogue.getCurrentLine()?.textKey).toBe('stair.floor2.1');
-    expect(dialogue.getCurrentLine()?.text).toBe('What did I do wrong?');
+    expect(dialogue.getCurrentLine()?.text).toBe('How on earth did I end up here?');
     dialogue.close();
 
     // 4. Jitter & repeated climbs from below do NOT re-trigger

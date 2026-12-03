@@ -136,32 +136,40 @@ function renderBeerSvg(entry: BeerEntry): string {
   const stroke = locked ? 'rgba(148,163,184,0.4)' : entry.accentColor;
   const bodyFill = locked
     ? '#1e293b'
-    : entry.variant === 'nordic-lager'
+    : entry.variant === 'heineken'
       ? '#166534'
-      : entry.variant === 'malm-ipa'
-        ? '#7c3f16'
-        : entry.variant === 'shift-stout'
-          ? '#18181b'
-          : entry.variant === 'secret-reserve'
-            ? '#0284c7'
-            : '#d97706';
+      : entry.variant === 'weihenstephaner'
+        ? '#b46218'
+        : entry.variant === 'stella-artois'
+          ? '#d99b26'
+          : '#92400e';
   const label = locked
     ? '?'
-    : entry.variant === 'nordic-lager'
-      ? 'NL'
-      : entry.variant === 'malm-ipa'
-        ? 'MI'
-        : entry.variant === 'shift-stout'
-          ? 'SS'
-          : entry.variant === 'secret-reserve'
-            ? 'FV'
-            : 'KW';
+    : entry.variant === 'heineken'
+      ? 'HK'
+      : entry.variant === 'weihenstephaner'
+        ? 'WH'
+        : entry.variant === 'stella-artois'
+          ? 'SA'
+          : 'MC';
+  const labelBg =
+    !locked && entry.variant === 'stella-artois'
+      ? '#fef9ec'
+      : !locked && entry.variant === 'heineken'
+        ? '#f8fafc'
+        : '#0f172a';
+  const labelInk =
+    !locked && entry.variant === 'stella-artois'
+      ? '#b91c1c'
+      : !locked && entry.variant === 'heineken'
+        ? '#14532d'
+        : stroke;
   return `
     <svg class="perfume-card-svg" width="56" height="72" viewBox="0 0 56 72" aria-hidden="true">
       <rect x="23" y="5" width="10" height="4" rx="1" fill="${locked ? '#334155' : stroke}" />
       <path d="M23 9 L33 9 L35 23 L41 30 L41 64 L15 64 L15 30 L21 23 Z" fill="${bodyFill}" stroke="${stroke}" stroke-width="2" />
-      <rect x="17" y="36" width="22" height="16" rx="2" fill="#0f172a" stroke="${stroke}" stroke-width="1" />
-      <text x="28" y="47" text-anchor="middle" fill="${stroke}" font-size="8.5" font-weight="800" font-family="sans-serif">${label}</text>
+      <rect x="17" y="36" width="22" height="16" rx="2" fill="${labelBg}" stroke="${stroke}" stroke-width="1" />
+      <text x="28" y="47" text-anchor="middle" fill="${labelInk}" font-size="8.5" font-weight="800" font-family="sans-serif">${label}</text>
     </svg>
   `;
 }

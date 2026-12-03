@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type BeerVariant = 'nordic-lager' | 'malm-ipa' | 'shift-stout' | 'kallax-wheat' | 'secret-reserve';
+export type BeerVariant = 'stella-artois' | 'heineken' | 'weihenstephaner' | 'maccabi';
 
 export interface BeerModelRig {
   group: THREE.Group;
@@ -9,98 +9,103 @@ export interface BeerModelRig {
 
 const BEER_PALETTES: Record<
   BeerVariant,
-  { glass: number; label: number; cap: number; style: 'bottle' | 'mug'; emissive?: number }
+  { glass: number; label: number; cap: number; emblem?: number; collar?: number; emissive?: number }
 > = {
-  'nordic-lager': { glass: 0x1e6b3a, label: 0xffda1a, cap: 0xd4af37, style: 'bottle' },
-  'malm-ipa': { glass: 0x7c3f16, label: 0xf97316, cap: 0x1e293b, style: 'bottle' },
-  'shift-stout': { glass: 0x18181b, label: 0x94a3b8, cap: 0xfacc15, style: 'bottle' },
-  'kallax-wheat': { glass: 0xd97706, label: 0xfef3c7, cap: 0xf8fafc, style: 'mug' },
-  'secret-reserve': {
-    glass: 0x0ea5e9,
-    label: 0x7dd3fc,
-    cap: 0xfbbf24,
-    style: 'bottle',
-    emissive: 0x38bdf8,
+  'stella-artois': {
+    glass: 0xd99b26, // authentic golden-amber liquid
+    label: 0xfef9ec,
+    cap: 0xd4af37,
+    emblem: 0xdc2626,
+    collar: 0xd4af37,
+    emissive: 0xf59e0b,
+  },
+  heineken: {
+    glass: 0x166534, // iconic emerald green bottle
+    label: 0xf8fafc,
+    cap: 0x16a34a,
+    emblem: 0xdc2626,
+    collar: 0x16a34a,
+  },
+  weihenstephaner: {
+    glass: 0xb46218, // Bavarian wheat amber glass
+    label: 0x1d4ed8,
+    cap: 0xeab308,
+    emblem: 0xfef3c7,
+    collar: 0xfef3c7,
+  },
+  maccabi: {
+    glass: 0x92400e, // classic amber-brown bottle
+    label: 0xfef3c7,
+    cap: 0xd4af37,
+    emblem: 0x1e3a8a,
+    collar: 0x1e3a8a,
   },
 };
 
 /**
- * Stylized low-poly collectible beer bottles & frosted wheat mug for Beer Collection.
+ * Stylized low-poly collectible beer bottles for the 4 real brands in Beer Collection.
  */
 export function createBeerModel(variant: BeerVariant): BeerModelRig {
   const pal = BEER_PALETTES[variant];
   const group = new THREE.Group();
   const sparkles: THREE.Object3D[] = [];
 
-  if (pal.style === 'mug') {
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: pal.glass,
-      roughness: 0.22,
-      metalness: 0.12,
-      flatShading: true,
-    });
-    const foamMat = new THREE.MeshStandardMaterial({
-      color: 0xf8fafc,
-      roughness: 0.85,
-      flatShading: true,
-    });
-    const mugBody = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.34, 8), glassMat);
-    mugBody.position.y = 0.17;
-    const foamTop = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.12, 0.08, 8), foamMat);
-    foamTop.position.y = 0.36;
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.022, 6, 10, Math.PI), glassMat);
-    handle.rotation.z = -Math.PI / 2;
-    handle.position.set(0.11, 0.19, 0);
-    const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.122, 0.118, 0.08, 8),
-      new THREE.MeshStandardMaterial({ color: pal.label, roughness: 0.4 }),
-    );
-    band.position.y = 0.17;
-    group.add(mugBody, foamTop, handle, band);
-  } else {
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: pal.glass,
-      roughness: 0.2,
-      metalness: 0.15,
-      flatShading: true,
-      ...(pal.emissive ? { emissive: pal.emissive, emissiveIntensity: 0.24 } : {}),
-    });
-    const labelMat = new THREE.MeshStandardMaterial({
-      color: pal.label,
-      roughness: 0.45,
-      flatShading: true,
-      ...(pal.emissive ? { emissive: pal.emissive, emissiveIntensity: 0.16 } : {}),
-    });
-    const capMat = new THREE.MeshStandardMaterial({
-      color: pal.cap,
-      roughness: 0.3,
-      metalness: 0.78,
-    });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: pal.glass,
+    roughness: 0.2,
+    metalness: 0.14,
+    flatShading: true,
+    ...(pal.emissive ? { emissive: pal.emissive, emissiveIntensity: 0.16 } : {}),
+  });
+  const labelMat = new THREE.MeshStandardMaterial({
+    color: pal.label,
+    roughness: 0.42,
+    flatShading: true,
+  });
+  const capMat = new THREE.MeshStandardMaterial({
+    color: pal.cap,
+    roughness: 0.28,
+    metalness: 0.78,
+  });
 
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.088, 0.28, 8), glassMat);
-    body.position.y = 0.14;
-    const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.085, 0.11, 8), glassMat);
-    shoulder.position.y = 0.335;
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.13, 8), glassMat);
-    neck.position.y = 0.45;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.03, 8), capMat);
-    cap.position.y = 0.525;
-    const label = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.13, 8), labelMat);
-    label.position.y = 0.15;
-    group.add(body, shoulder, neck, cap, label);
+  const bodyH = variant === 'weihenstephaner' ? 0.3 : 0.27;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.088, bodyH, 8), glassMat);
+  body.position.y = bodyH / 2;
+  const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.085, 0.11, 8), glassMat);
+  shoulder.position.y = bodyH + 0.055;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.13, 8), glassMat);
+  neck.position.y = bodyH + 0.17;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.03, 8), capMat);
+  cap.position.y = bodyH + 0.245;
+  const label = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.135, 8), labelMat);
+  label.position.y = bodyH * 0.52;
+  group.add(body, shoulder, neck, cap, label);
 
-    if (variant === 'secret-reserve') {
-      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.039, 0.08, 8), capMat);
-      collar.position.y = 0.465;
-      group.add(collar);
-    }
+  if (pal.collar !== undefined) {
+    const collarMat = new THREE.MeshStandardMaterial({
+      color: pal.collar,
+      roughness: 0.34,
+      metalness: 0.55,
+    });
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.038, 0.075, 8), collarMat);
+    collar.position.y = bodyH + 0.185;
+    group.add(collar);
   }
 
-  const sparkMat = new THREE.MeshBasicMaterial({
-    color: variant === 'secret-reserve' ? pal.cap : pal.label,
-  });
+  if (pal.emblem !== undefined) {
+    const emblemMat = new THREE.MeshStandardMaterial({
+      color: pal.emblem,
+      roughness: 0.4,
+      flatShading: true,
+    });
+    const emblemBand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.055, 0.182), emblemMat);
+    emblemBand.position.y = bodyH * 0.54;
+    group.add(emblemBand);
+  }
+
+  const sparkMat = new THREE.MeshBasicMaterial({ color: pal.cap });
   for (let i = 0; i < 3; i++) {
-    const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), sparkMat);
+    const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.03, 0), sparkMat);
     const angle = (i * Math.PI * 2) / 3;
     s.position.set(Math.cos(angle) * 0.22, 0.28 + i * 0.08, Math.sin(angle) * 0.22);
     sparkles.push(s);

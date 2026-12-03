@@ -3,18 +3,24 @@ import {
   createBillyBookcase,
   createCheckoutLane,
   createCoffeeTable,
+  createDiningSet,
   createFlatbedCart,
+  createFloorLamp,
   createForklift,
   createKallaxUnit,
   createKitchenDisplay,
   createLowPolyTree,
+  createNightstand,
+  createOfficeDesk,
   createParkedCar,
   createPoangChair,
+  createPottedPlant,
   createProductPlacard,
   createRug,
   createShoppingCart,
   createSofa,
   createStreetLamp,
+  createWardrobe,
 } from '../assets/environments/IkeaFurnitureAssets';
 import type { MaterialPalette } from '../assets/materials/Palette';
 import { WORLD_ZONES } from '../config/constants';
@@ -255,29 +261,41 @@ function buildMarketHallAndAtrium(
   placeProp(group, collision, 'sr-coffee-table', createCoffeeTable(palette), 11.8, 8.7, 0);
   placeProp(group, collision, 'sr-poang', createPoangChair(palette), 14.0, 8.8, -Math.PI * 0.65);
   placeProp(group, collision, 'sr-kallax', createKallaxUnit(palette), 9.2, 8.7, Math.PI / 2);
+  placeProp(group, collision, 'sr-living-lamp', createFloorLamp(palette), 9.2, 6.6, 0);
+  placeProp(group, collision, 'sr-living-plant', createPottedPlant(palette), 15.0, 11.4, 0);
   const poangTag = createProductPlacard(palette, 'POÄNG');
   poangTag.position.set(14.9, 0, 9.8);
   const kallaxTag = createProductPlacard(palette, 'KALLAX');
   kallaxTag.position.set(9.4, 0, 10.5);
   group.add(poangTag, kallaxTag);
 
-  // North-West Market Hall Storage Corner (single canonical MALM display stays upstairs on Floor 2)
+  // North-West Market Hall Storage & Wardrobe Corner (single canonical MALM display stays upstairs on Floor 2)
   const storageRug = createRug(4.6, 4.0, palette.rugBeige);
   storageRug.position.set(12.2, 0.02, -8.5);
   group.add(storageRug);
   placeProp(group, collision, 'sr-market-kallax', createKallaxUnit(palette), 12.8, -9.2, 0);
   placeProp(group, collision, 'sr-billy', createBillyBookcase(palette), 9.0, -8.8, Math.PI / 2);
+  placeProp(group, collision, 'sr-market-wardrobe', createWardrobe(palette), 9.0, -3.5, Math.PI / 2);
+  placeProp(group, collision, 'sr-market-nightstand', createNightstand(palette), 9.0, -5.2, Math.PI / 2);
+  placeProp(group, collision, 'sr-market-nw-lamp', createFloorLamp(palette), 8.6, -12.0, 0);
   const nwKallaxTag = createProductPlacard(palette, 'KALLAX');
   nwKallaxTag.position.set(14.6, 0, -7.2);
   const billyTag = createProductPlacard(palette, 'BILLY');
   billyTag.position.set(9.4, 0, -6.7);
   group.add(nwKallaxTag, billyTag);
 
-  // East Market Hall Kitchen & Storage Bestsellers Wing (x [32..43])
+  // East Market Hall Kitchen, Dining & Home Office Wing (x [32..43])
+  const eastOfficeRug = createRug(4.4, 3.6, palette.ikeaBlue);
+  eastOfficeRug.position.set(36.0, 0.02, -10.5);
+  group.add(eastOfficeRug);
   placeProp(group, collision, 'sr-kitchen', createKitchenDisplay(palette), 40.5, 8.2, -Math.PI / 2);
+  placeProp(group, collision, 'sr-east-dining', createDiningSet(palette), 38.0, 2.2, 0);
+  placeProp(group, collision, 'sr-east-office-desk', createOfficeDesk(palette), 36.0, -10.5, 0);
   placeProp(group, collision, 'sr-east-kallax-1', createKallaxUnit(palette), 35.5, -5.5, 0);
   placeProp(group, collision, 'sr-east-kallax-2', createKallaxUnit(palette), 41.0, -5.5, Math.PI);
   placeProp(group, collision, 'sr-east-billy', createBillyBookcase(palette), 42.8, -1.5, -Math.PI / 2);
+  placeProp(group, collision, 'sr-east-plant-1', createPottedPlant(palette), 31.8, -11.2, 0);
+  placeProp(group, collision, 'sr-east-plant-2', createPottedPlant(palette), 42.6, 11.4, 0);
 
   root.add(group);
 }

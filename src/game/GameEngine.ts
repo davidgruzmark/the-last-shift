@@ -28,6 +28,7 @@ import { MissionManager } from '../missions/MissionManager';
 import { MissionPropsController } from '../missions/MissionPropsController';
 import { ObjectiveMarker } from '../missions/ObjectiveMarker';
 import { ControlRoomStaffingSystem } from '../npcs/ControlRoomStaffingSystem';
+import { CustomerAISystem } from '../npcs/CustomerAI';
 import { FootballMiniGame, FOOTBALL_PITCH_BOUNDS } from '../minigames/FootballMiniGame';
 import { SteakMiniGame } from '../minigames/SteakMiniGame';
 import { PlayerAnimation } from '../player/PlayerAnimation';
@@ -108,6 +109,7 @@ export class GameEngine {
   private readonly objectiveMarker = new ObjectiveMarker();
   private readonly surveillance = new SurveillanceCameraSystem();
   private readonly staffingSystem: ControlRoomStaffingSystem;
+  private readonly customerAI: CustomerAISystem;
   private readonly npcs: readonly NPCInteraction[];
   private readonly vehicleManager: VehicleManager;
   private readonly dynamicProps: DynamicPropSystem;
@@ -191,6 +193,8 @@ export class GameEngine {
       collision: this.collision,
       dialogue: this.dialogue,
     });
+    this.customerAI = new CustomerAISystem(this.worldManager.palette, this.collision);
+    this.scene.add(this.customerAI.group);
     this.perfumeCollection = new PerfumeCollection(this.collectibles, this.eventBus);
     const initialPerfumes = this.perfumeCollection.getProgress();
     this.state.perfumesCollected = initialPerfumes.collected;
@@ -957,6 +961,13 @@ export class GameEngine {
       ? undefined
       : this.playerController.getFloorState();
     const onFootInteractActive = controlsActive && !this.vehicleManager.isInVehicle();
+
+    this.customerAI.update(
+      rawDt * worldScale,
+      focusPos,
+      playerFloor?.committedFloor ?? 1,
+      this.npcs,
+    );
 
     this.interactions.update(
       rawDt,

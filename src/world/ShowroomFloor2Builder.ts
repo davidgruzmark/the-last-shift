@@ -2,15 +2,21 @@ import * as THREE from 'three';
 import {
   createBillyBookcase,
   createCoffeeTable,
+  createDiningSet,
+  createFloorLamp,
   createKallaxUnit,
   createKitchenDisplay,
   createMalmBed,
+  createNightstand,
+  createOfficeDesk,
   createPoangChair,
+  createPottedPlant,
   createProductPlacard,
   createRestaurantCounter,
   createRestaurantTable,
   createRug,
   createSofa,
+  createWardrobe,
 } from '../assets/environments/IkeaFurnitureAssets';
 import type { MaterialPalette } from '../assets/materials/Palette';
 import type { CollisionManager } from './CollisionManager';
@@ -131,6 +137,9 @@ export function buildShowroomFloor2(
   placeProp(group, collision, 'f2-sr-coffee', createCoffeeTable(palette), 12.2, 6.2, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-poang', createPoangChair(palette), 14.5, 6.3, -Math.PI * 0.65, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-kallax', createKallaxUnit(palette), 9.4, 6.2, Math.PI / 2, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-living-lamp', createFloorLamp(palette), 10.2, 4.4, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-living-plant', createPottedPlant(palette), 15.2, 4.2, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-living-media', createKallaxUnit(palette), 12.2, -0.7, Math.PI, FLOOR2_Y);
 
   const poangTag = createProductPlacard(palette, 'POÄNG');
   poangTag.position.set(15.3, FLOOR2_Y, 7.3);
@@ -139,8 +148,15 @@ export function buildShowroomFloor2(
   group.add(poangTag, kallaxTag);
 
   // --- 6. North-West Study & Workspaces (Floor 2) ---
+  const officeRug = createRug(5.0, 5.2, palette.rugBeige);
+  officeRug.position.set(12.2, FLOOR2_Y + 0.02, -8.2);
+  group.add(officeRug);
   placeProp(group, collision, 'f2-office-billy', createBillyBookcase(palette), 9.0, -8.5, Math.PI / 2, FLOOR2_Y);
-  placeProp(group, collision, 'f2-office-kallax', createKallaxUnit(palette), 14.5, -9.2, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-office-kallax', createKallaxUnit(palette), 14.5, -12.6, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-office-desk-1', createOfficeDesk(palette), 11.8, -5.8, Math.PI, FLOOR2_Y);
+  placeProp(group, collision, 'f2-office-desk-2', createOfficeDesk(palette), 11.8, -10.8, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-office-lamp', createFloorLamp(palette), 9.0, -12.2, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-office-plant', createPottedPlant(palette), 16.4, -11.5, 0, FLOOR2_Y);
   const billyTag = createProductPlacard(palette, 'BILLY');
   billyTag.position.set(9.4, FLOOR2_Y, -6.5);
   group.add(billyTag);
@@ -151,14 +167,26 @@ export function buildShowroomFloor2(
   group.add(bedRug);
   placeProp(group, collision, 'f2-sr-malm-bed', createMalmBed(palette), 12.2, 18.4, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-bed-billy', createBillyBookcase(palette), 9.0, 17.8, Math.PI / 2, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-bed-wardrobe', createWardrobe(palette), 9.0, 21.6, Math.PI / 2, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-bed-stand-l', createNightstand(palette), 10.5, 17.3, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-bed-stand-r', createNightstand(palette), 13.9, 17.3, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-bed-lamp', createFloorLamp(palette), 15.0, 15.1, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-bed-plant', createPottedPlant(palette), 8.8, 14.5, 0, FLOOR2_Y);
   const malmTag = createProductPlacard(palette, 'MALM');
   malmTag.position.set(14.8, FLOOR2_Y, 20.3);
   group.add(malmTag);
 
   // --- 8. East-South Kitchens & Dining Department (Floor 2) ---
+  const diningRug = createRug(4.4, 3.6, palette.rugBeige);
+  diningRug.position.set(35.0, FLOOR2_Y + 0.02, 6.2);
+  group.add(diningRug);
   placeProp(group, collision, 'f2-sr-kitchen-1', createKitchenDisplay(palette), 41.2, 8.6, -Math.PI / 2, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-kitchen-2', createKitchenDisplay(palette), 41.2, 17.0, -Math.PI / 2, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-dining-table', createRestaurantTable(palette), 35.0, 13.0, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-dining-set', createDiningSet(palette), 35.0, 6.2, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-kitchen-kallax', createKallaxUnit(palette), 36.2, 19.0, Math.PI, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-kitchen-plant-1', createPottedPlant(palette), 31.4, 3.2, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-kitchen-plant-2', createPottedPlant(palette), 43.2, 12.6, 0, FLOOR2_Y);
 
   // --- 9. IKEA Restaurant Wing (North-East, Floor 2) ---
   const restFloor = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.02, 14.4), palette.floor);

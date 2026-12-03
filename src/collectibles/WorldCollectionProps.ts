@@ -377,12 +377,11 @@ export class WorldCollectionProps {
         interactions.register(prop);
       };
 
-      addBeerPickup('beer-nordic-lager', 'nordic-lager', WORLD_ANCHORS.restaurant.beerNordic);
-      addBeerPickup('beer-malm-ipa', 'malm-ipa', WORLD_ANCHORS.warehouse.beerMalm);
-      addBeerPickup('beer-shift-stout', 'shift-stout', WORLD_ANCHORS.floor3.serviceBeer);
-      addBeerPickup('beer-kallax-wheat', 'kallax-wheat', WORLD_ANCHORS.parking.beerKallax);
+      addBeerPickup('beer-heineken', 'heineken', WORLD_ANCHORS.restaurant.beerHeineken);
+      addBeerPickup('beer-weihenstephaner', 'weihenstephaner', WORLD_ANCHORS.warehouse.beerWeihenstephaner);
+      addBeerPickup('beer-maccabi', 'maccabi', WORLD_ANCHORS.parking.beerMaccabi);
 
-      // Secret 5th collectible beer inside the Floor 3 Service Corridor industrial staff fridge
+      // Secret 4th beer (Stella Artois) inside the Floor 3 Service Corridor industrial staff fridge
       const fridge = new SecretBeerFridge({
         collision: hooks.collision,
         collectibles,

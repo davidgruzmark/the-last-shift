@@ -539,3 +539,170 @@ export function createLowPolyTree(palette: MaterialPalette): PropBuildResult {
     colliderOffset: new THREE.Vector3(0, 1.75, 0),
   };
 }
+
+/** Stylized Low-Poly PAX double-door wardrobe. */
+export function createWardrobe(palette: MaterialPalette): PropBuildResult {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.45, 2.15, 0.62), palette.white);
+  body.position.y = 1.075;
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.43, 0.08, 0.58), palette.wood);
+  plinth.position.y = 0.04;
+  const doorL = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.98, 0.03), palette.wood);
+  doorL.position.set(-0.36, 1.08, 0.315);
+  const doorR = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.98, 0.03), palette.wood);
+  doorR.position.set(0.36, 1.08, 0.315);
+  [-0.08, 0.08].forEach((hx) => {
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.26, 0.04), palette.metalDark);
+    handle.position.set(hx, 1.12, 0.34);
+    group.add(handle);
+  });
+  group.add(body, plinth, doorL, doorR);
+  setShadows(group);
+  return {
+    group,
+    colliderSize: new THREE.Vector3(1.5, 2.15, 0.68),
+    colliderOffset: new THREE.Vector3(0, 1.075, 0),
+  };
+}
+
+/** Stylized Low-Poly MALM bedside nightstand with mini accent lamp. */
+export function createNightstand(palette: MaterialPalette): PropBuildResult {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.48), palette.wood);
+  body.position.y = 0.28;
+  [0.16, 0.4].forEach((dy) => {
+    const drawer = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.18, 0.03), palette.white);
+    drawer.position.set(0, dy, 0.245);
+    group.add(drawer);
+  });
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.12, 8), palette.metalGrey);
+  lampBase.position.y = 0.62;
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.18, 8), palette.lightPanel);
+  shade.position.y = 0.76;
+  group.add(body, lampBase, shade);
+  setShadows(group);
+  return {
+    group,
+    colliderSize: new THREE.Vector3(0.6, 0.9, 0.52),
+    colliderOffset: new THREE.Vector3(0, 0.45, 0),
+  };
+}
+
+/** Stylized Low-Poly IKEA Home Office desk with monitor and office chair. */
+export function createOfficeDesk(palette: MaterialPalette): PropBuildResult {
+  const group = new THREE.Group();
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.78), palette.wood);
+  top.position.y = 0.74;
+  [
+    [-0.7, -0.32],
+    [0.7, -0.32],
+    [-0.7, 0.32],
+    [0.7, 0.32],
+  ].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.06), palette.metalDark);
+    leg.position.set(lx, 0.36, lz);
+    group.add(leg);
+  });
+  const monStand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.08), palette.metalDark);
+  monStand.position.set(0, 0.85, -0.18);
+  const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.38, 0.05), palette.darkNavy);
+  monitor.position.set(0, 1.06, -0.18);
+  const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.02, 0.14), palette.metalGrey);
+  keyboard.position.set(0, 0.79, 0.1);
+  // Tucked office chair
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.44), palette.ikeaBlue);
+  seat.position.set(0, 0.46, 0.52);
+  const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.48, 0.07), palette.ikeaBlue);
+  chairBack.position.set(0, 0.72, 0.72);
+  const chairStem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.18, 0.42, 6), palette.metalDark);
+  chairStem.position.set(0, 0.21, 0.52);
+  group.add(top, monStand, monitor, keyboard, seat, chairBack, chairStem);
+  setShadows(group);
+  return {
+    group,
+    colliderSize: new THREE.Vector3(1.6, 1.3, 1.25),
+    colliderOffset: new THREE.Vector3(0, 0.65, 0.18),
+  };
+}
+
+/** Minimalist Scandinavian standing floor lamp. */
+export function createFloorLamp(palette: MaterialPalette): PropBuildResult {
+  const group = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.05, 10), palette.metalDark);
+  base.position.y = 0.025;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.48, 8), palette.metalGrey);
+  stem.position.y = 0.76;
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.24, 0.34, 10), palette.lightPanel);
+  shade.position.y = 1.62;
+  group.add(base, stem, shade);
+  setShadows(group);
+  return {
+    group,
+    colliderSize: new THREE.Vector3(0.42, 1.8, 0.42),
+    colliderOffset: new THREE.Vector3(0, 0.9, 0),
+  };
+}
+
+/** Stylized FEJKA indoor potted plant display. */
+export function createPottedPlant(palette: MaterialPalette): PropBuildResult {
+  const group = new THREE.Group();
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.36, 8), palette.terracotta);
+  pot.position.y = 0.18;
+  const leaf1 = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.58, 6), palette.foliage);
+  leaf1.position.set(0, 0.62, 0);
+  const leaf2 = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.44, 6), palette.grass);
+  leaf2.position.set(0.08, 0.78, -0.05);
+  leaf2.rotation.z = -0.2;
+  const leaf3 = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.4, 6), palette.grass);
+  leaf3.position.set(-0.08, 0.72, 0.06);
+  leaf3.rotation.z = 0.22;
+  group.add(pot, leaf1, leaf2, leaf3);
+  setShadows(group);
+  return {
+    group,
+    colliderSize: new THREE.Vector3(0.48, 1.0, 0.48),
+    colliderOffset: new THREE.Vector3(0, 0.5, 0),
+  };
+}
+
+/** Stylized Low-Poly Showroom dining set (table + 4 chairs). */
+export function createDiningSet(palette: MaterialPalette): PropBuildResult {
+  const group = new THREE.Group();
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 1.05), palette.wood);
+  top.position.y = 0.76;
+  [
+    [-0.75, -0.42],
+    [0.75, -0.42],
+    [-0.75, 0.42],
+    [0.75, 0.42],
+  ].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.74, 0.07), palette.darkWood);
+    leg.position.set(lx, 0.37, lz);
+    group.add(leg);
+  });
+  [
+    [0, -0.72, 0],
+    [0, 0.72, Math.PI],
+    [-1.08, 0, Math.PI / 2],
+    [1.08, 0, -Math.PI / 2],
+  ].forEach(([cx, cz, rot]) => {
+    const chair = new THREE.Group();
+    chair.position.set(cx, 0, cz);
+    chair.rotation.y = rot;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.42), palette.ikeaBlue);
+    seat.position.y = 0.45;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.06), palette.ikeaBlue);
+    back.position.set(0, 0.69, -0.18);
+    const stem = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), palette.darkWood);
+    stem.position.y = 0.21;
+    chair.add(seat, back, stem);
+    group.add(chair);
+  });
+  group.add(top);
+  setShadows(group);
+  return {
+    group,
+    colliderSize: new THREE.Vector3(2.35, 1.0, 1.75),
+    colliderOffset: new THREE.Vector3(0, 0.5, 0),
+  };
+}

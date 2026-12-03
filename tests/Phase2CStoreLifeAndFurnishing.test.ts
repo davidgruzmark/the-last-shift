@@ -1,0 +1,91 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { AssetManager } from '../src/core/AssetManager';
+import { EventBus, type GameEvents } from '../src/core/EventBus';
+import { InteractionManager } from '../src/interaction/InteractionManager';
+import { CUSTOMER_DEFS, CustomerAISystem } from '../src/npcs/CustomerAI';
+import { DialogueManager } from '../src/npcs/DialogueManager';
+import { CollisionManager } from '../src/world/CollisionManager';
+import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
+import { WorldManager } from '../src/world/WorldManager';
+
+describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Furnishing', () => {
+  it('spawns diverse casual civilian customers and shopping carts on Floor 1 and Floor 2 cleanly without blocking walkways or NPCs', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const bus = new EventBus<GameEvents>();
+    const dialogue = new DialogueManager(bus);
+    const interactions = new InteractionManager(bus, collision);
+    const world = new WorldManager(assets, collision, []);
+    const handles = world.populateInteractions(interactions, dialogue, bus);
+
+    const customerAI = new CustomerAISystem(world.palette, collision);
+    expect(customerAI.getCustomerCount()).toBe(8);
+    expect(customerAI.getCartCount()).toBe(5);
+    expect(CUSTOMER_DEFS.every((c) => c.visual.casual === true)).toBe(true);
+
+    // All customers and their carts start on open floor tiles clear of walls & furniture
+    for (const st of customerAI.getCustomerStates()) {
+      expect(collision.isPositionClear(st.position, 0.34, 1.75)).toBe(true);
+      if (st.cartPosition) {
+        expect(collision.isPositionClear(st.cartPosition, 0.34, 1.0)).toBe(true);
+      }
+    }
+
+    // All key NPCs and mission anchors remain unobstructed after showroom furnishing enrichment
+    for (const npc of handles.npcs) {
+      const ignoreIds =
+        npc.id === 'guard-avi' ? [...npc.colliderIds, 'ctrl-chair-b'] : npc.colliderIds;
+      expect(collision.isPositionClear(npc.getWorldPosition(), 0.36, 1.75, ignoreIds)).toBe(true);
+    }
+    const criticalAnchors = [
+      WORLD_ANCHORS.controlRoom.eastDoorExit,
+      WORLD_ANCHORS.showroom.malmWatchBox,
+      WORLD_ANCHORS.showroom.m5EmptyDisplay,
+      WORLD_ANCHORS.showroom.tagCarrera,
+      WORLD_ANCHORS.showroom.flashlight,
+      WORLD_ANCHORS.restaurant.beerHeineken,
+      WORLD_ANCHORS.warehouse.beerWeihenstephaner,
+    ];
+    for (const anchor of criticalAnchors) {
+      expect(collision.isPositionClear(anchor.position, 0.34, 1.7)).toBe(true);
+    }
+  });
+
+  it('moves civilian customers and carts smoothly on varied routes, pauses to browse, and yields/steers clear of Kfir', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const bus = new EventBus<GameEvents>();
+    const dialogue = new DialogueManager(bus);
+    const interactions = new InteractionManager(bus, collision);
+    const world = new WorldManager(assets, collision, []);
+    const handles = world.populateInteractions(interactions, dialogue, bus);
+
+    const customerAI = new CustomerAISystem(world.palette, collision);
+    const initialStates = customerAI.getCustomerStates();
+
+    // Place Kfir directly ahead of customer[0]'s path on Floor 1 West aisle
+    const kfirPos = new THREE.Vector3(17.6, 0, -6.0);
+    for (let i = 0; i < 360; i++) {
+      customerAI.update(1 / 30, kfirPos, 1, handles.npcs);
+    }
+
+    const updated = customerAI.getCustomerStates();
+    let movedCount = 0;
+    for (let i = 0; i < updated.length; i++) {
+      const distMoved = updated[i].position.distanceTo(initialStates[i].position);
+      if (distMoved > 0.5) movedCount += 1;
+      expect(collision.isPositionClear(updated[i].position, 0.34, 1.75)).toBe(true);
+      if (updated[i].cartPosition) {
+        expect(collision.isPositionClear(updated[i].cartPosition!, 0.34, 1.0)).toBe(true);
+        // Cart remains tethered in front of its pushing customer
+        expect(updated[i].cartPosition!.distanceTo(updated[i].position)).toBeLessThan(1.35);
+      }
+      // Customers never interpenetrate Kfir on the same floor
+      if (updated[i].floor === 1) {
+        expect(updated[i].position.distanceTo(kfirPos)).toBeGreaterThan(0.55);
+      }
+    }
+    expect(movedCount).toBeGreaterThanOrEqual(6);
+  });
+});
