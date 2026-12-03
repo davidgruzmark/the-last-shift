@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { MaterialPalette } from '../assets/materials/Palette';
 import { PLAYER_CONFIG } from '../config/constants';
 import { i18n } from '../i18n/LocalizationManager';
-import type { CollisionManager } from '../world/CollisionManager';
+import type { CollisionManager, FloorId } from '../world/CollisionManager';
 import type { Interactable } from './Interactable';
 
 const DEFAULT_DOOR_INTERACT_RADIUS = 3.2;
@@ -13,6 +13,10 @@ const DEFAULT_UNLOCK_DURATION_SEC = 0.85;
 export interface DoorKeySecurityConfig {
   lockedByDefault: boolean;
   unlockDurationSec?: number;
+  keycardReader?: boolean;
+  canUnlock?: () => boolean;
+  lockedNoKeyPromptKey?: string;
+  onDenied?: () => void;
   onUnlockStart?: () => void;
   onUnlockComplete?: () => void;
   onLock?: () => void;
@@ -28,6 +32,7 @@ export interface ManualDoorOptions {
   thickness: number;
   axis: 'x' | 'z';
   openAngle: number;
+  floor?: FloorId;
   radius?: number;
   securedByKey?: DoorKeySecurityConfig;
 }
@@ -73,7 +78,7 @@ interface HingedLeaf {
 export class DoorInteraction implements Interactable {
   readonly id: string;
   readonly type = 'door' as const;
-  readonly floor = 1 as const;
+  readonly floor: FloorId;
   readonly radius: number;
   readonly colliderIds: readonly string[];
   readonly meshGroup = new THREE.Group();
@@ -120,9 +125,11 @@ export class DoorInteraction implements Interactable {
     collision: CollisionManager,
     colliderIds: readonly string[],
     securedByKey?: DoorKeySecurityConfig,
+    floor: FloorId = 1,
   ) {
     this.id = id;
     this.mode = mode;
+    this.floor = floor;
     this.radius = radius;
     this.worldCenter = worldCenter.clone();
     this.collision = collision;
@@ -145,6 +152,7 @@ export class DoorInteraction implements Interactable {
       thickness,
       axis,
       openAngle,
+      floor = 1,
       radius = DEFAULT_DOOR_INTERACT_RADIUS,
     } = options;
 
@@ -164,6 +172,7 @@ export class DoorInteraction implements Interactable {
       collision,
       [colId],
       options.securedByKey,
+      floor,
     );
 
     const leaf = DoorInteraction.buildHingedLeaf(
@@ -467,7 +476,7 @@ export class DoorInteraction implements Interactable {
       }),
     );
     pad.rotation.x = -Math.PI / 2;
-    pad.position.set(center.x, 0.025, center.z);
+    pad.position.set(center.x, center.y + 0.025, center.z);
     pad.visible = false;
     this.highlightRing = pad;
     return pad;
@@ -512,6 +521,48 @@ export class DoorInteraction implements Interactable {
     leaf.pivot.add(escutcheon);
 
     const sideOffset = thickness / 2 + 0.024;
+    if (this.security?.keycardReader) {
+      const readerMat = new THREE.MeshStandardMaterial({
+        color: 0x111827,
+        roughness: 0.4,
+        metalness: 0.6,
+      });
+      const stripeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      [-sideOffset, sideOffset].forEach((side) => {
+        const reader = new THREE.Mesh(
+          new THREE.BoxGeometry(
+            axis === 'x' ? 0.11 : 0.035,
+            0.18,
+            axis === 'z' ? 0.11 : 0.035,
+          ),
+          readerMat,
+        );
+        reader.name = 'KeycardReaderPad';
+        reader.position.set(
+          lockPos.x + (axis === 'z' ? side : 0),
+          1.2,
+          lockPos.z + (axis === 'x' ? side : 0),
+        );
+        const slot = new THREE.Mesh(
+          new THREE.BoxGeometry(axis === 'x' ? 0.065 : 0.01, 0.014, axis === 'z' ? 0.065 : 0.01),
+          stripeMat,
+        );
+        slot.position.set(
+          lockPos.x + (axis === 'z' ? side * 1.15 : 0),
+          1.17,
+          lockPos.z + (axis === 'x' ? side * 1.15 : 0),
+        );
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.028, 0.028), this.lockLedMat!);
+        led.position.set(
+          lockPos.x + (axis === 'z' ? side * 1.15 : 0),
+          1.255,
+          lockPos.z + (axis === 'x' ? side * 1.15 : 0),
+        );
+        leaf.pivot.add(reader, slot, led);
+      });
+      return;
+    }
+
     [-sideOffset, sideOffset].forEach((side) => {
       const cylinder = new THREE.Mesh(
         new THREE.CylinderGeometry(0.036, 0.036, 0.016, 12),
@@ -636,10 +687,15 @@ export class DoorInteraction implements Interactable {
   getPromptText(): string {
     if (this.mode === 'auto') return '';
     if (this.isUnlocking()) {
-      return i18n.t('prompt.doorUnlocking');
+      return i18n.t(
+        this.security?.keycardReader ? 'prompt.doorSwiping' : 'prompt.doorUnlocking',
+      );
     }
     if (this.isLocked) {
-      return i18n.t('prompt.doorUnlock');
+      if (this.security?.canUnlock && !this.security.canUnlock()) {
+        return i18n.t(this.security.lockedNoKeyPromptKey ?? 'prompt.doorLockedKeycard');
+      }
+      return i18n.t(this.security?.keycardReader ? 'prompt.doorSwipeKeycard' : 'prompt.doorUnlock');
     }
     if (this.isOpen) {
       if (this.isPlayerInDoorway(this.lastPlayerPos)) {
@@ -663,9 +719,13 @@ export class DoorInteraction implements Interactable {
     if (this.mode !== 'manual' || this.isUnlocking()) return;
 
     if (this.isLocked) {
+      if (this.security?.canUnlock && !this.security.canUnlock()) {
+        this.security.onDenied?.();
+        return;
+      }
       this.unlockTimer = 0;
       this.unlockTurnNotified = false;
-      if (this.keyPropGroup) {
+      if (this.keyPropGroup && !this.security?.keycardReader) {
         this.keyPropGroup.visible = true;
       }
       this.security?.onUnlockStart?.();

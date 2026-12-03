@@ -155,7 +155,11 @@ export class PlayerController {
     // Surface-aware floor state tracking (holds committedFloor during stairs/transitions and jumps)
     this.floorState.supportingSurfaceId = result.supportingSurfaceId;
     if (result.grounded) {
-      if (result.supportingFloor === 1 || result.supportingFloor === 2) {
+      if (
+        result.supportingFloor === 1 ||
+        result.supportingFloor === 2 ||
+        result.supportingFloor === 3
+      ) {
         this.floorState.committedFloor = result.supportingFloor;
         this.floorState.onTransition = false;
         this.floorState.lastGroundedFloor = result.supportingFloor;

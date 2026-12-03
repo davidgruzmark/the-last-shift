@@ -233,7 +233,13 @@ export class DayNightSystem {
       targetHemiSky = DAY_HEMI_SKY;
       targetHemiGround = DAY_HEMI_GROUND;
       targetSunColor = DAY_SUN_COLOR;
-    } else if (zone === 'Parking Lot') {
+    } else if (zone === 'Service Corridor') {
+      targetHemiIntensity = 0.72;
+      targetSunIntensity = 0.48;
+      targetHemiSky = DAY_HEMI_SKY;
+      targetHemiGround = DAY_HEMI_GROUND;
+      targetSunColor = DAY_SUN_COLOR;
+    } else if (zone === 'Parking Lot' || zone === 'Emergency Stairwell') {
       targetHemiIntensity = THREE.MathUtils.lerp(0.94, 0.42, this.nightFactor);
       targetSunIntensity = THREE.MathUtils.lerp(1.28, 0.44, this.nightFactor);
       targetHemiSky = DAY_HEMI_SKY.clone().lerp(NIGHT_HEMI_SKY, this.nightFactor);

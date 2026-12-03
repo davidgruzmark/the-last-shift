@@ -19,6 +19,7 @@ import {
 import type { MaterialPalette } from '../assets/materials/Palette';
 import { WORLD_ZONES } from '../config/constants';
 import type { CollisionManager } from './CollisionManager';
+import { buildExteriorEmergencyStairwell } from './EmergencyStairwellBuilder';
 import { addBox, addWallSegment, placeProp } from './WorldGeometryHelpers';
 
 const FLOOR2_HEIGHT = 5.8;
@@ -42,6 +43,7 @@ export function buildStoreWorld(
   buildWarehouse(worldGroup, palette, collision);
   buildCheckoutHall(worldGroup, palette, collision);
   buildParkingLot(worldGroup, palette, collision);
+  buildExteriorEmergencyStairwell(worldGroup, palette, collision);
 
   return worldGroup;
 }
@@ -708,9 +710,11 @@ function buildCheckoutHall(
     group.add(fixture);
   });
 
-  // Two-story West & East enclosure walls
+  // Two-story West & East enclosure walls (with Floor 2 emergency exit doorway at z=[21.9..23.8] to exterior stairs)
   addWallSegment(group, collision, 'chk-wall-west', minX - 0.15, cz, 0.3, d - 0.02, STORE_TWO_STORY_HEIGHT, palette.wall, palette);
-  addWallSegment(group, collision, 'chk-wall-east', maxX + 0.15, cz, 0.3, d - 0.02, STORE_TWO_STORY_HEIGHT, palette.wall, palette);
+  addWallSegment(group, collision, 'chk-wall-east-f1', maxX + 0.15, cz, 0.3, d - 0.02, 5.8, palette.wall, palette, 0, false);
+  addWallSegment(group, collision, 'chk-wall-east-f2-n', maxX + 0.15, 17.95, 0.3, 7.9, STORE_TWO_STORY_HEIGHT - 5.8, palette.wall, palette, 5.8, false);
+  addWallSegment(group, collision, 'chk-wall-east-f2-lintel', maxX + 0.15, 22.95, 0.3, 2.08, STORE_TWO_STORY_HEIGHT - 8.45, palette.wall, palette, 8.45, false);
 
   // Two-story South exterior facade (z = +24) with wide open Main Entrance x in [18, 24]
   addWallSegment(group, collision, 'chk-front-w', 12.5, maxZ + 0.15, 11, 0.3, STORE_TWO_STORY_HEIGHT, palette.ikeaBlue, palette, 0, false); // [7..18]
@@ -961,9 +965,9 @@ function buildParkingLot(
   addBox(group, collision, 'parking-bound-s', cx, 1.5, maxZ + 0.25, w, 3, 0.5, palette.metalDark);
   addBox(group, collision, 'parking-bound-w', minX - 0.25, 1.5, cz, 0.5, 3, d, palette.metalDark);
   addBox(group, collision, 'parking-bound-e', maxX + 0.25, 1.5, cz, 0.5, 3, d, palette.metalDark);
-  // North boundary wings outside store building (x < 7 and x > 45 at z = 24)
+  // North boundary wings outside store building (keep x [45.0..51.4] open for Exterior Emergency Stairwell apron)
   addBox(group, collision, 'parking-bound-nw', -5.5, 1.5, minZ - 0.25, 25, 3, 0.5, palette.grass);
-  addBox(group, collision, 'parking-bound-ne', 61.5, 1.5, minZ - 0.25, 33, 3, 0.5, palette.grass);
+  addBox(group, collision, 'parking-bound-ne', 64.7, 1.5, minZ - 0.25, 26.6, 3, 0.5, palette.grass);
 
   root.add(group);
 }

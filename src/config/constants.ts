@@ -45,7 +45,9 @@ export type WorldZoneId =
   | 'Restaurant'
   | 'Warehouse'
   | 'Checkout'
-  | 'Parking Lot';
+  | 'Parking Lot'
+  | 'Emergency Stairwell'
+  | 'Service Corridor';
 
 export const WORLD_ZONES = {
   controlRoom: { minX: -7, maxX: 7, minZ: -6, maxZ: 6, height: 4.6 },

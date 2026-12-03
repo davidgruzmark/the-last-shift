@@ -40,6 +40,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'zone.Warehouse': 'Warehouse',
     'zone.Checkout': 'Checkout',
     'zone.Parking Lot': 'Parking Lot',
+    'zone.Emergency Stairwell': 'Emergency Stairwell',
+    'zone.Service Corridor': 'Service Corridor (F3)',
 
     // Debug fields
     'debug.zone': 'Zone',
@@ -112,6 +114,12 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'prompt.doorClose': 'PRESS E TO CLOSE DOOR',
     'prompt.doorUnlock': 'PRESS E TO UNLOCK CONTROL ROOM',
     'prompt.doorUnlocking': 'UNLOCKING CONTROL ROOM...',
+    'prompt.doorSwipeKeycard': 'PRESS E TO SWIPE EMPLOYEE KEYCARD',
+    'prompt.doorSwiping': 'VERIFYING EMPLOYEE KEYCARD...',
+    'prompt.doorLockedKeycard': 'LOCKED — REQUIRES EMPLOYEE KEYCARD (CONTROL ROOM)',
+    'door.f3.needKeycard': 'Locked with an employee keycard reader. Looks like I need the Spare Security Keycard from the Control Room.',
+    'stair.floor15.1': 'Wait... Floor 1.5?! Who even builds a half-floor between two floors?',
+    'stair.floor15.2': 'My luck on this shift is unbelievable. Alright, keep climbing.',
     'prompt.doorCloseLock': 'PRESS E TO CLOSE & LOCK DOOR',
     'prompt.doorClear': 'STEP CLEAR OF DOORWAY TO CLOSE',
     'prompt.computer': 'PRESS E TO USE COMPUTER',
@@ -527,6 +535,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'zone.Warehouse': 'מחסן',
     'zone.Checkout': 'קופות',
     'zone.Parking Lot': 'חניון',
+    'zone.Emergency Stairwell': 'מדרגות חירום חיצוניות',
+    'zone.Service Corridor': 'מסדרון שירות (קומה 3)',
 
     // Debug fields
     'debug.zone': 'אזור',
@@ -599,6 +609,12 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'prompt.doorClose': 'לחץ E לסגירת דלת',
     'prompt.doorUnlock': 'לחץ E לפתיחת חדר הבקרה עם המפתח',
     'prompt.doorUnlocking': 'פותח את חדר הבקרה...',
+    'prompt.doorSwipeKeycard': 'לחץ E להעברת כרטיס עובד',
+    'prompt.doorSwiping': 'מאמת כרטיס עובד...',
+    'prompt.doorLockedKeycard': 'נעול — דרוש כרטיס עובד (מחדר הבקרה)',
+    'door.f3.needKeycard': 'נעול עם קורא כרטיסים. צריך להביא את כרטיס האבטחה הרזרבי מחדר הבקרה.',
+    'stair.floor15.1': 'רגע... קומה 1.5?! מי בונה חצי קומה באמצע מדרגות חירום?',
+    'stair.floor15.2': 'איזה מזל יש לי במשמרת הזאת... יאללה, ממשיכים לטפס.',
     'prompt.doorCloseLock': 'לחץ E לסגירה ונעילה של הדלת',
     'prompt.doorClear': 'התרחק מהפתח כדי לסגור',
     'prompt.computer': 'לחץ E לשימוש במחשב',

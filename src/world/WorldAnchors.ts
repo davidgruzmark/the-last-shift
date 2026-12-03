@@ -114,12 +114,27 @@ export const WORLD_ANCHORS = {
     mor: anchor('friends.mor', 15.2, 5.8, 10.2, 2, 'Showroom', -0.4),
     lior: anchor('friends.lior', 16.8, 0, 19.6, 1, 'Checkout', Math.PI * 0.85),
   },
+  emergencyStair: {
+    baseF1: anchor('stair.baseF1', 46.8, 0, 23.0, 1, 'Emergency Stairwell', Math.PI),
+    landing15: anchor('stair.landing15', 47.5, 2.9, 14.7, 1, 'Emergency Stairwell'),
+    landing2: anchor('stair.landing2', 46.8, 5.8, 22.9, 2, 'Emergency Stairwell'),
+    landing25: anchor('stair.landing25', 47.5, 8.6, 14.7, 2, 'Emergency Stairwell'),
+    landing3: anchor('stair.landing3', 46.8, 11.4, 22.9, 3, 'Emergency Stairwell', -Math.PI / 2),
+  },
+  floor3: {
+    serviceDoor: anchor('floor3.serviceDoor', 45.15, 11.4, 22.9, 3, 'Service Corridor'),
+    corridorEast: anchor('floor3.corridorEast', 42.6, 11.4, 21.4, 3, 'Service Corridor', -Math.PI / 2),
+    corridorWest: anchor('floor3.corridorWest', 27.5, 11.4, 21.4, 3, 'Service Corridor', Math.PI / 2),
+    serviceBeer: anchor('floor3.serviceBeer', 31.5, 11.4, 21.2, 3, 'Service Corridor'),
+  },
 } as const;
 
 export const DEFAULT_FLOOR_REGIONS: readonly WorldFloorRegion[] = [
   { id: 'reg-control', floor: 1, zone: 'Control Room', minX: -7, maxX: 7, minY: -0.5, maxY: 4.7, minZ: -6, maxZ: 6 },
   { id: 'reg-staff', floor: 1, zone: 'Staff Break Room', minX: -7, maxX: 7, minY: -0.5, maxY: 4.7, minZ: 6.01, maxZ: 12.2 },
   { id: 'reg-warehouse', floor: 1, zone: 'Warehouse', minX: 7, maxX: 45, minY: -0.5, maxY: 9.5, minZ: -44, maxZ: -14 },
+  { id: 'reg-service-corridor-f3', floor: 3, zone: 'Service Corridor', minX: 23.5, maxX: 45.1, minY: 11.1, maxY: 15.2, minZ: 18.2, maxZ: 24.0 },
+  { id: 'reg-emergency-stairwell', floor: 1, zone: 'Emergency Stairwell', minX: 45.0, maxX: 52.5, minY: -0.5, maxY: 15.2, minZ: 12.0, maxZ: 24.6 },
   { id: 'reg-restaurant-f2', floor: 2, zone: 'Restaurant', minX: 30.5, maxX: 45, minY: 5.3, maxY: 11.0, minZ: -14, maxZ: 1.8 },
   { id: 'reg-showroom-f2', floor: 2, zone: 'Showroom', minX: 7, maxX: 45, minY: 5.3, maxY: 11.0, minZ: -14, maxZ: 24 },
   { id: 'reg-markethall-f1', floor: 1, zone: 'Market Hall', minX: 7, maxX: 45, minY: -0.5, maxY: 5.75, minZ: -14, maxZ: 14 },

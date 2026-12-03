@@ -12,7 +12,9 @@ import type { InteractionManager } from '../interaction/InteractionManager';
 import { SECURITY_ROSTER_DEFS } from '../npcs/ControlRoomStaffingSystem';
 import type { DialogueManager } from '../npcs/DialogueManager';
 import { NPCInteraction } from '../npcs/NPCInteraction';
+import { i18n } from '../i18n/LocalizationManager';
 import type { CollisionManager, FloorId } from './CollisionManager';
+import { FLOOR3_Y } from './EmergencyStairwellBuilder';
 import { buildControlRoom } from './ControlRoomBuilder';
 import { DayNightSystem, type TimeOfDay } from './DayNightSystem';
 import { buildStoreWorld } from './EnvironmentBuilder';
@@ -139,7 +141,48 @@ export class WorldManager {
       this.collision,
     );
 
-    const doors = [controlRoomDoor, staffDoor, entranceAutoDoors];
+    // 3. Collectibles (initialized before Floor 3 keycard door so canUnlock reads live keycard state)
+    const collectibles = new CollectibleManager(eventBus);
+    for (const def of COLLECTIBLE_DEFS) {
+      const item = collectibles.addCollectible(def);
+      interactions.register(item);
+    }
+    this.root.add(collectibles.group);
+
+    // Phase 2D: Floor 3 Emergency Service Corridor Access Door (gated by existing keycard-spare)
+    const f3ServiceDoor = DoorInteraction.createManualHinged(
+      {
+        id: 'f3-service-door',
+        hingePos: new THREE.Vector3(45.15, FLOOR3_Y, 21.96),
+        width: 1.86,
+        height: 2.65,
+        thickness: 0.12,
+        axis: 'z',
+        openAngle: -Math.PI * 0.48,
+        floor: 3,
+        securedByKey: {
+          lockedByDefault: true,
+          unlockDurationSec: 0.5,
+          keycardReader: true,
+          canUnlock: () => collectibles.hasCollected('keycard-spare'),
+          lockedNoKeyPromptKey: 'prompt.doorLockedKeycard',
+          onDenied: () => {
+            dialogue.start(i18n.t('speaker.KFIR'), [
+              {
+                speaker: i18n.t('speaker.KFIR'),
+                speakerKey: 'speaker.KFIR',
+                text: i18n.t('door.f3.needKeycard'),
+                textKey: 'door.f3.needKeycard',
+              },
+            ]);
+          },
+        },
+      },
+      this.palette,
+      this.collision,
+    );
+
+    const doors = [controlRoomDoor, staffDoor, entranceAutoDoors, f3ServiceDoor];
     for (const door of doors) {
       this.root.add(door.meshGroup);
       interactions.register(door);
@@ -174,14 +217,6 @@ export class WorldManager {
     });
 
     const npcs = [...storyNpcs, ...staffGuards];
-
-    // 3. Collectibles
-    const collectibles = new CollectibleManager(eventBus);
-    for (const def of COLLECTIBLE_DEFS) {
-      const item = collectibles.addCollectible(def);
-      interactions.register(item);
-    }
-    this.root.add(collectibles.group);
 
     // 4. Control Room Security Computer (anchored at Station A desk)
     const computer = new ComputerInteraction(WORLD_ANCHORS.controlRoom.computer.position.clone(), eventBus);
@@ -228,8 +263,12 @@ export class WorldManager {
   }
 
   getZoneAt(pos: THREE.Vector3, committedFloor?: FloorId): WorldZoneId {
+    if (pos.x >= 45.0 && pos.x <= 52.5 && pos.z >= 12.0 && pos.z <= 24.6) {
+      return 'Emergency Stairwell';
+    }
     const region = resolveFloorRegion(pos, undefined, committedFloor);
     if (region) return region.zone;
+    if (pos.y >= 11.0) return 'Service Corridor';
     if (pos.y >= 5.3) return 'Showroom';
     return 'Market Hall';
   }

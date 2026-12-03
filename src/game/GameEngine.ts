@@ -44,6 +44,7 @@ import { WeaponController } from '../weapons/WeaponController';
 import { WeaponHUD } from '../weapons/WeaponHUD';
 import { WeaponModel } from '../weapons/WeaponModel';
 import { CollisionManager } from '../world/CollisionManager';
+import { Floor15Trigger } from '../world/Floor15Trigger';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import { WorldManager } from '../world/WorldManager';
 import { WorldProgressionManager } from '../world/WorldProgressionManager';
@@ -89,6 +90,7 @@ export class GameEngine {
   private readonly collectionProps: WorldCollectionProps;
   private readonly timeScale: TimeScaleController;
   private readonly worldProgression = new WorldProgressionManager();
+  private readonly floor15Trigger = new Floor15Trigger();
   private readonly worldManager: WorldManager;
   private readonly interactions: InteractionManager;
   private readonly dialogue: DialogueManager;
@@ -866,6 +868,14 @@ export class GameEngine {
       onFootInteractActive ? this.thirdPersonCamera.getGazeRay() : undefined,
       playerFloor,
     );
+    if (!this.vehicleManager.isInVehicle()) {
+      this.floor15Trigger.update(
+        this.playerController.position,
+        playerFloor?.supportingSurfaceId ?? null,
+        this.dialogue,
+        controlsActive && !this.dialogue.isActive(),
+      );
+    }
     this.missionManager.update(rawDt * worldScale, focusPos, playerFloor);
     this.phone.update(rawDt);
     this.objectiveMarker.setTarget(this.missionManager.getCurrentMarkerPosition());

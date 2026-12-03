@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type FloorId = 1 | 2;
+export type FloorId = 1 | 2 | 3;
 export type SurfaceFloorTag = FloorId | 'transition';
 
 export interface SurfaceMeta {
@@ -295,13 +295,14 @@ export class CollisionManager {
           if (!this.overlapsY(effectiveMinY + STEP_CLEARANCE, effectiveMinY + height - STEP_CLEARANCE, box)) {
             continue;
           }
-          // Allow stepping smoothly onto the destination landing slab at the top of an active staircase/ramp
+          // Allow stepping smoothly onto the destination landing slab at the top/intermediate landing of a staircase/ramp
           if (
             slopeFollow &&
             box.max.y >= effectiveMinY &&
             box.max.y - slopeFollow.surfaceY <= 0.45 &&
             (box.surfaceMeta?.floor === slopeFollow.slope.surfaceMeta.toFloor ||
-              box.surfaceMeta?.floor === slopeFollow.slope.surfaceMeta.fromFloor)
+              box.surfaceMeta?.floor === slopeFollow.slope.surfaceMeta.fromFloor ||
+              box.surfaceMeta?.floor === 'transition')
           ) {
             continue;
           }
@@ -343,10 +344,12 @@ export class CollisionManager {
     // Resolve Slope / Stair / Escalator support
     const slopeHit = this.sampleSlopeAt(nextPos.x, nextPos.z, nextPos.y, radius);
     if (slopeHit && (desiredDelta.y <= 0.08 || nextPos.y <= slopeHit.surfaceY + 0.05)) {
-      const isEscalatorSlope = Boolean(slopeHit.slope.conveyorVelocity);
+      const isTransitionDescent =
+        Boolean(slopeHit.slope.conveyorVelocity) ||
+        slopeHit.slope.surfaceMeta.floor === 'transition';
       if (
         slopeHit.surfaceY >= nextPos.y - SLOPE_SNAP_ABOVE &&
-        (!grounded || slopeHit.surfaceY >= nextPos.y - 0.02 || isEscalatorSlope)
+        (!grounded || slopeHit.surfaceY >= nextPos.y - 0.02 || isTransitionDescent)
       ) {
         nextPos.y = slopeHit.surfaceY;
         grounded = true;

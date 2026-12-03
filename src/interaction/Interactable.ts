@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { FloorId } from '../world/CollisionManager';
 
 export type InteractableType =
   | 'door'
@@ -14,7 +15,7 @@ export interface Interactable {
   readonly id: string;
   readonly type: InteractableType;
   readonly radius: number;
-  readonly floor?: 1 | 2;
+  readonly floor?: FloorId;
   readonly colliderIds?: readonly string[];
   getWorldPosition(): THREE.Vector3;
   getPromptText(): string;
