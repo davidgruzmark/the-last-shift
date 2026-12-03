@@ -9,10 +9,12 @@ import type { Interactable } from '../interaction/Interactable';
 import type { InteractionManager } from '../interaction/InteractionManager';
 import type { DialogueLine, DialogueManager } from '../npcs/DialogueManager';
 import type { FloorId } from '../world/CollisionManager';
+import type { CollisionManager } from '../world/CollisionManager';
 import { WORLD_ANCHORS, type WorldAnchor } from '../world/WorldAnchors';
 import type { BeerCollection } from './BeerCollection';
 import type { CollectibleManager } from './CollectibleManager';
 import type { PerfumeCollection } from './PerfumeCollection';
+import { SecretBeerFridge } from './SecretBeerFridge';
 import type { WatchCollection } from './WatchCollection';
 
 interface AnimatedPickup {
@@ -154,6 +156,7 @@ class WorldCollectibleProp implements Interactable {
 export interface WorldCollectionHooks {
   dialogue?: DialogueManager;
   beers?: BeerCollection;
+  collision?: CollisionManager;
   onJimmyChooCollected?: () => void;
 }
 
@@ -168,6 +171,7 @@ export class WorldCollectionProps {
   readonly group = new THREE.Group();
   private readonly props: WorldCollectibleProp[] = [];
   private vipLockerDoor?: THREE.Object3D;
+  private secretBeerFridge?: SecretBeerFridge;
 
   constructor(
     palette: MaterialPalette,
@@ -364,6 +368,10 @@ export class WorldCollectionProps {
             beers.unlockBeer(id);
           },
         });
+        if (collectibles.hasCollected(id)) {
+          prop.state.collected = true;
+          prop.state.meshGroup.visible = false;
+        }
         this.props.push(prop);
         this.group.add(prop.state.meshGroup);
         interactions.register(prop);
@@ -373,7 +381,23 @@ export class WorldCollectionProps {
       addBeerPickup('beer-malm-ipa', 'malm-ipa', WORLD_ANCHORS.warehouse.beerMalm);
       addBeerPickup('beer-shift-stout', 'shift-stout', WORLD_ANCHORS.floor3.serviceBeer);
       addBeerPickup('beer-kallax-wheat', 'kallax-wheat', WORLD_ANCHORS.parking.beerKallax);
+
+      // Secret 5th collectible beer inside the Floor 3 Service Corridor industrial staff fridge
+      const fridge = new SecretBeerFridge({
+        collision: hooks.collision,
+        collectibles,
+        beers,
+        eventBus,
+      });
+      this.secretBeerFridge = fridge;
+      this.group.add(fridge.group);
+      interactions.register(fridge.doorInteractable);
+      interactions.register(fridge.beerInteractable);
     }
+  }
+
+  getSecretBeerFridge(): SecretBeerFridge | undefined {
+    return this.secretBeerFridge;
   }
 
   getPropCount(): number {

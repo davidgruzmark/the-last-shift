@@ -217,6 +217,7 @@ export class GameEngine {
       {
         dialogue: this.dialogue,
         beers: this.beerCollection,
+        collision: this.collision,
         onJimmyChooCollected: () => this.phone.deliverFriendsMilestone('jimmy-choo-found'),
       },
     );

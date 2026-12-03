@@ -149,6 +149,9 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'item.beer-malm-ipa': 'MALM Unassembled IPA',
     'item.beer-shift-stout': 'Night-Shift Dark Stout',
     'item.beer-kallax-wheat': 'KALLAX Reserve Wheat',
+    'item.beer-secret-corridor': 'Frostvault Reserve',
+    'prompt.fridgeOpen': 'PRESS E TO OPEN REFRIGERATOR',
+    'prompt.fridgeClose': 'PRESS E TO CLOSE REFRIGERATOR',
 
     // Dialogue & Computer Terminal UI
     'dialogue.next': 'Next (E)',
@@ -515,6 +518,11 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'beer.kallax.desc': 'Frosted artisan wheat ale in a heavy employee-yard mug.',
     'beer.kallax.source': 'Employee Football Yard Bench',
     'beer.kallax.flavor': '"Strictly cosmetic—zero impact on driving or pistol aim."',
+    'beer.secret.desc': 'Ice-cold limited reserve stashed inside the Floor 3 service corridor staff fridge.',
+    'beer.secret.source': 'Hidden inside the Floor 3 Service Corridor Refrigerator',
+    'beer.secret.flavor': '"Crisp arctic hops, frosted glass, and the quiet satisfaction of finding the staff stash."',
+    'beer.secret.toastTitle': 'SECRET DISCOVERY',
+    'beer.secret.toastBody': 'Frostvault Reserve added to your Beer Collection!',
 
     // Mission 07 — Steak Emergency & Steak Master Mini-Game
     'm7.title': 'STEAK EMERGENCY',
@@ -701,6 +709,9 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'item.beer-malm-ipa': 'IPA אגף מאלם',
     'item.beer-shift-stout': 'סטאוט משמרת לילה',
     'item.beer-kallax-wheat': 'בירת חיטה קאלאקס',
+    'item.beer-secret-corridor': 'פרוסטוולט רזרב',
+    'prompt.fridgeOpen': 'לחץ E לפתיחת המקרר',
+    'prompt.fridgeClose': 'לחץ E לסגירת המקרר',
 
     // Dialogue & Computer Terminal UI
     'dialogue.next': 'הבא (E)',
@@ -1067,6 +1078,11 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'beer.kallax.desc': 'כוס בירת חיטה קרה על ספסל חצר העובדים.',
     'beer.kallax.source': 'ספסל חצר הכדורגל של העובדים',
     'beer.kallax.flavor': '"אספנות קוסמטית בלבד — ללא השפעה על נהיגה או קליעה."',
+    'beer.secret.desc': 'מהדורה קרה ונדירה שהוחבאה בתוך מקרר הצוות במסדרון השירות בקומה 3.',
+    'beer.secret.source': 'מוחבאת בתוך מקרר השירות במסדרון קומה 3',
+    'beer.secret.flavor': '"כשות קפואה, זכוכית מצוננת, ותחושת ניצחון שקטה של מי שמצא את הסליק של הצוות."',
+    'beer.secret.toastTitle': 'גילוי סודי',
+    'beer.secret.toastBody': 'פרוסטוולט רזרב נוספה לאוסף הבירות שלך!',
 
     // Mission 07 — Steak Emergency & Steak Master Mini-Game
     'm7.title': 'מצב חירום: סטייק במחבת',

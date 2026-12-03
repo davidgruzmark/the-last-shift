@@ -134,8 +134,28 @@ function renderWatchSvg(entry: WatchEntry): string {
 function renderBeerSvg(entry: BeerEntry): string {
   const locked = !entry.collected;
   const stroke = locked ? 'rgba(148,163,184,0.4)' : entry.accentColor;
-  const bodyFill = locked ? '#1e293b' : entry.variant === 'nordic-lager' ? '#166534' : entry.variant === 'malm-ipa' ? '#7c3f16' : entry.variant === 'shift-stout' ? '#18181b' : '#d97706';
-  const label = locked ? '?' : entry.variant === 'nordic-lager' ? 'NL' : entry.variant === 'malm-ipa' ? 'MI' : entry.variant === 'shift-stout' ? 'SS' : 'KW';
+  const bodyFill = locked
+    ? '#1e293b'
+    : entry.variant === 'nordic-lager'
+      ? '#166534'
+      : entry.variant === 'malm-ipa'
+        ? '#7c3f16'
+        : entry.variant === 'shift-stout'
+          ? '#18181b'
+          : entry.variant === 'secret-reserve'
+            ? '#0284c7'
+            : '#d97706';
+  const label = locked
+    ? '?'
+    : entry.variant === 'nordic-lager'
+      ? 'NL'
+      : entry.variant === 'malm-ipa'
+        ? 'MI'
+        : entry.variant === 'shift-stout'
+          ? 'SS'
+          : entry.variant === 'secret-reserve'
+            ? 'FV'
+            : 'KW';
   return `
     <svg class="perfume-card-svg" width="56" height="72" viewBox="0 0 56 72" aria-hidden="true">
       <rect x="23" y="5" width="10" height="4" rx="1" fill="${locked ? '#334155' : stroke}" />

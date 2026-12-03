@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BeerCollection, BEER_CATALOG } from '../src/collectibles/BeerCollection';
 import { CollectibleManager } from '../src/collectibles/CollectibleManager';
@@ -53,8 +54,8 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
       { dialogue, beers },
     );
 
-    expect(BEER_CATALOG).toHaveLength(4);
-    expect(beers.getProgress()).toEqual({ collected: 0, total: 4 });
+    expect(BEER_CATALOG).toHaveLength(5);
+    expect(beers.getProgress()).toEqual({ collected: 0, total: 5 });
 
     // Confirm Beer anchors & Steak Station clearance
     const beerAnchors = [
@@ -67,12 +68,153 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
       expect(collision.isPositionClear(anchor.position, 0.3, 1.6)).toBe(true);
     }
 
-    // Unlock all 4 fictional beers via WorldCollectionProps / BeerCollection
+    // Unlock all 5 fictional beers via WorldCollectionProps / BeerCollection
     for (const beer of BEER_CATALOG) {
       expect(beers.unlockBeer(beer.id)).toBe(true);
       expect(beers.hasBeer(beer.id)).toBe(true);
     }
-    expect(beers.getProgress()).toEqual({ collected: 4, total: 4 });
+    expect(beers.getProgress()).toEqual({ collected: 5, total: 5 });
+  });
+
+  it('places an interactive Secret Beer Fridge in Floor 3 Service Corridor with hinged door, bluish interior light, hidden collectible, and reload persistence', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const bus = new EventBus<GameEvents>();
+    const dialogue = new DialogueManager(bus);
+    const interactions = new InteractionManager(bus, collision);
+    const world = new WorldManager(assets, collision, []);
+    const handles = world.populateInteractions(interactions, dialogue, bus);
+
+    const store = new Map<string, string>();
+    const memoryStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    };
+
+    const perfumes = new PerfumeCollection(handles.collectibles, bus);
+    const watches = new WatchCollection(handles.collectibles, bus);
+    const beers = new BeerCollection(handles.collectibles, bus, 'test_beers', memoryStorage);
+    const props = new WorldCollectionProps(
+      world.palette,
+      interactions,
+      handles.collectibles,
+      perfumes,
+      watches,
+      bus,
+      { dialogue, beers, collision },
+    );
+
+    const fridge = props.getSecretBeerFridge();
+    expect(fridge).toBeDefined();
+
+    // 1. Fridge leaves main Floor 3 Service Corridor path completely navigable
+    expect(
+      collision.isPositionClear(WORLD_ANCHORS.floor3.corridorWest.position, 0.36, 1.75),
+    ).toBe(true);
+    expect(
+      collision.isPositionClear(WORLD_ANCHORS.floor3.corridorEast.position, 0.36, 1.75),
+    ).toBe(true);
+
+    // 2. While closed: secret beer is hidden and cannot be collected; light is off
+    expect(fridge!.isBeerMeshVisible()).toBe(false);
+    expect(fridge!.getInteriorLightIntensity()).toBe(0);
+    expect(fridge!.beerInteractable.canInteract()).toBe(false);
+    expect(fridge!.doorInteractable.getPromptText()).toBe(i18n.t('prompt.fridgeOpen'));
+
+    // 3. Interact to open: door rotates smoothly around hinge, spam mid-swing is ignored, light turns on
+    const nearFridgePos = new THREE.Vector3(26.2, 11.4, 20.2);
+    fridge!.doorInteractable.onInteract();
+    expect(fridge!.isTargetOpen()).toBe(true);
+    fridge!.doorInteractable.update?.(0.18, nearFridgePos);
+    expect(fridge!.getOpenProgress()).toBeGreaterThan(0.05);
+    expect(fridge!.getOpenProgress()).toBeLessThan(0.95);
+    expect(fridge!.doorInteractable.canInteract()).toBe(false);
+    fridge!.doorInteractable.onInteract(); // spam input mid-animation does NOT close or glitch
+    expect(fridge!.isTargetOpen()).toBe(true);
+
+    // Complete opening swing and verify InteractionManager prioritizes the exposed secret beer over closing fridge
+    for (let i = 0; i < 20; i++) fridge!.doorInteractable.update?.(0.05, nearFridgePos);
+    expect(fridge!.getOpenProgress()).toBe(1);
+    expect(fridge!.getDoorAngle()).toBeLessThan(-1.5);
+    expect(fridge!.getInteriorLightIntensity()).toBeGreaterThan(1.0);
+    expect(fridge!.isBeerMeshVisible()).toBe(true);
+    expect(fridge!.beerInteractable.canInteract()).toBe(true);
+    expect(fridge!.doorInteractable.getPromptText()).toBe(i18n.t('prompt.fridgeClose'));
+
+    interactions.update(
+      0.016,
+      nearFridgePos,
+      Math.PI,
+      true,
+      { origin: new THREE.Vector3(26.2, 12.9, 23.0), direction: new THREE.Vector3(0, -0.1, -1).normalize() },
+      { committedFloor: 3, onTransition: false, lastGroundedPos: nearFridgePos, lastGroundedFloor: 3, supportingSurfaceId: 'f3-service-corridor-floor' },
+    );
+    expect(interactions.getActiveTarget()?.id).toBe('beer-secret-corridor');
+
+    // 4. Collect the secret beer -> updates progress to 1/5 & emits subtle notification
+    const notifications: Array<{ title: string; subtitle: string }> = [];
+    bus.on('mission:notification', (payload) => {
+      notifications.push({ title: payload.title, subtitle: payload.subtitle });
+    });
+
+    fridge!.beerInteractable.onInteract();
+    expect(beers.hasBeer('beer-secret-corridor')).toBe(true);
+    expect(beers.getProgress()).toEqual({ collected: 1, total: 5 });
+    expect(notifications.some((n) => n.title === i18n.t('beer.secret.toastTitle'))).toBe(true);
+    for (let i = 0; i < 20; i++) fridge!.doorInteractable.update?.(0.05, nearFridgePos);
+    expect(fridge!.isBeerMeshVisible()).toBe(false);
+    expect(fridge!.beerInteractable.canInteract()).toBe(false);
+
+    // 5. Close and reopen the fridge -> beer stays gone & cannot be collected twice
+    fridge!.doorInteractable.onInteract();
+    for (let i = 0; i < 20; i++) fridge!.doorInteractable.update?.(0.05, nearFridgePos);
+    expect(fridge!.getOpenProgress()).toBe(0);
+    expect(fridge!.getInteriorLightIntensity()).toBe(0);
+    fridge!.doorInteractable.onInteract();
+    for (let i = 0; i < 20; i++) fridge!.doorInteractable.update?.(0.05, nearFridgePos);
+    expect(fridge!.isBeerMeshVisible()).toBe(false);
+    expect(fridge!.beerInteractable.canInteract()).toBe(false);
+    fridge!.beerInteractable.onInteract();
+    expect(beers.getProgress()).toEqual({ collected: 1, total: 5 });
+
+    // 6. Simulated page reload restores persisted state (1/5, beer stays uncollectible/hidden)
+    const assets2 = new AssetManager();
+    const collision2 = new CollisionManager();
+    const bus2 = new EventBus<GameEvents>();
+    const interactions2 = new InteractionManager(bus2, collision2);
+    const collectibles2 = new CollectibleManager(bus2);
+    const perfumes2 = new PerfumeCollection(collectibles2, bus2);
+    const watches2 = new WatchCollection(collectibles2, bus2);
+    const beers2 = new BeerCollection(collectibles2, bus2, 'test_beers', memoryStorage);
+    const props2 = new WorldCollectionProps(
+      assets2 ? world.palette : world.palette,
+      interactions2,
+      collectibles2,
+      perfumes2,
+      watches2,
+      bus2,
+      { beers: beers2, collision: collision2 },
+    );
+    expect(beers2.getProgress()).toEqual({ collected: 1, total: 5 });
+    const reloadedFridge = props2.getSecretBeerFridge()!;
+    reloadedFridge.doorInteractable.onInteract();
+    for (let i = 0; i < 20; i++) reloadedFridge.doorInteractable.update?.(0.05, nearFridgePos);
+    expect(reloadedFridge.isBeerMeshVisible()).toBe(false);
+    expect(reloadedFridge.beerInteractable.canInteract()).toBe(false);
+
+    // 4 original beers still unlock cleanly to reach 5/5
+    expect(beers2.unlockBeer('beer-nordic-lager')).toBe(true);
+    expect(beers2.unlockBeer('beer-malm-ipa')).toBe(true);
+    expect(beers2.unlockBeer('beer-shift-stout')).toBe(true);
+    expect(beers2.unlockBeer('beer-kallax-wheat')).toBe(true);
+    expect(beers2.getProgress()).toEqual({ collected: 5, total: 5 });
+
+    beers.resetPersisted();
   });
 
   it('plays M07 Steak Emergency from Kitchen approach through Steak Master cooking, awards GOLDEN STEAK, and wires m7-complete Shiran & Friends messages', () => {

@@ -130,6 +130,7 @@ export const WORLD_ANCHORS = {
     corridorEast: anchor('floor3.corridorEast', 42.6, 11.4, 21.4, 3, 'Service Corridor', -Math.PI / 2),
     corridorWest: anchor('floor3.corridorWest', 27.5, 11.4, 21.4, 3, 'Service Corridor', Math.PI / 2),
     serviceBeer: anchor('floor3.serviceBeer', 31.5, 11.4, 21.2, 3, 'Service Corridor'),
+    secretFridge: anchor('floor3.secretFridge', 26.2, 11.4, 18.72, 3, 'Service Corridor'),
   },
 } as const;
 

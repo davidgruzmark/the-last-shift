@@ -78,7 +78,7 @@ export function createInitialGameState(): GameState {
     watchesCollected: 0,
     watchesTotal: 4,
     beersCollected: 0,
-    beersTotal: 4,
+    beersTotal: 5,
     slowMoUnlocked: false,
     slowMoActive: false,
     slowMoRemaining: 0,

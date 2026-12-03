@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type BeerVariant = 'nordic-lager' | 'malm-ipa' | 'shift-stout' | 'kallax-wheat';
+export type BeerVariant = 'nordic-lager' | 'malm-ipa' | 'shift-stout' | 'kallax-wheat' | 'secret-reserve';
 
 export interface BeerModelRig {
   group: THREE.Group;
@@ -9,12 +9,19 @@ export interface BeerModelRig {
 
 const BEER_PALETTES: Record<
   BeerVariant,
-  { glass: number; label: number; cap: number; style: 'bottle' | 'mug' }
+  { glass: number; label: number; cap: number; style: 'bottle' | 'mug'; emissive?: number }
 > = {
   'nordic-lager': { glass: 0x1e6b3a, label: 0xffda1a, cap: 0xd4af37, style: 'bottle' },
   'malm-ipa': { glass: 0x7c3f16, label: 0xf97316, cap: 0x1e293b, style: 'bottle' },
   'shift-stout': { glass: 0x18181b, label: 0x94a3b8, cap: 0xfacc15, style: 'bottle' },
   'kallax-wheat': { glass: 0xd97706, label: 0xfef3c7, cap: 0xf8fafc, style: 'mug' },
+  'secret-reserve': {
+    glass: 0x0ea5e9,
+    label: 0x7dd3fc,
+    cap: 0xfbbf24,
+    style: 'bottle',
+    emissive: 0x38bdf8,
+  },
 };
 
 /**
@@ -56,11 +63,13 @@ export function createBeerModel(variant: BeerVariant): BeerModelRig {
       roughness: 0.2,
       metalness: 0.15,
       flatShading: true,
+      ...(pal.emissive ? { emissive: pal.emissive, emissiveIntensity: 0.24 } : {}),
     });
     const labelMat = new THREE.MeshStandardMaterial({
       color: pal.label,
       roughness: 0.45,
       flatShading: true,
+      ...(pal.emissive ? { emissive: pal.emissive, emissiveIntensity: 0.16 } : {}),
     });
     const capMat = new THREE.MeshStandardMaterial({
       color: pal.cap,
@@ -79,9 +88,17 @@ export function createBeerModel(variant: BeerVariant): BeerModelRig {
     const label = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.13, 8), labelMat);
     label.position.y = 0.15;
     group.add(body, shoulder, neck, cap, label);
+
+    if (variant === 'secret-reserve') {
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.039, 0.08, 8), capMat);
+      collar.position.y = 0.465;
+      group.add(collar);
+    }
   }
 
-  const sparkMat = new THREE.MeshBasicMaterial({ color: pal.label });
+  const sparkMat = new THREE.MeshBasicMaterial({
+    color: variant === 'secret-reserve' ? pal.cap : pal.label,
+  });
   for (let i = 0; i < 3; i++) {
     const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), sparkMat);
     const angle = (i * Math.PI * 2) / 3;
