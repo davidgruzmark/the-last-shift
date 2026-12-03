@@ -1,9 +1,10 @@
+import type { BeerCollection, BeerEntry } from '../collectibles/BeerCollection';
 import type { PerfumeCollection, PerfumeEntry } from '../collectibles/PerfumeCollection';
 import type { WatchCollection, WatchEntry } from '../collectibles/WatchCollection';
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
 
-export type CollectionTab = 'perfumes' | 'watches';
+export type CollectionTab = 'perfumes' | 'watches' | 'beers';
 
 function escapeHtml(text: string): string {
   return text
@@ -130,8 +131,23 @@ function renderWatchSvg(entry: WatchEntry): string {
   `;
 }
 
+function renderBeerSvg(entry: BeerEntry): string {
+  const locked = !entry.collected;
+  const stroke = locked ? 'rgba(148,163,184,0.4)' : entry.accentColor;
+  const bodyFill = locked ? '#1e293b' : entry.variant === 'nordic-lager' ? '#166534' : entry.variant === 'malm-ipa' ? '#7c3f16' : entry.variant === 'shift-stout' ? '#18181b' : '#d97706';
+  const label = locked ? '?' : entry.variant === 'nordic-lager' ? 'NL' : entry.variant === 'malm-ipa' ? 'MI' : entry.variant === 'shift-stout' ? 'SS' : 'KW';
+  return `
+    <svg class="perfume-card-svg" width="56" height="72" viewBox="0 0 56 72" aria-hidden="true">
+      <rect x="23" y="5" width="10" height="4" rx="1" fill="${locked ? '#334155' : stroke}" />
+      <path d="M23 9 L33 9 L35 23 L41 30 L41 64 L15 64 L15 30 L21 23 Z" fill="${bodyFill}" stroke="${stroke}" stroke-width="2" />
+      <rect x="17" y="36" width="22" height="16" rx="2" fill="#0f172a" stroke="${stroke}" stroke-width="1" />
+      <text x="28" y="47" text-anchor="middle" fill="${stroke}" font-size="8.5" font-weight="800" font-family="sans-serif">${label}</text>
+    </svg>
+  `;
+}
+
 /**
- * Renders the tabbed IKEA-styled Personal Collections modal (Perfumes + Watches),
+ * Renders the tabbed IKEA-styled Personal Collections modal (Perfumes + Watches + Beers),
  * reflecting live ownership, rarity tiers, and full localization.
  */
 export class CollectionUI {
@@ -142,8 +158,10 @@ export class CollectionUI {
   private bannerEl!: HTMLElement;
   private perfumeTabEl!: HTMLButtonElement;
   private watchTabEl!: HTMLButtonElement;
+  private beerTabEl?: HTMLButtonElement | null;
   private readonly perfumes: PerfumeCollection;
   private readonly watches: WatchCollection;
+  private readonly beers?: BeerCollection;
   private readonly eventBus: EventBus<GameEvents>;
   private readonly onStateChange: () => void;
   private activeTab: CollectionTab = 'perfumes';
@@ -156,9 +174,11 @@ export class CollectionUI {
     watches: WatchCollection,
     eventBus: EventBus<GameEvents>,
     onStateChange: () => void,
+    beers?: BeerCollection,
   ) {
     this.perfumes = perfumes;
     this.watches = watches;
+    this.beers = beers;
     this.eventBus = eventBus;
     this.onStateChange = onStateChange;
 
@@ -217,13 +237,51 @@ export class CollectionUI {
   refresh(): void {
     const pProg = this.perfumes.getProgress();
     const wProg = this.watches.getProgress();
+    const bProg = this.beers?.getProgress();
 
     this.perfumeTabEl.classList.toggle('active', this.activeTab === 'perfumes');
     this.watchTabEl.classList.toggle('active', this.activeTab === 'watches');
     this.perfumeTabEl.textContent = `${i18n.t('collection.tab.perfumes')} (${pProg.collected}/${pProg.total})`;
     this.watchTabEl.textContent = `${i18n.t('collection.tab.watches')} (${wProg.collected}/${wProg.total})`;
+    if (this.beerTabEl && bProg) {
+      this.beerTabEl.classList.toggle('active', this.activeTab === 'beers');
+      this.beerTabEl.textContent = `${i18n.t('collection.tab.beers')} (${bProg.collected}/${bProg.total})`;
+    }
 
-    if (this.activeTab === 'perfumes') {
+    if (this.activeTab === 'beers' && this.beers && bProg) {
+      this.progressEl.textContent = `${bProg.collected} / ${bProg.total}`;
+      this.bannerEl.classList.add('hidden');
+      const entries = this.beers.getEntries();
+      this.gridEl.innerHTML = entries
+        .map((entry) => {
+          const cardClass = entry.collected ? 'perfume-item-card collected' : 'perfume-item-card locked';
+          const statusText = entry.collected
+            ? i18n.t('collection.status.collected')
+            : i18n.t('collection.status.locked');
+          const descText = entry.collected
+            ? escapeHtml(entry.description)
+            : escapeHtml(i18n.t('collection.lockedDesc'));
+          const metaText = entry.collected
+            ? `${escapeHtml(entry.acquisitionSource)} · ${escapeHtml(entry.flavorText)}`
+            : escapeHtml(i18n.t('collection.lockedSource'));
+
+          return `
+            <div class="${cardClass}" data-beer-id="${escapeHtml(entry.id)}" data-collected="${entry.collected}">
+              <div class="perfume-art-wrap">${renderBeerSvg(entry)}</div>
+              <div class="perfume-info">
+                <div class="perfume-top-row">
+                  <span class="perfume-name">${escapeHtml(entry.name)}</span>
+                  <span class="perfume-status-badge">${escapeHtml(statusText)}</span>
+                </div>
+                <div class="perfume-rarity">${escapeHtml(entry.rarityLabel)}</div>
+                <p class="perfume-desc">${descText}</p>
+                <div class="perfume-source">${metaText}</div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    } else if (this.activeTab === 'perfumes') {
       this.progressEl.textContent = `${pProg.collected} / ${pProg.total}`;
       this.bannerEl.classList.add('hidden');
       const entries = this.perfumes.getEntries();
@@ -318,6 +376,7 @@ export class CollectionUI {
           <div class="collection-tabs" role="tablist" aria-label="${escapeHtml(i18n.t('collection.title'))}">
             <button type="button" class="hud-btn collection-tab-btn active" id="tab-collection-perfumes" role="tab"></button>
             <button type="button" class="hud-btn collection-tab-btn" id="tab-collection-watches" role="tab"></button>
+            ${this.beers ? '<button type="button" class="hud-btn collection-tab-btn" id="tab-collection-beers" role="tab"></button>' : ''}
           </div>
 
           <div class="collection-slowmo-banner hidden" id="collection-slowmo-banner"></div>
@@ -332,10 +391,12 @@ export class CollectionUI {
     this.bannerEl = this.wrapper.querySelector('#collection-slowmo-banner')!;
     this.perfumeTabEl = this.wrapper.querySelector('#tab-collection-perfumes')!;
     this.watchTabEl = this.wrapper.querySelector('#tab-collection-watches')!;
+    this.beerTabEl = this.wrapper.querySelector('#tab-collection-beers');
 
     this.wrapper.querySelector('#btn-collection-close')!.addEventListener('click', () => this.close());
     this.perfumeTabEl.addEventListener('click', () => this.setActiveTab('perfumes'));
     this.watchTabEl.addEventListener('click', () => this.setActiveTab('watches'));
+    this.beerTabEl?.addEventListener('click', () => this.setActiveTab('beers'));
 
     this.refresh();
   }

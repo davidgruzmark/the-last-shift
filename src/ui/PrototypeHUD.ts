@@ -65,8 +65,9 @@ export class PrototypeHUD {
     this.phoneBadge.classList.toggle('hidden', state.unreadMessages <= 0);
     this.phoneButton.classList.toggle('active', state.activeOverlay === 'phone');
 
-    const totalPersonalCollected = state.perfumesCollected + state.watchesCollected;
-    const totalPersonalItems = state.perfumesTotal + state.watchesTotal;
+    const totalPersonalCollected =
+      state.perfumesCollected + state.watchesCollected + state.beersCollected;
+    const totalPersonalItems = state.perfumesTotal + state.watchesTotal + state.beersTotal;
     this.collectionBadge.textContent = `${totalPersonalCollected}/${totalPersonalItems}`;
     this.collectionButton.classList.toggle('active', state.activeOverlay === 'collection');
     this.settingsButton.classList.toggle('active', state.activeOverlay === 'settings');
@@ -207,7 +208,7 @@ export class PrototypeHUD {
 
       <div class="hud-top-right">
         <button type="button" class="hud-panel hud-btn hud-btn-standalone" id="btn-collection">
-          ${i18n.t('hud.btn.collection')} <span class="hud-collection-badge" id="collection-count-badge">0/8</span>
+          ${i18n.t('hud.btn.collection')} <span class="hud-collection-badge" id="collection-count-badge">0/12</span>
         </button>
         <button type="button" class="hud-panel hud-btn hud-btn-standalone" id="btn-phone">
           ${i18n.t('hud.btn.phone')} <span class="hud-unread-badge hidden" id="phone-unread-badge">0</span>

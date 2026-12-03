@@ -60,7 +60,8 @@ export type GroupChatEventId =
   | 'm2-complete'
   | 'm3-daytona'
   | 'jimmy-choo-found'
-  | 'm6-complete';
+  | 'm6-complete'
+  | 'm7-complete';
 
 interface QueuedGroupMessage {
   remainingSec: number;
@@ -93,6 +94,10 @@ const FRIENDS_BURST_SCRIPTS: Record<
     { delaySec: 0, memberId: 'david', textKey: 'friends.msg.m6_1' },
     { delaySec: 3.2, memberId: 'lior', textKey: 'friends.msg.m6_2' },
     { delaySec: 6.4, memberId: 'mor', textKey: 'friends.msg.m6_3' },
+  ],
+  'm7-complete': [
+    { delaySec: 0, memberId: 'mor', textKey: 'friends.msg.m7_1' },
+    { delaySec: 3.0, memberId: 'david', textKey: 'friends.msg.m7_2' },
   ],
 };
 

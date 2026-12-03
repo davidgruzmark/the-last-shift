@@ -12,7 +12,7 @@ export interface CollectibleDefinition {
   position: THREE.Vector3;
   floor?: FloorId;
   color: number;
-  kind: 'keycard' | 'perfume' | 'watch' | 'battery';
+  kind: 'keycard' | 'perfume' | 'watch' | 'battery' | 'beer';
 }
 
 function buildCollectibleMesh(def: CollectibleDefinition): THREE.Group {

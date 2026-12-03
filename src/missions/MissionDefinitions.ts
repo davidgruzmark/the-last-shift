@@ -770,4 +770,58 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     completionMessage: 'Jean Paul Gaultier Le Male Le Parfum recovered and added to your Perfume Collection!',
     completionMessageKey: 'm5.complete',
   },
+  {
+    id: 'mission-07',
+    number: 7,
+    title: 'STEAK EMERGENCY',
+    titleKey: 'm7.title',
+    description: 'Smoke alarm in Floor 2 Kitchen! Rescue the unattended steak before it burns.',
+    descriptionKey: 'm7.desc',
+    openingPhoneMessage: {
+      sender: 'SHIFT MANAGER',
+      senderKey: 'speaker.SHIFT MANAGER',
+      text: 'Kfir! Smoke detector is going off in the Floor 2 Restaurant Kitchen—someone left a ribeye searing in the cast-iron pan! Save it before the sprinklers kick in!',
+      textKey: 'm7.phone',
+    },
+    objectives: [
+      {
+        id: 'm7-reach-kitchen',
+        type: 'reach_location',
+        title: 'Reach the Floor 2 Restaurant Kitchen skillet',
+        titleKey: 'm7.obj.reach',
+        targetPos: WORLD_ANCHORS.restaurant.steakStation.position.clone(),
+        floor: 2,
+        radius: 3.2,
+      },
+      {
+        id: 'm7-cook-steak',
+        type: 'interact',
+        title: 'Save & sear the steak to Medium in Steak Master ([E] at the skillet)',
+        titleKey: 'm7.obj.cook',
+        targetId: 'm7-steak-complete',
+        targetPos: WORLD_ANCHORS.restaurant.steakStation.position.clone(),
+        floor: 2,
+        completionDialogue: {
+          speaker: 'Kfir',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Medium perfection—golden crust, butter-basted with garlic and rosemary, zero sprinkler disaster.',
+              textKey: 'm7.done.1',
+            },
+          ],
+        },
+      },
+    ],
+    reward: {
+      money: 700,
+      itemId: 'golden-steak',
+      itemName: 'Golden Steak',
+      itemNameKey: 'item.golden-steak',
+    },
+    completionMessage: 'Steak Emergency solved! You earned $700 and the Golden Steak trophy!',
+    completionMessageKey: 'm7.complete',
+  },
 ] as const;

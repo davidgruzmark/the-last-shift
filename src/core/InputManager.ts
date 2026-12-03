@@ -137,6 +137,10 @@ export class InputManager {
   private handleKeyDown = (event: KeyboardEvent): void => {
     if (event.code === 'Space' && !event.repeat) {
       this.jumpQueued = true;
+      this.eventBus.emit('input:steakKey', { code: event.code });
+    }
+    if ((event.code === 'Digit2' || event.code === 'Digit3') && !event.repeat) {
+      this.eventBus.emit('input:steakKey', { code: event.code });
     }
     if (event.code === 'KeyE' && !event.repeat) {
       this.eventBus.emit('input:interact', {});

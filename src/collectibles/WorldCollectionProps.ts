@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createBeerModel, type BeerVariant } from '../assets/collectibles/BeerModel';
 import { createPerfumeBottle, type PerfumeVariant } from '../assets/collectibles/PerfumeBottleModel';
 import { createWatchModel, type WatchVisualRarity } from '../assets/collectibles/WatchModel';
 import type { MaterialPalette } from '../assets/materials/Palette';
@@ -9,6 +10,7 @@ import type { InteractionManager } from '../interaction/InteractionManager';
 import type { DialogueLine, DialogueManager } from '../npcs/DialogueManager';
 import type { FloorId } from '../world/CollisionManager';
 import { WORLD_ANCHORS, type WorldAnchor } from '../world/WorldAnchors';
+import type { BeerCollection } from './BeerCollection';
 import type { CollectibleManager } from './CollectibleManager';
 import type { PerfumeCollection } from './PerfumeCollection';
 import type { WatchCollection } from './WatchCollection';
@@ -50,7 +52,9 @@ class WorldCollectibleProp implements Interactable {
   }) {
     this.id = options.id;
     this.radius = options.radius ?? 2.4;
-    this.floor = options.floor ?? (options.position.y >= 5.3 ? 2 : 1);
+    this.floor =
+      options.floor ??
+      (options.position.y >= 11.0 ? 3 : options.position.y >= 5.3 ? 2 : 1);
     this.worldPos = options.position.clone();
     this.getPromptFn = options.getPrompt;
     this.canInteractFn = options.canInteract;
@@ -149,6 +153,7 @@ class WorldCollectibleProp implements Interactable {
 
 export interface WorldCollectionHooks {
   dialogue?: DialogueManager;
+  beers?: BeerCollection;
   onJimmyChooCollected?: () => void;
 }
 
@@ -336,6 +341,39 @@ export class WorldCollectionProps {
     addWatchPickup('watch-tag-carrera', 'Epic', WORLD_ANCHORS.showroom.tagCarrera);
     // 5. Omega Seamaster Diver 300M (Rare Watch) — Parking Lot East Apron
     addWatchPickup('watch-omega-seamaster', 'Rare', WORLD_ANCHORS.parking.omegaSeamaster);
+
+    // 6. Fictional Cosmetic Beer Collection (Restaurant Bar, Warehouse, Floor 3 Corridor, Break Yard)
+    if (hooks?.beers) {
+      const beers = hooks.beers;
+      const addBeerPickup = (id: string, variant: BeerVariant, anchor: WorldAnchor): void => {
+        const rig = createBeerModel(variant);
+        rig.group.scale.setScalar(1.2);
+        const prop = new WorldCollectibleProp({
+          id,
+          position: anchor.position,
+          floor: anchor.floor,
+          visual: rig.group,
+          sparkles: rig.sparkles,
+          ringColor: 0xf59e0b,
+          getPrompt: () => i18n.t('prompt.collectItem', { name: i18n.t(`item.${id}`).toUpperCase() }),
+          canInteract: () => !collectibles.hasCollected(id),
+          onTrigger: () => {
+            if (collectibles.hasCollected(id)) return;
+            prop.state.collected = true;
+            prop.state.animTimer = 0;
+            beers.unlockBeer(id);
+          },
+        });
+        this.props.push(prop);
+        this.group.add(prop.state.meshGroup);
+        interactions.register(prop);
+      };
+
+      addBeerPickup('beer-nordic-lager', 'nordic-lager', WORLD_ANCHORS.restaurant.beerNordic);
+      addBeerPickup('beer-malm-ipa', 'malm-ipa', WORLD_ANCHORS.warehouse.beerMalm);
+      addBeerPickup('beer-shift-stout', 'shift-stout', WORLD_ANCHORS.floor3.serviceBeer);
+      addBeerPickup('beer-kallax-wheat', 'kallax-wheat', WORLD_ANCHORS.parking.beerKallax);
+    }
   }
 
   getPropCount(): number {

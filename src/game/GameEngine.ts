@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createKfirModel, type KfirRig } from '../assets/characters/KfirModel';
 import { SurveillanceCameraSystem } from '../camera/SurveillanceCameraSystem';
 import { ThirdPersonCamera } from '../camera/ThirdPersonCamera';
+import { BeerCollection } from '../collectibles/BeerCollection';
 import type { CollectibleManager } from '../collectibles/CollectibleManager';
 import { PerfumeCollection } from '../collectibles/PerfumeCollection';
 import { WatchCollection } from '../collectibles/WatchCollection';
@@ -28,10 +29,12 @@ import { MissionPropsController } from '../missions/MissionPropsController';
 import { ObjectiveMarker } from '../missions/ObjectiveMarker';
 import { ControlRoomStaffingSystem } from '../npcs/ControlRoomStaffingSystem';
 import { FootballMiniGame, FOOTBALL_PITCH_BOUNDS } from '../minigames/FootballMiniGame';
+import { SteakMiniGame } from '../minigames/SteakMiniGame';
 import { PlayerAnimation } from '../player/PlayerAnimation';
 import { PlayerController } from '../player/PlayerController';
 import { CollectionUI } from '../ui/CollectionUI';
 import { FootballUI } from '../ui/FootballUI';
+import { SteakUI } from '../ui/SteakUI';
 import { InteractionUI } from '../ui/InteractionUI';
 import { MissionUI } from '../ui/MissionUI';
 import { PhoneManager } from '../ui/PhoneManager';
@@ -85,8 +88,11 @@ export class GameEngine {
   private readonly settingsUI: SettingsUI;
   private readonly footballUI: FootballUI;
   private readonly footballMiniGame: FootballMiniGame;
+  private readonly steakUI: SteakUI;
+  private readonly steakMiniGame: SteakMiniGame;
   private readonly perfumeCollection: PerfumeCollection;
   private readonly watchCollection: WatchCollection;
+  private readonly beerCollection: BeerCollection;
   private readonly collectionProps: WorldCollectionProps;
   private readonly timeScale: TimeScaleController;
   private readonly worldProgression = new WorldProgressionManager();
@@ -195,6 +201,11 @@ export class GameEngine {
     this.state.watchesCollected = initialWatches.collected;
     this.state.watchesTotal = initialWatches.total;
 
+    this.beerCollection = new BeerCollection(this.collectibles, this.eventBus);
+    const initialBeers = this.beerCollection.getProgress();
+    this.state.beersCollected = initialBeers.collected;
+    this.state.beersTotal = initialBeers.total;
+
     this.timeScale = new TimeScaleController(this.eventBus);
     this.collectionProps = new WorldCollectionProps(
       this.worldManager.palette,
@@ -205,6 +216,7 @@ export class GameEngine {
       this.eventBus,
       {
         dialogue: this.dialogue,
+        beers: this.beerCollection,
         onJimmyChooCollected: () => this.phone.deliverFriendsMilestone('jimmy-choo-found'),
       },
     );
@@ -322,6 +334,7 @@ export class GameEngine {
       this.watchCollection,
       this.eventBus,
       () => this.syncOverlayState(),
+      this.beerCollection,
     );
     this.settingsUI = new SettingsUI(
       hudRoot,
@@ -331,6 +344,15 @@ export class GameEngine {
     );
     this.worldManager.setTimeOfDay(this.settingsUI.getTimeOfDay(), true);
     this.weaponController.setAimMode(this.settingsUI.getAimMode());
+    this.steakMiniGame = new SteakMiniGame(
+      this.interactions,
+      this.missionManager,
+      this.eventBus,
+      this.collision,
+      this.collectibles,
+    );
+    this.scene.add(this.steakMiniGame.group);
+    this.steakUI = new SteakUI(hudRoot, this.eventBus, this.steakMiniGame);
     this.footballUI = new FootballUI(hudRoot, this.eventBus, this.footballMiniGame);
     this.weaponHUD = new WeaponHUD(hudRoot, this.eventBus);
     this.applyGraphicsQuality(this.state.graphicsQuality);
@@ -349,13 +371,19 @@ export class GameEngine {
       import.meta.env.DEV && typeof window !== 'undefined'
         ? new URLSearchParams(window.location.search)
         : null;
-    const qaM6 = params?.get('qa') === 'm6';
+    const qaMode = params?.get('qa');
+    const qaM6 = qaMode === 'm6';
+    const qaStair = qaMode === 'stair';
+    const qaKey = params?.get('qaKey') === '1';
     const qaMissionRaw = params ? Number(params.get('qaMission')) : NaN;
     const startIdx =
-      Number.isInteger(qaMissionRaw) && qaMissionRaw >= 1 && qaMissionRaw <= 5
+      Number.isInteger(qaMissionRaw) && qaMissionRaw >= 1 && qaMissionRaw <= 6
         ? qaMissionRaw - 1
         : 0;
     this.missionManager.startCampaign(startIdx);
+    if (qaKey) {
+      this.collectibles.grantRewardItem('keycard-spare', i18n.t('item.keycard-spare'));
+    }
     if (qaM6) {
       this.playerController.position.set(
         FOOTBALL_PITCH_BOUNDS.minX - 0.9,
@@ -363,6 +391,9 @@ export class GameEngine {
         FOOTBALL_PITCH_BOUNDS.centerZ,
       );
       this.playerController.facingYaw = Math.PI / 2;
+    } else if (qaStair) {
+      this.playerController.position.copy(WORLD_ANCHORS.emergencyStair.baseF1.position);
+      this.playerController.facingYaw = WORLD_ANCHORS.emergencyStair.baseF1.facingYaw ?? Math.PI;
     }
     this.phone.deliverFriendsMilestone('shift-start');
   }
@@ -384,6 +415,7 @@ export class GameEngine {
     this.input.dispose();
     this.surveillance.dispose();
     this.weaponHUD.dispose();
+    this.steakUI.dispose();
     this.footballUI.dispose();
     this.settingsUI.dispose();
     this.collectionUI.dispose();
@@ -508,6 +540,10 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:weaponToggle', () => {
+      if (this.steakMiniGame.isActive()) {
+        this.steakMiniGame.addButter();
+        return;
+      }
       if (
         this.state.activeOverlay !== 'none' ||
         this.dialogue.isActive() ||
@@ -539,6 +575,10 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:reload', () => {
+      if (this.steakMiniGame.isActive()) {
+        this.steakMiniGame.retry();
+        return;
+      }
       if (
         this.state.activeOverlay !== 'none' ||
         this.dialogue.isActive() ||
@@ -552,7 +592,22 @@ export class GameEngine {
       }
     });
 
+    this.eventBus.on('input:steakKey', ({ code }) => {
+      if (!this.steakMiniGame.isActive()) return;
+      if (code === 'Digit2') {
+        this.steakMiniGame.addGarlic();
+      } else if (code === 'Digit3') {
+        this.steakMiniGame.addRosemary();
+      } else if (code === 'Space') {
+        this.steakMiniGame.serve();
+      }
+    });
+
     this.eventBus.on('input:fire', () => {
+      if (this.steakMiniGame.isActive()) {
+        this.steakMiniGame.flip();
+        return;
+      }
       if (
         this.state.activeOverlay !== 'none' ||
         this.dialogue.isActive() ||
@@ -636,7 +691,9 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:cancel', () => {
-      if (this.dialogue.isActive()) {
+      if (this.steakMiniGame.isActive()) {
+        this.steakMiniGame.leave();
+      } else if (this.dialogue.isActive()) {
         this.dialogue.close();
       } else if (this.computer.isOpen()) {
         this.computer.close();
@@ -648,6 +705,8 @@ export class GameEngine {
         this.phone.closePhone();
       }
     });
+
+    this.eventBus.on('steak:stateChanged', () => this.syncOverlayState());
 
     this.eventBus.on('dialogue:changed', () => this.syncOverlayState());
     this.eventBus.on('computer:changed', ({ open, activeCam }) => {
@@ -672,6 +731,10 @@ export class GameEngine {
     this.state.watchesCollected = wProgress.collected;
     this.state.watchesTotal = wProgress.total;
 
+    const bProgress = this.beerCollection.getProgress();
+    this.state.beersCollected = bProgress.collected;
+    this.state.beersTotal = bProgress.total;
+
     const slowMoUnlocked = this.watchCollection.hasLegendaryWatch();
     this.timeScale.setUnlocked(slowMoUnlocked);
     this.state.slowMoUnlocked = slowMoUnlocked;
@@ -681,17 +744,19 @@ export class GameEngine {
     const nextOverlay =
       this.missionManager.getStatus() === 'completed_screen'
         ? 'mission_complete'
-        : this.dialogue.isActive()
-          ? 'dialogue'
-          : this.computer.isOpen()
-            ? 'computer'
-            : this.settingsUI.isOpen()
-              ? 'settings'
-              : this.collectionUI.isOpen()
-                ? 'collection'
-                : this.phone.isOpen()
-                  ? 'phone'
-                  : 'none';
+        : this.steakMiniGame.isActive()
+          ? 'steak'
+          : this.dialogue.isActive()
+            ? 'dialogue'
+            : this.computer.isOpen()
+              ? 'computer'
+              : this.settingsUI.isOpen()
+                ? 'settings'
+                : this.collectionUI.isOpen()
+                  ? 'collection'
+                  : this.phone.isOpen()
+                    ? 'phone'
+                    : 'none';
 
     if (nextOverlay !== this.state.activeOverlay) {
       this.state.activeOverlay = nextOverlay;
@@ -766,12 +831,14 @@ export class GameEngine {
         this.playerController.velocity,
         controlsActive && !this.vehicleManager.isInVehicle(),
       );
+      this.steakMiniGame.update(worldDt);
 
       if (
         this.state.activeOverlay !== 'none' ||
         this.dialogue.isActive() ||
         this.vehicleManager.isInVehicle() ||
-        this.footballMiniGame.isMatchActive()
+        this.footballMiniGame.isMatchActive() ||
+        this.steakMiniGame.isActive()
       ) {
         this.weaponController.forceHolster();
       }
@@ -808,18 +875,22 @@ export class GameEngine {
             ? this.thirdPersonCamera.getYaw() + Math.PI
             : undefined;
         this.vehicleManager.updateIdle(worldDt);
-        this.thirdPersonCamera.update(
-          PHYSICS_STEP,
-          this.playerController.position,
-          inputState,
-          isAiming,
-        );
-        this.playerController.update(
-          playerDt,
-          inputState,
-          this.thirdPersonCamera.getYaw(),
-          aimFaceYaw,
-        );
+        if (this.steakMiniGame.isActive()) {
+          this.thirdPersonCamera.focusStation(rawDt, this.steakMiniGame.getStationPosition());
+        } else {
+          this.thirdPersonCamera.update(
+            PHYSICS_STEP,
+            this.playerController.position,
+            inputState,
+            isAiming,
+          );
+          this.playerController.update(
+            playerDt,
+            inputState,
+            this.thirdPersonCamera.getYaw(),
+            aimFaceYaw,
+          );
+        }
       }
 
       this.dynamicProps.update(worldDt, this.vehicleManager.getVehicles());

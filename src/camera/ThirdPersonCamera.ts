@@ -180,4 +180,18 @@ export class ThirdPersonCamera {
     this.camera.position.copy(this.smoothedPivot).addScaledVector(dir, this.currentDistance);
     this.camera.lookAt(this.smoothedPivot);
   }
+
+  /** Smoothly frames the Steak Master 3D skillet while active. */
+  focusStation(dt: number, stationPos: THREE.Vector3): void {
+    const blend = 1 - Math.exp(-8.5 * Math.max(0.016, dt));
+    const lookTarget = new THREE.Vector3(stationPos.x, stationPos.y + 1.12, stationPos.z);
+    const camTarget = new THREE.Vector3(
+      stationPos.x + 0.35,
+      stationPos.y + 2.05,
+      stationPos.z + 1.25,
+    );
+    this.smoothedPivot.lerp(lookTarget, blend);
+    this.camera.position.lerp(camTarget, blend);
+    this.camera.lookAt(this.smoothedPivot);
+  }
 }

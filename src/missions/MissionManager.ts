@@ -618,6 +618,9 @@ export class MissionManager {
       this.phone.deliverShiranMilestone('m4-complete');
     } else if (mission.id === 'mission-05') {
       this.phone.deliverShiranMilestone('m5-complete');
+    } else if (mission.id === 'mission-07') {
+      this.phone.deliverShiranMilestone('m7-complete');
+      this.phone.deliverFriendsMilestone('m7-complete');
     }
 
     const isCampaignEnd = this.missionIndex + 1 >= this.missions.length;

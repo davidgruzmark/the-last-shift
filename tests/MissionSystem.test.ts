@@ -250,16 +250,34 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
     expect(mm.getSnapshot().money).toBe(1850);
 
     mm.continueAfterCompletion();
+    // M07 Steak Emergency starts seamlessly after M05 (still without requiring optional Football)
+    expect(mm.getActiveMission()?.id).toBe('mission-07');
+    expect(mm.getStatus()).toBe('active');
+    mm.update(0.016, WORLD_ANCHORS.restaurant.steakStation.position.clone(), {
+      committedFloor: 2,
+      onTransition: false,
+      lastGroundedPos: WORLD_ANCHORS.restaurant.steakStation.position.clone(),
+      lastGroundedFloor: 2,
+      supportingSurfaceId: 'f2-slab-east-n',
+    });
+    expect(mm.getActiveObjective()?.id).toBe('m7-cook-steak');
+    mm.notifyInteract('m7-steak-complete');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getStatus()).toBe('completed_screen');
+    expect(mm.getSnapshot().money).toBe(2550);
+
+    mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('campaign_complete');
-    expect(mm.getSnapshot().money).toBe(1850);
+    expect(mm.getSnapshot().money).toBe(2550);
     expect(mm.getSnapshot().completedMissions).toEqual([
       'mission-01',
       'mission-02',
       'mission-03',
       'mission-04',
       'mission-05',
+      'mission-07',
     ]);
-    // Campaign finishes cleanly after M05 without playing optional football
+    // Campaign finishes cleanly through M07 without playing optional football
     expect(collectibles.hasCollected('personal-football')).toBe(false);
   });
 

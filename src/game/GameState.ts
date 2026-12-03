@@ -10,6 +10,7 @@ export type ActiveOverlay =
   | 'phone'
   | 'collection'
   | 'settings'
+  | 'steak'
   | 'mission_complete';
 
 export interface GameState {
@@ -37,6 +38,8 @@ export interface GameState {
   perfumesTotal: number;
   watchesCollected: number;
   watchesTotal: number;
+  beersCollected: number;
+  beersTotal: number;
   slowMoUnlocked: boolean;
   slowMoActive: boolean;
   slowMoRemaining: number;
@@ -71,9 +74,11 @@ export function createInitialGameState(): GameState {
     completedMissions: [],
     hasControlRoomKey: true,
     perfumesCollected: 0,
-    perfumesTotal: 5,
+    perfumesTotal: 4,
     watchesCollected: 0,
     watchesTotal: 4,
+    beersCollected: 0,
+    beersTotal: 4,
     slowMoUnlocked: false,
     slowMoActive: false,
     slowMoRemaining: 0,

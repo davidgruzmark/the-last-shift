@@ -1,4 +1,5 @@
 import type { GraphicsQuality } from '../config/graphicsPresets';
+import type { SteakSnapshot } from '../minigames/SteakMiniGame';
 
 export type PlayerAnimState = 'idle' | 'walk' | 'run' | 'sprint' | 'jump';
 
@@ -19,7 +20,9 @@ export interface GameEvents {
   'input:aimToggle': Record<string, never>;
   'input:reload': Record<string, never>;
   'input:fire': Record<string, never>;
+  'input:steakKey': { code: string };
   'aimMode:changed': { mode: 'toggle' | 'hold' };
+  'steak:stateChanged': SteakSnapshot;
   'weapon:stateChanged': {
     drawn: boolean;
     state: 'holstered' | 'drawing' | 'ready' | 'aiming' | 'firing' | 'reloading' | 'holstering';
@@ -40,7 +43,7 @@ export interface GameEvents {
     lastScorer: 'kfir' | 'opponent' | null;
     ballInRange: boolean;
   };
-  'collection:changed': { category?: 'perfumes' | 'watches'; collected: number; total: number };
+  'collection:changed': { category?: 'perfumes' | 'watches' | 'beers'; collected: number; total: number };
   'language:changed': { lang: 'en' | 'he'; dir: 'ltr' | 'rtl' };
   'phone:callChanged': { active: boolean };
   'slowmo:changed': {
