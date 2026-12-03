@@ -1301,6 +1301,7 @@ body {
   font-weight: 800;
   color: var(--ikea-yellow);
   background: rgba(0, 88, 163, 0.5);
+  direction: ltr;
   border: 1px solid var(--ikea-yellow);
   padding: 5px 12px;
   border-radius: 999px;

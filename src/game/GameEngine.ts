@@ -374,10 +374,16 @@ export class GameEngine {
     const qaMode = params?.get('qa');
     const qaM6 = qaMode === 'm6';
     const qaStair = qaMode === 'stair';
+    const qaMor = qaMode === 'mor';
+    const qaDavid = qaMode === 'david';
+    const qaLior = qaMode === 'lior';
+    const qaSteak = qaMode === 'steak';
+    const qaF3 = qaMode === 'f3';
     const qaKey = params?.get('qaKey') === '1';
     const qaMissionRaw = params ? Number(params.get('qaMission')) : NaN;
-    const startIdx =
-      Number.isInteger(qaMissionRaw) && qaMissionRaw >= 1 && qaMissionRaw <= 6
+    const startIdx = qaSteak
+      ? 5
+      : Number.isInteger(qaMissionRaw) && qaMissionRaw >= 1 && qaMissionRaw <= 6
         ? qaMissionRaw - 1
         : 0;
     this.missionManager.startCampaign(startIdx);
@@ -394,6 +400,26 @@ export class GameEngine {
     } else if (qaStair) {
       this.playerController.position.copy(WORLD_ANCHORS.emergencyStair.baseF1.position);
       this.playerController.facingYaw = WORLD_ANCHORS.emergencyStair.baseF1.facingYaw ?? Math.PI;
+    } else if (qaMor) {
+      this.playerController.position.set(14.0, 5.8, 12.1);
+      this.playerController.facingYaw = Math.PI;
+    } else if (qaDavid) {
+      this.playerController.position.set(36.1, 5.8, -3.9);
+      this.playerController.facingYaw = Math.PI;
+    } else if (qaLior) {
+      this.playerController.position.set(15.6, 0, 21.5);
+      this.playerController.facingYaw = Math.PI;
+    } else if (qaSteak) {
+      this.playerController.position.set(41.8, 5.8, -9.8);
+      this.playerController.facingYaw = Math.PI;
+    } else if (qaF3) {
+      this.playerController.position.copy(WORLD_ANCHORS.emergencyStair.landing3.position);
+      this.playerController.facingYaw = WORLD_ANCHORS.emergencyStair.landing3.facingYaw ?? -Math.PI / 2;
+    }
+    if (qaM6 || qaStair || qaMor || qaDavid || qaLior || qaSteak || qaF3) {
+      this.playerController.update(0.016, IDLE_INPUT, this.thirdPersonCamera.getYaw());
+      this.thirdPersonCamera.update(10, this.playerController.position, IDLE_INPUT);
+      this.syncVisuals(0);
     }
     this.phone.deliverFriendsMilestone('shift-start');
   }
