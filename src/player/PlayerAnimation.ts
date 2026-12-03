@@ -1,5 +1,6 @@
 import type { KfirRig } from '../assets/characters/KfirModel';
 import type { PlayerAnimState } from '../core/EventBus';
+import type { WeaponState } from '../weapons/WeaponController';
 
 function damp(current: number, target: number, lambda: number, dt: number): number {
   return current + (target - current) * (1 - Math.exp(-lambda * dt));
@@ -43,6 +44,8 @@ const GAIT_CONFIGS: Record<'walk' | 'run' | 'sprint', GaitConfig> = {
 
 export interface WeaponAnimOverlay {
   drawn: boolean;
+  state?: WeaponState;
+  stateProgress?: number;
   aiming: boolean;
   reloading: boolean;
   recoil: number;
@@ -112,16 +115,19 @@ export class PlayerAnimation {
 
       this.rig.leftLeg.rotation.x = damp(this.rig.leftLeg.rotation.x, 0, blend, dt);
       this.rig.rightLeg.rotation.x = damp(this.rig.rightLeg.rotation.x, 0, blend, dt);
-      this.rig.leftArm.rotation.x = damp(this.rig.leftArm.rotation.x, 0.04 + breath * 1.4, blend, dt);
-      this.rig.rightArm.rotation.x = damp(
-        this.rig.rightArm.rotation.x,
-        -0.04 - breath * 1.4,
-        blend,
-        dt,
-      );
-      this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, 0.11, blend, dt);
-      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.11, blend, dt);
-      this.applyWeaponUpperBody(dt, weaponOverlay);
+      if (weaponOverlay?.drawn) {
+        this.applyWeaponUpperBody(dt, weaponOverlay);
+      } else {
+        this.rig.leftArm.rotation.x = damp(this.rig.leftArm.rotation.x, 0.04 + breath * 1.4, blend, dt);
+        this.rig.rightArm.rotation.x = damp(
+          this.rig.rightArm.rotation.x,
+          -0.04 - breath * 1.4,
+          blend,
+          dt,
+        );
+        this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, 0.11, blend, dt);
+        this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.11, blend, dt);
+      }
       return;
     }
 
@@ -132,11 +138,14 @@ export class PlayerAnimation {
 
       this.rig.leftLeg.rotation.x = damp(this.rig.leftLeg.rotation.x, -0.45, blend, dt);
       this.rig.rightLeg.rotation.x = damp(this.rig.rightLeg.rotation.x, 0.35, blend, dt);
-      this.rig.leftArm.rotation.x = damp(this.rig.leftArm.rotation.x, -0.85, blend, dt);
-      this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, -0.65, blend, dt);
-      this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, 0.28, blend, dt);
-      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.28, blend, dt);
-      this.applyWeaponUpperBody(dt, weaponOverlay);
+      if (weaponOverlay?.drawn) {
+        this.applyWeaponUpperBody(dt, weaponOverlay);
+      } else {
+        this.rig.leftArm.rotation.x = damp(this.rig.leftArm.rotation.x, -0.85, blend, dt);
+        this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, -0.65, blend, dt);
+        this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, 0.28, blend, dt);
+        this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.28, blend, dt);
+      }
       return;
     }
 
@@ -159,49 +168,93 @@ export class PlayerAnimation {
     this.rig.leftLeg.rotation.x = damp(this.rig.leftLeg.rotation.x, swing * gait.legAmp, 24, dt);
     this.rig.rightLeg.rotation.x = damp(this.rig.rightLeg.rotation.x, -swing * gait.legAmp, 24, dt);
 
-    this.rig.leftArm.rotation.x = damp(this.rig.leftArm.rotation.x, -swing * gait.armAmp, 24, dt);
-    this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, swing * gait.armAmp, 24, dt);
-    this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, gait.armOutward, blend, dt);
-    this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -gait.armOutward, blend, dt);
-    this.applyWeaponUpperBody(dt, weaponOverlay);
+    if (weaponOverlay?.drawn) {
+      this.applyWeaponUpperBody(dt, weaponOverlay);
+    } else {
+      this.rig.leftArm.rotation.x = damp(this.rig.leftArm.rotation.x, -swing * gait.armAmp, 24, dt);
+      this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, swing * gait.armAmp, 24, dt);
+      this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, gait.armOutward, blend, dt);
+      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -gait.armOutward, blend, dt);
+    }
   }
 
   private applyWeaponUpperBody(dt: number, overlay?: WeaponAnimOverlay): void {
     if (!overlay?.drawn) return;
     const armRate = 24;
-    if (overlay.reloading) {
-      this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, -0.82, armRate, dt);
-      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.25, armRate, dt);
-      this.rig.leftArm.rotation.x = damp(this.rig.leftArm.rotation.x, -0.95, armRate, dt);
-      this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, 0.48, armRate, dt);
+    const torsoLean = this.rig.torso.rotation.x;
+    const wState = overlay.state ?? (overlay.reloading ? 'reloading' : overlay.aiming ? 'aiming' : 'ready');
+    const prog = overlay.stateProgress ?? 1;
+
+    // Smooth holster reach & draw sweep (rightArm is at x = -0.33, leftArm is at x = +0.33;
+    // positive rightArm.z and negative leftArm.z bring both hands inward to centerline!)
+    if (wState === 'drawing') {
+      if (prog < 0.28) {
+        this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, 0.16 - torsoLean, 28, dt);
+        this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.06, 28, dt);
+      } else {
+        this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, -1.2 - torsoLean, 28, dt);
+        this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, 0.2, 28, dt);
+        this.rig.leftArm.rotation.x = damp(this.rig.leftArm.rotation.x, -1.12 - torsoLean, 24, dt);
+        this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, -0.36, 24, dt);
+      }
+      return;
+    }
+
+    if (wState === 'holstering') {
+      if (prog < 0.72) {
+        this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, 0.14 - torsoLean, 26, dt);
+        this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.06, 26, dt);
+      }
+      return;
+    }
+
+    if (overlay.reloading || wState === 'reloading') {
+      const magMotion = Math.sin(prog * Math.PI * 2) * 0.14;
+      this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, -1.12 - torsoLean, armRate, dt);
+      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, 0.22, armRate, dt);
+      this.rig.leftArm.rotation.x = damp(
+        this.rig.leftArm.rotation.x,
+        -1.18 - torsoLean + magMotion,
+        armRate,
+        dt,
+      );
+      this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, -0.44, armRate, dt);
       return;
     }
 
     const recoilKick = overlay.recoil * 0.24;
     if (overlay.aiming) {
-      const pitchRaise = Math.max(-0.45, Math.min(0.45, overlay.pitch * 0.7));
+      const pitchOffset = Math.max(-0.42, Math.min(0.42, overlay.pitch * 0.65));
       this.rig.rightArm.rotation.x = damp(
         this.rig.rightArm.rotation.x,
-        -1.56 + pitchRaise - recoilKick,
+        -1.53 - torsoLean + pitchOffset - recoilKick,
         armRate,
         dt,
       );
-      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.14, armRate, dt);
+      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, 0.2, armRate, dt);
       this.rig.leftArm.rotation.x = damp(
         this.rig.leftArm.rotation.x,
-        -1.45 + pitchRaise - recoilKick * 0.75,
+        -1.48 - torsoLean + pitchOffset - recoilKick * 0.75,
         armRate,
         dt,
       );
-      this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, 0.42, armRate, dt);
+      this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, -0.42, armRate, dt);
     } else {
+      // Natural two-handed security low-ready: chest/rib height pointing forward (~8 deg below horizon), never at floor
       this.rig.rightArm.rotation.x = damp(
         this.rig.rightArm.rotation.x,
-        -0.78 - recoilKick,
+        -1.2 - torsoLean - recoilKick,
         armRate,
         dt,
       );
-      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.08, armRate, dt);
+      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, 0.2, armRate, dt);
+      this.rig.leftArm.rotation.x = damp(
+        this.rig.leftArm.rotation.x,
+        -1.12 - torsoLean - recoilKick * 0.7,
+        armRate,
+        dt,
+      );
+      this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, -0.36, armRate, dt);
     }
   }
 }

@@ -18,6 +18,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'hud.controls.runSprint': 'Run/Sprint',
     'hud.controls.jump': 'Jump',
     'hud.controls.interact': 'Interact',
+    'hud.controls.pistol': 'Pistol',
     'hud.controls.phone': 'Phone',
     'hud.controls.collection': 'Collection',
     'hud.controls.slowmo': 'Slow-Mo',
@@ -94,12 +95,16 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'settings.timeOfDayTitle': 'Outdoor Sky',
     'settings.timeOfDay.day': 'Daylight',
     'settings.timeOfDay.night': 'Night',
+    'settings.aimModeTitle': 'Weapon Aim (V Key)',
+    'settings.aimModeDesc': 'Laptop-friendly keyboard aim with V + shoot with F or Left Click (RMB hold always works).',
+    'settings.aimMode.toggle': 'Toggle V (Laptop)',
+    'settings.aimMode.hold': 'Hold V',
     'settings.displayTitle': 'Display Mode',
 
     // Firearm HUD & NPC Reactions
     'weapon.pistol': 'SERVICE PISTOL',
     'weapon.reloading': 'RELOADING...',
-    'weapon.controls': 'LMB Fire · RMB Aim · R Reload · 1/Tab Holster',
+    'weapon.controls': 'F / LMB Fire · V Aim (or RMB) · R Reload · 1/Tab Holster',
     'weapon.npcBark': 'Whoa, watch where you point that, Kfir!',
 
     // Door / Computer / Ambient Collectible Prompts
@@ -486,6 +491,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'hud.controls.runSprint': 'ריצה / ספרינט',
     'hud.controls.jump': 'קפיצה',
     'hud.controls.interact': 'אינטראקציה',
+    'hud.controls.pistol': 'אקדח',
     'hud.controls.phone': 'טלפון',
     'hud.controls.collection': 'אוספים',
     'hud.controls.slowmo': 'האטת זמן',
@@ -562,12 +568,16 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     'settings.timeOfDayTitle': 'שמיים בחוץ',
     'settings.timeOfDay.day': 'יום',
     'settings.timeOfDay.night': 'לילה',
+    'settings.aimModeTitle': 'כיוון נשק (מקש V)',
+    'settings.aimModeDesc': 'מותאם ללפטופ: כיוון בלחיצה על V וירי עם F או קליק שמאלי (החזקת קליק ימני תמיד פעילה).',
+    'settings.aimMode.toggle': 'לחיצה לנעילה V (לפטופ)',
+    'settings.aimMode.hold': 'החזקת V',
     'settings.displayTitle': 'תצוגה',
 
     // Firearm HUD & NPC Reactions
     'weapon.pistol': 'אקדח שירות',
     'weapon.reloading': 'טוען...',
-    'weapon.controls': 'שמאלי ירי · ימני כיוון · R טעינה · 1/Tab נרתיק',
+    'weapon.controls': 'F / שמאלי ירי · V כיוון (או ימני) · R טעינה · 1/Tab נרתיק',
     'weapon.npcBark': 'כפיר, תירגע עם האקדח!',
 
     // Door / Computer / Ambient Collectible Prompts

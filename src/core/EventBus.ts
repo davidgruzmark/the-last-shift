@@ -16,8 +16,10 @@ export interface GameEvents {
   'input:headlights': Record<string, never>;
   'input:cancel': Record<string, never>;
   'input:weaponToggle': Record<string, never>;
+  'input:aimToggle': Record<string, never>;
   'input:reload': Record<string, never>;
   'input:fire': Record<string, never>;
+  'aimMode:changed': { mode: 'toggle' | 'hold' };
   'weapon:stateChanged': {
     drawn: boolean;
     state: 'holstered' | 'drawing' | 'ready' | 'aiming' | 'firing' | 'reloading' | 'holstering';

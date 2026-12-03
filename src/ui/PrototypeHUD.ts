@@ -119,6 +119,7 @@ export class PrototypeHUD {
           <span><span class="hud-key">Shift</span> ${i18n.t('hud.controls.runSprint')}</span>
           <span><span class="hud-key">Space</span> ${i18n.t('hud.controls.jump')}</span>
           <span><span class="hud-key">E</span> ${i18n.t('hud.controls.interact')}</span>
+          <span><span class="hud-key">1</span> ${i18n.t('hud.controls.pistol')}</span>
           <span><span class="hud-key">P</span> ${i18n.t('hud.controls.phone')}</span>
           <span><span class="hud-key">C</span> ${i18n.t('hud.controls.collection')}</span>
           ${slowMoHint}

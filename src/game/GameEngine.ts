@@ -325,6 +325,7 @@ export class GameEngine {
       () => this.syncOverlayState(),
     );
     this.worldManager.setTimeOfDay(this.settingsUI.getTimeOfDay(), true);
+    this.weaponController.setAimMode(this.settingsUI.getAimMode());
     this.footballUI = new FootballUI(hudRoot, this.eventBus, this.footballMiniGame);
     this.weaponHUD = new WeaponHUD(hudRoot, this.eventBus);
     this.applyGraphicsQuality(this.state.graphicsQuality);
@@ -390,6 +391,11 @@ export class GameEngine {
 
     this.eventBus.on('timeOfDay:changed', ({ mode }) => {
       this.worldManager.setTimeOfDay(mode);
+    });
+
+    this.eventBus.on('aimMode:changed', ({ mode }) => {
+      this.weaponController.setAimMode(mode);
+      this.input.setLaptopAimActive(this.weaponController.isAiming());
     });
 
     this.eventBus.on('debug:toggled', () => {
@@ -500,7 +506,25 @@ export class GameEngine {
         return;
       }
       this.weaponController.toggleDraw();
+      this.input.setLaptopAimActive(this.weaponController.isAiming());
       sfx.playHolsterClick();
+    });
+
+    this.eventBus.on('input:aimToggle', () => {
+      if (
+        this.state.activeOverlay !== 'none' ||
+        this.dialogue.isActive() ||
+        this.vehicleManager.isInVehicle() ||
+        this.footballMiniGame.isMatchActive()
+      ) {
+        return;
+      }
+      if (!this.weaponController.isDrawn()) return;
+      if (this.weaponController.getAimMode() === 'toggle') {
+        this.weaponController.handleAimKeyToggle();
+        this.input.setLaptopAimActive(this.weaponController.isAiming());
+        sfx.playHolsterClick();
+      }
     });
 
     this.eventBus.on('input:reload', () => {
@@ -738,9 +762,9 @@ export class GameEngine {
         this.weaponController.forceHolster();
       }
       this.weaponController.update(worldDt);
-      this.weaponModel.setDrawn(this.weaponController.isDrawn());
       this.weaponModel.update(worldDt);
       this.hitscan.update(worldDt);
+      this.input.setLaptopAimActive(this.weaponController.isAiming());
 
       if (this.vehicleManager.isInVehicle()) {
         this.vehicleManager.updateDriving(playerDt, inputState, controlsActive);
@@ -762,7 +786,9 @@ export class GameEngine {
         }
       } else {
         this.weaponController.setAiming(controlsActive && Boolean(inputState.aiming));
+        this.weaponController.setKeyAimHeld(controlsActive && Boolean(inputState.keyAimHeld));
         const isAiming = this.weaponController.isAiming();
+        this.input.setLaptopAimActive(isAiming);
         const aimFaceYaw =
           isAiming || this.weaponController.getState() === 'firing'
             ? this.thirdPersonCamera.getYaw() + Math.PI
@@ -892,11 +918,20 @@ export class GameEngine {
         this.playerController.getHorizontalSpeed(),
         {
           drawn: this.weaponController.isDrawn(),
+          state: this.weaponController.getState(),
+          stateProgress: this.weaponController.getStateProgress(),
           aiming: this.weaponController.isAiming(),
           reloading: this.weaponController.isReloading(),
           recoil: this.weaponController.getRecoil(),
           pitch: this.thirdPersonCamera.getPitch(),
         },
+      );
+      this.weaponModel.syncPose(
+        this.weaponController.getState(),
+        this.weaponController.getStateProgress(),
+        this.weaponController.isAiming(),
+        this.weaponController.getRecoil(),
+        dt,
       );
     }
 

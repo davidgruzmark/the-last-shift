@@ -8,6 +8,7 @@ import { InteractionManager } from '../src/interaction/InteractionManager';
 import { CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
 import { DialogueManager } from '../src/npcs/DialogueManager';
+import { PlayerAnimation } from '../src/player/PlayerAnimation';
 import { PhoneManager } from '../src/ui/PhoneManager';
 import { DynamicPropSystem } from '../src/vehicles/DynamicPropSystem';
 import { HitscanSystem } from '../src/weapons/HitscanSystem';
@@ -120,6 +121,87 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     expect(wc.isDrawn()).toBe(false);
     expect(rig.holsteredPistol.visible).toBe(true);
     expect(wm.heldGroup.visible).toBe(false);
+  });
+
+  it('holds the drawn pistol in a natural forward low-ready pose (never pointing at the floor) and supports laptop V-toggle aim without RMB', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
+    const rig = createKfirModel(world.palette);
+    const anim = new PlayerAnimation(rig);
+    const bus = new EventBus<GameEvents>();
+    const wc = new WeaponController(bus);
+    const wm = new WeaponModel(rig);
+
+    // Draw pistol and step through draw transition into low-ready ('ready')
+    wc.toggleDraw();
+    for (let i = 0; i < 25; i++) {
+      const dt = 1 / 60;
+      wc.update(dt);
+      anim.update(dt, 'idle', 0, {
+        drawn: wc.isDrawn(),
+        state: wc.getState(),
+        stateProgress: wc.getStateProgress(),
+        aiming: wc.isAiming(),
+        reloading: wc.isReloading(),
+        recoil: wc.getRecoil(),
+        pitch: 0.24,
+      });
+      wm.syncPose(wc.getState(), wc.getStateProgress(), wc.isAiming(), wc.getRecoil(), dt);
+    }
+
+    expect(wc.getState()).toBe('ready');
+    expect(wc.isAiming()).toBe(false);
+    // Two-handed inward grip (rightArm at -0.33 rotates +Z inward; leftArm at +0.33 rotates -Z inward)
+    expect(rig.rightArm.rotation.z).toBeGreaterThan(0.1);
+    expect(rig.leftArm.rotation.z).toBeLessThan(-0.2);
+
+    // Verify world barrel direction in idle low-ready points forward (+Z > 0.90) with slight natural dip (Y > -0.26), NEVER at floor!
+    const idleDir = wm.getBarrelWorldDirection();
+    expect(idleDir.z).toBeGreaterThan(0.9);
+    expect(idleDir.y).toBeGreaterThan(-0.26);
+    expect(idleDir.y).toBeLessThan(0.1);
+
+    // Verify sprinting forward lean does NOT tip the low-ready barrel into the floor either!
+    for (let i = 0; i < 20; i++) {
+      const dt = 1 / 60;
+      anim.update(dt, 'sprint', 6.5, {
+        drawn: wc.isDrawn(),
+        state: wc.getState(),
+        stateProgress: wc.getStateProgress(),
+        aiming: false,
+        reloading: false,
+        recoil: 0,
+        pitch: 0.24,
+      });
+      wm.syncPose(wc.getState(), wc.getStateProgress(), false, 0, dt);
+    }
+    const sprintDir = wm.getBarrelWorldDirection();
+    expect(sprintDir.z).toBeGreaterThan(0.9);
+    expect(sprintDir.y).toBeGreaterThan(-0.26);
+
+    // Laptop keyboard Aim Toggle ('V' -> handleAimKeyToggle) enters and exits aiming WITHOUT RMB!
+    expect(wc.getAimMode()).toBe('toggle');
+    expect(wc.handleAimKeyToggle()).toBe(true);
+    expect(wc.isAiming()).toBe(true);
+    expect(wc.tryFire()).toBe(true); // Shoot while V-aimed without holding RMB
+    expect(wc.getAmmo()).toBe(11);
+    wc.update(0.25);
+    expect(wc.isAiming()).toBe(true); // Still aimed in toggle mode after firing!
+
+    // Pressing V again exits aim cleanly back to low-ready
+    expect(wc.handleAimKeyToggle()).toBe(false);
+    expect(wc.isAiming()).toBe(false);
+    expect(wc.getState()).toBe('ready');
+
+    // Configurable 'hold' mode also works cleanly alongside preserved RMB
+    wc.setAimMode('hold');
+    wc.setKeyAimHeld(true);
+    expect(wc.isAiming()).toBe(true);
+    wc.setKeyAimHeld(false);
+    expect(wc.isAiming()).toBe(false);
+    wc.setAiming(true); // RMB hold preserved
+    expect(wc.isAiming()).toBe(true);
   });
 
   it('blocks hitscan shots cleanly at walls/racks, startles NPCs non-lethally, and knocks dynamic outdoor cones', () => {

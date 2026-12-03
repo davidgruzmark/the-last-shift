@@ -2,9 +2,11 @@ import { GRAPHICS_PRESETS, type GraphicsQuality } from '../config/graphicsPreset
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
 import type { LanguageCode } from '../i18n/translations';
+import type { AimControlMode } from '../weapons/WeaponController';
 import type { TimeOfDay } from '../world/DayNightSystem';
 
 const TIME_STORAGE_KEY = 'kfir_time_of_day';
+const AIM_MODE_STORAGE_KEY = 'kfir_aim_mode';
 
 /**
  * IKEA-styled Settings modal supporting live language switching (English / עברית),
@@ -19,6 +21,7 @@ export class SettingsUI {
   private open = false;
   private activeQuality: GraphicsQuality;
   private activeTimeOfDay: TimeOfDay;
+  private activeAimMode: AimControlMode;
   private unsubscribers: Array<() => void> = [];
 
   constructor(
@@ -34,6 +37,7 @@ export class SettingsUI {
     this.eventBus = eventBus;
     this.activeQuality = initialQuality;
     this.activeTimeOfDay = this.loadSavedTimeOfDay();
+    this.activeAimMode = this.loadSavedAimMode();
     this.onStateChange = onStateChange;
 
     this.render();
@@ -50,11 +54,29 @@ export class SettingsUI {
         this.activeTimeOfDay = mode;
         this.syncButtons();
       }),
+      this.eventBus.on('aimMode:changed', ({ mode }) => {
+        this.activeAimMode = mode;
+        this.syncButtons();
+      }),
     );
   }
 
   getTimeOfDay(): TimeOfDay {
     return this.activeTimeOfDay;
+  }
+
+  getAimMode(): AimControlMode {
+    return this.activeAimMode;
+  }
+
+  private loadSavedAimMode(): AimControlMode {
+    try {
+      const saved =
+        typeof localStorage !== 'undefined' ? localStorage.getItem(AIM_MODE_STORAGE_KEY) : null;
+      return saved === 'hold' ? 'hold' : 'toggle';
+    } catch {
+      return 'toggle';
+    }
   }
 
   private loadSavedTimeOfDay(): TimeOfDay {
@@ -156,6 +178,19 @@ export class SettingsUI {
           </div>
 
           <div class="settings-section">
+            <div class="settings-label">${i18n.t('settings.aimModeTitle')}</div>
+            <p class="settings-desc">${i18n.t('settings.aimModeDesc')}</p>
+            <div class="settings-btn-row">
+              <button type="button" class="hud-btn settings-choice-btn" id="btn-aim-toggle" data-aim-mode="toggle">
+                ${i18n.t('settings.aimMode.toggle')}
+              </button>
+              <button type="button" class="hud-btn settings-choice-btn" id="btn-aim-hold" data-aim-mode="hold">
+                ${i18n.t('settings.aimMode.hold')}
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-section">
             <div class="settings-label">${i18n.t('settings.displayTitle')}</div>
             <div class="settings-btn-row">
               <button type="button" class="hud-btn settings-choice-btn" id="btn-settings-fullscreen">
@@ -212,6 +247,22 @@ export class SettingsUI {
       });
 
     this.container
+      .querySelectorAll<HTMLButtonElement>('[data-aim-mode]')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode: AimControlMode = btn.dataset.aimMode === 'hold' ? 'hold' : 'toggle';
+          this.activeAimMode = mode;
+          try {
+            if (typeof localStorage !== 'undefined') localStorage.setItem(AIM_MODE_STORAGE_KEY, mode);
+          } catch {
+            // ignore storage errors
+          }
+          this.eventBus.emit('aimMode:changed', { mode });
+          this.syncButtons();
+        });
+      });
+
+    this.container
       .querySelector('#btn-settings-fullscreen')!
       .addEventListener('click', () => {
         if (!document.fullscreenElement) {
@@ -238,6 +289,11 @@ export class SettingsUI {
       .querySelectorAll<HTMLButtonElement>('[data-time-of-day]')
       .forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.timeOfDay === this.activeTimeOfDay);
+      });
+    this.container
+      .querySelectorAll<HTMLButtonElement>('[data-aim-mode]')
+      .forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.aimMode === this.activeAimMode);
       });
   }
 }

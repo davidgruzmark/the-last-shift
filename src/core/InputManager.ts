@@ -7,6 +7,7 @@ export interface InputState {
   jumpPressed: boolean;
   handbrake?: boolean;
   aiming?: boolean;
+  keyAimHeld?: boolean;
   lookDeltaX: number;
   lookDeltaY: number;
 }
@@ -22,6 +23,7 @@ export class InputManager {
   private lookDeltaY = 0;
   private isDragging = false;
   private isAimingHeld = false;
+  private laptopAimLatched = false;
   private pointerLocked = false;
 
   private readonly targetElement: HTMLElement;
@@ -70,6 +72,10 @@ export class InputManager {
     }
   }
 
+  setLaptopAimActive(active: boolean): void {
+    this.laptopAimLatched = active;
+  }
+
   clearKeys(): void {
     this.pressedKeys.clear();
     this.jumpQueued = false;
@@ -105,6 +111,7 @@ export class InputManager {
       jumpPressed: this.jumpQueued,
       handbrake: this.pressedKeys.has('Space'),
       aiming: this.isAimingHeld,
+      keyAimHeld: this.pressedKeys.has('KeyV'),
       lookDeltaX: this.lookDeltaX,
       lookDeltaY: this.lookDeltaY,
     };
@@ -150,6 +157,12 @@ export class InputManager {
       event.preventDefault();
       this.eventBus.emit('input:weaponToggle', {});
     }
+    if (event.code === 'KeyV' && !event.repeat) {
+      this.eventBus.emit('input:aimToggle', {});
+    }
+    if (event.code === 'KeyF' && !event.repeat) {
+      this.eventBus.emit('input:fire', {});
+    }
     if (event.code === 'KeyR' && !event.repeat) {
       this.eventBus.emit('input:reload', {});
     }
@@ -194,7 +207,7 @@ export class InputManager {
     this.isDragging = true;
     if (wasUnlocked) {
       this.requestPointerLock();
-      if (this.isAimingHeld) {
+      if (this.isAimingHeld || this.laptopAimLatched) {
         this.eventBus.emit('input:fire', {});
       }
       return;
