@@ -45,7 +45,11 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
       expect(collision.isPositionClear(pos, 0.36, 1.75, friend.colliderIds)).toBe(true);
     }
 
-    // Verify customized 3D appearance traits for Mor, David, and Lior
+    // Verify customized 3D appearance traits for David, Mor, and Lior
+    const davidBeard = david.meshGroup.getObjectByName('NpcBeard');
+    expect(davidBeard).toBeDefined();
+    expect(david.meshGroup.getObjectByName('NpcBeardTint')).toBeDefined();
+    expect(david.meshGroup.getObjectByName('NpcKippah')).toBeUndefined();
     expect(mor.meshGroup.getObjectByName('NpcKippah')).toBeDefined();
     expect(mor.meshGroup.getObjectByName('NpcBeard')).toBeDefined();
     expect(mor.meshGroup.getObjectByName('NpcBeardTint')).toBeDefined();

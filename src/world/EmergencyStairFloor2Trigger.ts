@@ -1,11 +1,19 @@
 import * as THREE from 'three';
 import { i18n } from '../i18n/LocalizationManager';
 import type { DialogueManager } from '../npcs/DialogueManager';
-import { FLOOR_1_5_LANDING_BOUNDS } from './EmergencyStairwellBuilder';
+import { FLOOR_2_LANDING_BOUNDS } from './EmergencyStairwellBuilder';
 
-export type StairElevationBand = 'below' | 'landing' | 'above';
+export type StairFloor2Band = 'below' | 'landing' | 'above' | 'other';
+export type StairApproachOrigin = 'none' | 'below' | 'above' | 'interior';
 
-const FLOOR_1_5_STORAGE_KEY = 'kfir_last_shift_floor15_seen';
+const STAIR_FLOOR2_STORAGE_KEY = 'kfir_last_shift_stair_f2_seen';
+
+const STAIRWELL_ENVELOPE = {
+  minX: 45.15,
+  maxX: 50.0,
+  minZ: 13.0,
+  maxZ: 24.6,
+} as const;
 
 export interface TriggerStorage {
   getItem(key: string): string | null;
@@ -24,19 +32,19 @@ function getDefaultStorage(): TriggerStorage | null {
 }
 
 /**
- * One-time Floor 1.5 ascending dialogue trigger.
- * Fires automatically ONLY when ascending from below (F1 -> F1.5 landing) and
- * never when descending from upper floors (F2/F3 -> F1.5) or on repeated climbs.
+ * One-time Floor 2 exterior emergency stairwell dialogue trigger.
+ * Fires automatically ONLY when ascending the exterior staircase from below (F1 -> F2 landing),
+ * never when descending from Floor 3 or walking around Floor 2 interior, and persists state.
  */
-export class Floor15Trigger {
+export class EmergencyStairFloor2Trigger {
   private triggered: boolean;
-  private lastBand: StairElevationBand = 'below';
-  private lastNonLandingBand: 'below' | 'above' = 'below';
+  private lastBand: StairFloor2Band = 'other';
+  private lastNonLandingOrigin: StairApproachOrigin = 'none';
   private readonly persistKey: string | null;
   private readonly storage: TriggerStorage | null;
 
   constructor(
-    persistKey: string | null = FLOOR_1_5_STORAGE_KEY,
+    persistKey: string | null = STAIR_FLOOR2_STORAGE_KEY,
     storage: TriggerStorage | null = getDefaultStorage(),
   ) {
     this.persistKey = persistKey;
@@ -50,8 +58,8 @@ export class Floor15Trigger {
 
   reset(clearStorage = true): void {
     this.triggered = false;
-    this.lastBand = 'below';
-    this.lastNonLandingBand = 'below';
+    this.lastBand = 'other';
+    this.lastNonLandingOrigin = 'none';
     if (clearStorage && this.persistKey && this.storage) {
       try {
         this.storage.removeItem(this.persistKey);
@@ -61,42 +69,50 @@ export class Floor15Trigger {
     }
   }
 
-  /** Evaluates Kfir's current position and surface, returning true only if dialogue fired this frame. */
+  /** Evaluates Kfir's current position and surface, returning true only when the dialogue fires. */
   update(
     pos: THREE.Vector3,
     supportingSurfaceId: string | null,
     dialogue: DialogueManager,
     allowTrigger = true,
   ): boolean {
-    const insideXZ =
-      pos.x >= FLOOR_1_5_LANDING_BOUNDS.minX &&
-      pos.x <= FLOOR_1_5_LANDING_BOUNDS.maxX &&
-      pos.z >= FLOOR_1_5_LANDING_BOUNDS.minZ &&
-      pos.z <= FLOOR_1_5_LANDING_BOUNDS.maxZ;
+    const inStairwellXZ =
+      pos.x >= STAIRWELL_ENVELOPE.minX &&
+      pos.x <= STAIRWELL_ENVELOPE.maxX &&
+      pos.z >= STAIRWELL_ENVELOPE.minZ &&
+      pos.z <= STAIRWELL_ENVELOPE.maxZ;
 
-    let band: StairElevationBand = this.lastBand;
-    if (pos.y < 2.2) {
+    const insideLandingXZ =
+      pos.x >= FLOOR_2_LANDING_BOUNDS.minX &&
+      pos.x <= FLOOR_2_LANDING_BOUNDS.maxX &&
+      pos.z >= FLOOR_2_LANDING_BOUNDS.minZ &&
+      pos.z <= FLOOR_2_LANDING_BOUNDS.maxZ;
+
+    let band: StairFloor2Band = this.lastBand;
+
+    if (!inStairwellXZ) {
+      band = 'other';
+      this.lastNonLandingOrigin = 'interior';
+    } else if (pos.y < 5.15) {
       band = 'below';
-    } else if (pos.y > 3.65) {
+      this.lastNonLandingOrigin = 'below';
+    } else if (pos.y > 6.45) {
       band = 'above';
+      this.lastNonLandingOrigin = 'above';
     } else if (
-      supportingSurfaceId === 'stair-landing-1-5' ||
-      (insideXZ &&
-        pos.y >= FLOOR_1_5_LANDING_BOUNDS.minY &&
-        pos.y <= FLOOR_1_5_LANDING_BOUNDS.maxY)
+      supportingSurfaceId === 'stair-landing-2' ||
+      (insideLandingXZ &&
+        pos.y >= FLOOR_2_LANDING_BOUNDS.minY &&
+        pos.y <= FLOOR_2_LANDING_BOUNDS.maxY)
     ) {
       band = 'landing';
     }
 
     const enteredLanding = band === 'landing' && this.lastBand !== 'landing';
-    const cameFromBelow = this.lastNonLandingBand === 'below';
-
-    if (band === 'below' || band === 'above') {
-      this.lastNonLandingBand = band;
-    }
+    const ascendingFromBelow = this.lastNonLandingOrigin === 'below';
     this.lastBand = band;
 
-    if (this.triggered || !allowTrigger || !enteredLanding || !cameFromBelow) {
+    if (this.triggered || !allowTrigger || !enteredLanding || !ascendingFromBelow) {
       return false;
     }
 
@@ -107,14 +123,8 @@ export class Floor15Trigger {
       {
         speaker: i18n.t('speaker.KFIR'),
         speakerKey: 'speaker.KFIR',
-        text: i18n.t('stair.floor15.1'),
-        textKey: 'stair.floor15.1',
-      },
-      {
-        speaker: i18n.t('speaker.KFIR'),
-        speakerKey: 'speaker.KFIR',
-        text: i18n.t('stair.floor15.2'),
-        textKey: 'stair.floor15.2',
+        text: i18n.t('stair.floor2.1'),
+        textKey: 'stair.floor2.1',
       },
     ]);
 

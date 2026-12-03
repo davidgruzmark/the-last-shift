@@ -95,6 +95,9 @@ export const FRIEND_NPCS: NpcDefinition[] = [
     visual: {
       skinColor: 0xe3b695,
       hairColor: 0xa38252, // Blonde leaning toward natural light brown
+      beardColor: 0x9c6b43, // Light warm brown-blonde beard with subtle reddish-brown tint
+      beardAccentColor: 0xa6633c,
+      beardStyle: 'light',
       shirtColor: 0x334155,
       pantsColor: 0x1e293b,
       casual: true,

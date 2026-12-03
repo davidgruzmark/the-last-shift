@@ -47,7 +47,7 @@ import { WeaponController } from '../weapons/WeaponController';
 import { WeaponHUD } from '../weapons/WeaponHUD';
 import { WeaponModel } from '../weapons/WeaponModel';
 import { CollisionManager } from '../world/CollisionManager';
-import { Floor15Trigger } from '../world/Floor15Trigger';
+import { EmergencyStairFloor2Trigger } from '../world/EmergencyStairFloor2Trigger';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import { WorldManager } from '../world/WorldManager';
 import { WorldProgressionManager } from '../world/WorldProgressionManager';
@@ -96,7 +96,7 @@ export class GameEngine {
   private readonly collectionProps: WorldCollectionProps;
   private readonly timeScale: TimeScaleController;
   private readonly worldProgression = new WorldProgressionManager();
-  private readonly floor15Trigger = new Floor15Trigger();
+  private readonly stairFloor2Trigger = new EmergencyStairFloor2Trigger();
   private readonly worldManager: WorldManager;
   private readonly interactions: InteractionManager;
   private readonly dialogue: DialogueManager;
@@ -966,7 +966,7 @@ export class GameEngine {
       playerFloor,
     );
     if (!this.vehicleManager.isInVehicle()) {
-      this.floor15Trigger.update(
+      this.stairFloor2Trigger.update(
         this.playerController.position,
         playerFloor?.supportingSurfaceId ?? null,
         this.dialogue,

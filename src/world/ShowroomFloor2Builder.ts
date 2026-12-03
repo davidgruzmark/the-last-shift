@@ -63,7 +63,8 @@ export function buildShowroomFloor2(
   });
 
   // --- 2. Floor 2 Ceiling & Atrium Skylight ---
-  addBox(group, collision, 'f2-ceiling', 26.0, FLOOR2_CEILING_Y + 0.4, 5.0, 38.0, 0.8, 38.0, palette.ceiling, {
+  // Top sits at Y = 11.22 (0.02m cleanly below Floor 3 Service Corridor floor bottom 11.24) to prevent Z-fighting.
+  addBox(group, collision, 'f2-ceiling', 26.0, FLOOR2_CEILING_Y + 0.31, 5.0, 38.0, 0.62, 38.0, palette.ceiling, {
     castShadow: false,
     receiveShadow: false,
   });

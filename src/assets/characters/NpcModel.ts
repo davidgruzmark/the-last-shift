@@ -18,6 +18,7 @@ export interface NpcVisualConfig {
   hairStyle?: 'short' | 'ponytail' | 'highFade';
   beardColor?: number;
   beardAccentColor?: number;
+  beardStyle?: 'full' | 'light';
   kippahColor?: number;
   buildScale?: NpcBuildScale;
 }
@@ -279,42 +280,75 @@ export function createNpcModel(
       const beardMat = mat(config.beardColor, 0.9);
       const beard = new THREE.Group();
       beard.name = 'NpcBeard';
+      const isLightBeard = config.beardStyle === 'light';
 
-      const chinBeard = new THREE.Mesh(
-        new THREE.BoxGeometry(0.33 * headScale, 0.105 * headScale, 0.125 * headScale),
-        beardMat,
-      );
-      chinBeard.position.set(0, 0.052 * headScale, 0.108 * headScale);
-      const sideJawL = new THREE.Mesh(
-        new THREE.BoxGeometry(0.032 * headScale, 0.15 * headScale, 0.16 * headScale),
-        beardMat,
-      );
-      sideJawL.position.set(0.156 * headScale, 0.095 * headScale, 0.05 * headScale);
-      const sideJawR = sideJawL.clone();
-      sideJawR.position.x = -0.156 * headScale;
-      const mustache = new THREE.Mesh(
-        new THREE.BoxGeometry(0.145 * headScale, 0.028 * headScale, 0.03 * headScale),
-        beardMat,
-      );
-      mustache.position.set(0, 0.118 * headScale, 0.16 * headScale);
-      beard.add(chinBeard, sideJawL, sideJawR, mustache);
+      if (isLightBeard) {
+        const chinTrim = new THREE.Mesh(
+          new THREE.BoxGeometry(0.324 * headScale, 0.072 * headScale, 0.082 * headScale),
+          beardMat,
+        );
+        chinTrim.position.set(0, 0.036 * headScale, 0.114 * headScale);
+        const sideJawL = new THREE.Mesh(
+          new THREE.BoxGeometry(0.022 * headScale, 0.115 * headScale, 0.135 * headScale),
+          beardMat,
+        );
+        sideJawL.position.set(0.155 * headScale, 0.078 * headScale, 0.056 * headScale);
+        const sideJawR = sideJawL.clone();
+        sideJawR.position.x = -0.155 * headScale;
+        const mustache = new THREE.Mesh(
+          new THREE.BoxGeometry(0.135 * headScale, 0.022 * headScale, 0.022 * headScale),
+          beardMat,
+        );
+        mustache.position.set(0, 0.108 * headScale, 0.154 * headScale);
+        beard.add(chinTrim, sideJawL, sideJawR, mustache);
 
-      if (config.beardAccentColor !== undefined) {
-        const tintMat = mat(config.beardAccentColor, 0.88);
-        const chinTint = new THREE.Mesh(
-          new THREE.BoxGeometry(0.15 * headScale, 0.052 * headScale, 0.022 * headScale),
-          tintMat,
+        if (config.beardAccentColor !== undefined) {
+          const tintMat = mat(config.beardAccentColor, 0.88);
+          const chinTint = new THREE.Mesh(
+            new THREE.BoxGeometry(0.18 * headScale, 0.042 * headScale, 0.016 * headScale),
+            tintMat,
+          );
+          chinTint.name = 'NpcBeardTint';
+          chinTint.position.set(0, 0.032 * headScale, 0.151 * headScale);
+          beard.add(chinTint);
+        }
+      } else {
+        const chinBeard = new THREE.Mesh(
+          new THREE.BoxGeometry(0.33 * headScale, 0.105 * headScale, 0.125 * headScale),
+          beardMat,
         );
-        chinTint.name = 'NpcBeardTint';
-        chinTint.position.set(0, 0.038 * headScale, 0.164 * headScale);
-        const cheekTintL = new THREE.Mesh(
-          new THREE.BoxGeometry(0.024 * headScale, 0.065 * headScale, 0.08 * headScale),
-          tintMat,
+        chinBeard.position.set(0, 0.052 * headScale, 0.108 * headScale);
+        const sideJawL = new THREE.Mesh(
+          new THREE.BoxGeometry(0.032 * headScale, 0.15 * headScale, 0.16 * headScale),
+          beardMat,
         );
-        cheekTintL.position.set(0.162 * headScale, 0.072 * headScale, 0.08 * headScale);
-        const cheekTintR = cheekTintL.clone();
-        cheekTintR.position.x = -0.162 * headScale;
-        beard.add(chinTint, cheekTintL, cheekTintR);
+        sideJawL.position.set(0.156 * headScale, 0.095 * headScale, 0.05 * headScale);
+        const sideJawR = sideJawL.clone();
+        sideJawR.position.x = -0.156 * headScale;
+        const mustache = new THREE.Mesh(
+          new THREE.BoxGeometry(0.145 * headScale, 0.028 * headScale, 0.03 * headScale),
+          beardMat,
+        );
+        mustache.position.set(0, 0.118 * headScale, 0.16 * headScale);
+        beard.add(chinBeard, sideJawL, sideJawR, mustache);
+
+        if (config.beardAccentColor !== undefined) {
+          const tintMat = mat(config.beardAccentColor, 0.88);
+          const chinTint = new THREE.Mesh(
+            new THREE.BoxGeometry(0.15 * headScale, 0.052 * headScale, 0.022 * headScale),
+            tintMat,
+          );
+          chinTint.name = 'NpcBeardTint';
+          chinTint.position.set(0, 0.038 * headScale, 0.164 * headScale);
+          const cheekTintL = new THREE.Mesh(
+            new THREE.BoxGeometry(0.024 * headScale, 0.065 * headScale, 0.08 * headScale),
+            tintMat,
+          );
+          cheekTintL.position.set(0.162 * headScale, 0.072 * headScale, 0.08 * headScale);
+          const cheekTintR = cheekTintL.clone();
+          cheekTintR.position.x = -0.162 * headScale;
+          beard.add(chinTint, cheekTintL, cheekTintR);
+        }
       }
 
       headGroup.add(beard);
