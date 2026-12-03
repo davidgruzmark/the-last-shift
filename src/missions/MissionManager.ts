@@ -146,7 +146,8 @@ export class MissionManager {
       if (needed > 1) {
         const doneCount = Math.min(
           needed,
-          obj.targetIds.filter((id) => this.completedSubTargets.has(id)).length,
+          obj.targetIds.filter((id) => this.completedSubTargets.has(id)).length +
+            (this.completedSubTargets.has('cctv-cam01') ? 1 : 0),
         );
         progressText = `${doneCount}/${needed}`;
       }
@@ -221,10 +222,44 @@ export class MissionManager {
 
   notifyCameraInspected(camIndex: number): void {
     if (this.status !== 'active') return;
+    const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
-    if (!obj || obj.type !== 'inspect_camera') return;
-    if (obj.targetCamIndex === camIndex) {
+    if (!mission || !obj) return;
+    if (obj.type === 'inspect_camera' && obj.targetCamIndex === camIndex) {
       this.completeCurrentObjective();
+      return;
+    }
+
+    // M03 Investigative CCTV Lead: checking CAM 01 (Floor 2 Showroom & Restaurant) logs a real lead!
+    if (
+      mission.id === 'mission-03' &&
+      camIndex === 0 &&
+      (obj.id === 'm3-reach-showroom' || obj.id === 'm3-gather-clues') &&
+      !this.completedSubTargets.has('cctv-cam01')
+    ) {
+      if (obj.id === 'm3-reach-showroom') {
+        const gatherIdx = mission.objectives.findIndex((o) => o.id === 'm3-gather-clues');
+        if (gatherIdx >= 0) {
+          this.objectiveIndex = gatherIdx;
+          this.setupObjectiveHooks();
+        }
+      }
+      const activeObj = this.getActiveObjective();
+      if (activeObj?.id === 'm3-gather-clues' && activeObj.targetIds) {
+        this.completedSubTargets.add('cctv-cam01');
+        const needed = activeObj.requiredCount ?? activeObj.targetIds.length;
+        const doneCount = this.completedSubTargets.size;
+        this.eventBus.emit('mission:notification', {
+          kind: 'objective_done',
+          title: i18n.t('mission.banner.clueGathered', { done: Math.min(doneCount, needed), needed }),
+          subtitle: i18n.t('m3.cctvLead'),
+        });
+        if (doneCount >= needed) {
+          this.completeCurrentObjective();
+        } else {
+          this.emitState();
+        }
+      }
     }
   }
 
@@ -234,6 +269,42 @@ export class MissionManager {
     if (!obj || obj.type !== 'complete_minigame') return;
     if (obj.targetId === minigameId) {
       this.completeCurrentObjective();
+    }
+  }
+
+  /**
+   * Handles ranged firearm hits on mission targets (e.g., shooting M02 runaway cart brake latch
+   * or M04 emergency power cut-off fuse box), preserving traditional on-foot [E] completion too.
+   */
+  notifyRangedTargetHit(targetId: string): void {
+    if (this.status !== 'active') return;
+    const mission = this.getActiveMission();
+    const obj = this.getActiveObjective();
+    if (!mission || !obj) return;
+
+    if (mission.id === 'mission-02' && targetId === 'm2-runaway-cart') {
+      if (obj.id === 'm2-follow-cart') {
+        const stopIdx = mission.objectives.findIndex((o) => o.id === 'm2-stop-cart');
+        if (stopIdx >= 0) {
+          this.objectiveIndex = stopIdx;
+          this.setupObjectiveHooks();
+          this.emitState();
+        }
+      }
+      return;
+    }
+
+    if (mission.id === 'mission-04' && targetId === 'm4-emergency-switch') {
+      if (obj.id === 'm4-follow-forklift') {
+        const swIdx = mission.objectives.findIndex((o) => o.id === 'm4-pull-emergency-switch');
+        if (swIdx >= 0) {
+          this.objectiveIndex = swIdx;
+          this.setupObjectiveHooks();
+        }
+      }
+      if (this.getActiveObjective()?.id === 'm4-pull-emergency-switch') {
+        this.completeCurrentObjective();
+      }
     }
   }
 
@@ -290,7 +361,9 @@ export class MissionManager {
     this.npcs.get(npcId)?.setMissionDialogue(null, null);
 
     const needed = obj.requiredCount ?? obj.targetIds.length;
-    const doneCount = obj.targetIds.filter((id) => this.completedSubTargets.has(id)).length;
+    const doneCount =
+      obj.targetIds.filter((id) => this.completedSubTargets.has(id)).length +
+      (this.completedSubTargets.has('cctv-cam01') ? 1 : 0);
     if (doneCount >= needed) {
       this.completeCurrentObjective();
     } else {
@@ -393,6 +466,28 @@ export class MissionManager {
           this.notifyNpcTalked(id);
         });
       }
+    }
+
+    // Optional supporting friend hints during active search steps (e.g., David in Restaurant during M03)
+    if (obj.id === 'm3-find-watch' || obj.id === 'm3-inspect-watch-box') {
+      const david = this.npcs.get('friend-david');
+      david?.setMissionDialogue(
+        [
+          {
+            speaker: 'DAVID',
+            speakerKey: 'speaker.DAVID',
+            text: 'Looking for something shiny? Somebody left a heavy gold watch right by the meatball counter.',
+            textKey: 'm3.davidHint.1',
+          },
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: 'Right next to the lingonberry tray—classic. Thanks, David.',
+            textKey: 'm3.davidHint.2',
+          },
+        ],
+        null,
+      );
     }
   }
 

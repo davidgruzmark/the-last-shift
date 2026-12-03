@@ -3,10 +3,21 @@ import type { NPCInteraction } from '../npcs/NPCInteraction';
 import type { DynamicPropSystem } from '../vehicles/DynamicPropSystem';
 import type { CollisionManager } from '../world/CollisionManager';
 
+export interface ShootableTarget {
+  id: string;
+  getWorldCenter(): THREE.Vector3;
+  radius: number;
+  height: number;
+  isShootable(): boolean;
+  onShotHit(hitPoint: THREE.Vector3, rayDir: THREE.Vector3): { notice?: string } | void;
+}
+
 export interface HitscanShotResult {
-  hitType: 'npc' | 'prop' | 'world' | 'sky';
+  hitType: 'target' | 'npc' | 'prop' | 'world' | 'sky';
   hitPoint: THREE.Vector3;
   distance: number;
+  targetId?: string;
+  notice?: string;
   npc?: NPCInteraction;
   npcBark?: string;
 }
@@ -77,21 +88,57 @@ export class HitscanSystem {
     muzzleWorldPos: THREE.Vector3,
     npcs: readonly NPCInteraction[],
     dynamicProps?: DynamicPropSystem,
+    shootableTargets: readonly ShootableTarget[] = [],
     maxDistance = 55,
   ): HitscanShotResult {
     const dir = rayDirection.clone().normalize();
 
-    // 1. Solid world geometry check (ignore NPC colliders so we test NPC silhouettes cleanly below)
+    // 1. Solid world geometry check (ignore NPC & mission cart/forklift colliders tested explicitly below)
     const wallHit = this.collision.raycastWorld(
       rayOrigin,
       dir,
       maxDistance,
-      ['kfir'],
+      ['kfir', 'm2-cart-col', 'm4-forklift-col'],
       ['npc-col-'],
     );
     const maxAllowedDist = wallHit ? wallHit.distance : maxDistance;
 
-    // 2. Check friendly NPCs strictly in front of walls
+    // 2. Check active mission shootable targets (e.g., M02 cart brake latch, M04 emergency cut-off, M05 suspect warning)
+    let bestTarget: ShootableTarget | undefined;
+    let bestTargetDist = maxAllowedDist;
+    for (const target of shootableTargets) {
+      if (!target.isShootable()) continue;
+      const center = target.getWorldCenter();
+      const basePos = new THREE.Vector3(center.x, center.y - target.height * 0.5, center.z);
+      const t = intersectRaySphereOrCylinder(
+        rayOrigin,
+        dir,
+        basePos,
+        target.radius,
+        target.height,
+        bestTargetDist,
+      );
+      if (t !== null && t < bestTargetDist) {
+        bestTargetDist = t;
+        bestTarget = target;
+      }
+    }
+
+    if (bestTarget) {
+      const hitPoint = rayOrigin.clone().addScaledVector(dir, bestTargetDist);
+      const outcome = bestTarget.onShotHit(hitPoint, dir);
+      this.spawnSpark(hitPoint, 0xffda1a);
+      this.spawnTracer(muzzleWorldPos, hitPoint);
+      return {
+        hitType: 'target',
+        targetId: bestTarget.id,
+        notice: outcome?.notice,
+        hitPoint,
+        distance: bestTargetDist,
+      };
+    }
+
+    // 3. Check friendly NPCs strictly in front of walls
     let bestNpc: NPCInteraction | undefined;
     let bestNpcDist = maxAllowedDist;
     const npcPos = new THREE.Vector3();

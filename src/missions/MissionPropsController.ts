@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createPitchConeMesh } from '../assets/collectibles/FootballModel';
 import {
   createJpgLeMaleBottle,
   type PerfumeBottleRig,
@@ -10,6 +11,7 @@ import { WAREHOUSE_BALL_PICKUP_ZONE } from '../config/constants';
 import type { Interactable, InteractableType } from '../interaction/Interactable';
 import type { InteractionManager } from '../interaction/InteractionManager';
 import { i18n } from '../i18n/LocalizationManager';
+import type { ShootableTarget } from '../weapons/HitscanSystem';
 import type { CollisionManager, FloorId } from '../world/CollisionManager';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import {
@@ -136,8 +138,8 @@ interface TippingBox {
   fallDirZ: number;
 }
 
-const M1_ACTIVITY_START = new THREE.Vector3(24.6, 0, -20.5);
-const M1_ACTIVITY_END = new THREE.Vector3(24.8, 0, -27.5);
+const M1_ACTIVITY_START = new THREE.Vector3(18.5, 0, -19.2);
+const M1_ACTIVITY_END = new THREE.Vector3(18.5, 0, -25.8);
 const CART_LOOP_SPEED = 5.6;
 const CART_BRAKE_DECEL = 7.2;
 const CART_HALF_EXTENTS = new THREE.Vector3(0.72, 0.72, 0.98);
@@ -168,7 +170,10 @@ export class MissionPropsController {
   private readonly m1ActivityGroup: THREE.Group;
   private readonly m1BeaconMat: THREE.MeshStandardMaterial;
   private m1ActivityForward = true;
+  private m1ActivityHalted = false;
   private m1ActivityCleared = false;
+  private readonly shootableTargets: ShootableTarget[] = [];
+  private readonly m4Cones: Array<{ mesh: THREE.Group; basePos: THREE.Vector3; tipped: boolean; tilt: number }> = [];
 
   // M02 scripted cart & tipping boxes (routed along clear Warehouse aisles between racks & forklifts)
   private readonly runawayCartProp: SimpleMissionProp;
@@ -299,12 +304,20 @@ export class MissionPropsController {
     this.m1ActivityGroup.add(strayCargo, m1Beacon);
     this.group.add(this.m1ActivityGroup);
 
-    // --- M02: Runaway Furniture Cart + Tipping Boxes + Clipboard ---
+    // --- M02: Runaway Furniture Cart + Orange Shootable Wheel-Brake Latch + Tipping Boxes + Clipboard ---
     const cartMesh = createFlatbedCart(palette).group;
     cartMesh.scale.setScalar(1.35);
     const extraBox = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 0.8), palette.ikeaBlue);
     extraBox.position.set(0, 1.15, 0.08);
-    cartMesh.add(extraBox);
+    const brakeLatchMat = new THREE.MeshStandardMaterial({
+      color: 0xff6b00,
+      emissive: 0xff4500,
+      emissiveIntensity: 0.75,
+      roughness: 0.35,
+    });
+    const brakeLatch = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.26), brakeLatchMat);
+    brakeLatch.position.set(0, 0.42, -0.78);
+    cartMesh.add(extraBox, brakeLatch);
 
     this.collision.addOrientedBox(
       'm2-cart-col',
@@ -413,9 +426,21 @@ export class MissionPropsController {
       },
     });
 
+    // Grounded Restaurant tray stand + Swedish meatball napkin beside the 18k Gold Rolex Daytona
+    const watchStage = new THREE.Group();
+    const trayPedestal = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.76, 0.52), palette.wood);
+    trayPedestal.position.y = 0.38;
+    const blueTray = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.04, 0.4), palette.ikeaBlue);
+    blueTray.position.y = 0.78;
+    const napkin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.015, 0.16), palette.white);
+    napkin.position.set(-0.14, 0.805, 0.04);
+    const jamCup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.05, 8), palette.accentRed);
+    jamCup.position.set(-0.14, 0.825, -0.08);
     const watchVisual = createWatchModel('Legendary').group;
-    watchVisual.position.y = 0.28;
+    watchVisual.name = 'm3-daytona-spin-group';
+    watchVisual.position.set(0.1, 0.9, 0.02);
     watchVisual.scale.setScalar(1.25);
+    watchStage.add(trayPedestal, blueTray, napkin, jamCup, watchVisual);
 
     this.missingWatchProp = new SimpleMissionProp({
       id: 'm3-missing-watch',
@@ -423,7 +448,7 @@ export class MissionPropsController {
       position: WORLD_ANCHORS.restaurant.missingWatch.position,
       floor: WORLD_ANCHORS.restaurant.missingWatch.floor,
       promptText: 'PRESS E TO COLLECT GOLD ROLEX DAYTONA',
-      mesh: watchVisual,
+      mesh: watchStage,
       isEligible: () => {
         const objId = this.missions.getActiveObjective()?.id;
         return (
@@ -475,7 +500,28 @@ export class MissionPropsController {
     );
     redButton.rotation.x = Math.PI / 2;
     redButton.position.set(0, 1.25, 0.16);
-    switchVisual.add(pillar, redButton);
+    const fuseBoxMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xdc2626,
+      emissiveIntensity: 0.9,
+      roughness: 0.3,
+    });
+    const fuseBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.24), fuseBoxMat);
+    fuseBox.position.set(0, 1.72, 0.06);
+    switchVisual.add(pillar, redButton, fuseBox);
+
+    // 3 Warehouse caution cones along Forklift #2's loop corners for extra visual chase feedback
+    [
+      new THREE.Vector3(14.6, 0, -24.5),
+      new THREE.Vector3(19.0, 0, -34.7),
+      new THREE.Vector3(23.6, 0, -25.5),
+    ].forEach((cp) => {
+      const cone = createPitchConeMesh();
+      cone.position.copy(cp);
+      cone.visible = false;
+      this.group.add(cone);
+      this.m4Cones.push({ mesh: cone, basePos: cp.clone(), tipped: false, tilt: 0 });
+    });
 
     this.emergencySwitchProp = new SimpleMissionProp({
       id: 'm4-emergency-switch',
@@ -619,6 +665,86 @@ export class MissionPropsController {
     }
 
     this.registerProgressionRules();
+    this.registerShootableTargets();
+  }
+
+  getShootableTargets(): readonly ShootableTarget[] {
+    return this.shootableTargets;
+  }
+
+  private registerShootableTargets(): void {
+    // 1. M01 stray rolling pallet cart wheel chock in Aisle 02
+    this.shootableTargets.push({
+      id: 'm1-stray-cart-chock',
+      radius: 0.95,
+      height: 1.4,
+      isShootable: () =>
+        this.m1ActivityGroup.visible && !this.m1ActivityHalted && !this.m1ActivityCleared,
+      getWorldCenter: () =>
+        new THREE.Vector3(
+          this.m1ActivityGroup.position.x,
+          0.7,
+          this.m1ActivityGroup.position.z,
+        ),
+      onShotHit: () => {
+        this.m1ActivityHalted = true;
+        this.m1BeaconMat.color.setHex(0x2ecc71);
+        this.m1BeaconMat.emissive.setHex(0x2ecc71);
+        this.warehouseClueProp.setPosition(
+          new THREE.Vector3(
+            this.m1ActivityGroup.position.x,
+            0,
+            this.m1ActivityGroup.position.z + 0.85,
+          ),
+        );
+        return { notice: i18n.t('m1.shotChock') };
+      },
+    });
+
+    // 2. M02 runaway furniture cart jammed orange brake latch
+    this.shootableTargets.push({
+      id: 'm2-runaway-cart-latch',
+      radius: 1.05,
+      height: 1.45,
+      isShootable: () => {
+        const objId = this.missions.getActiveObjective()?.id;
+        return (
+          this.cartState === 'moving' &&
+          (objId === 'm2-follow-cart' || objId === 'm2-stop-cart')
+        );
+      },
+      getWorldCenter: () => {
+        const p = this.runawayCartProp.getWorldPosition();
+        return new THREE.Vector3(p.x, 0.72, p.z);
+      },
+      onShotHit: () => {
+        this.cartState = 'braking';
+        this.missions.notifyRangedTargetHit('m2-runaway-cart');
+        return { notice: i18n.t('m2.shotLatch') };
+      },
+    });
+
+    // 3. M04 North Wall red emergency power cut-off fuse box
+    this.shootableTargets.push({
+      id: 'm4-emergency-cutoff',
+      radius: 0.68,
+      height: 1.9,
+      isShootable: () => {
+        const objId = this.missions.getActiveObjective()?.id;
+        return (
+          this.forkliftState === 'running' &&
+          (objId === 'm4-follow-forklift' || objId === 'm4-pull-emergency-switch')
+        );
+      },
+      getWorldCenter: () => {
+        const p = WORLD_ANCHORS.warehouse.m4EmergencySwitch.position;
+        return new THREE.Vector3(p.x, 0.95, p.z);
+      },
+      onShotHit: () => {
+        this.missions.notifyRangedTargetHit('m4-emergency-switch');
+        return { notice: i18n.t('m4.shotCutoff') };
+      },
+    });
   }
 
   getProgression(): WorldProgressionManager {
@@ -664,6 +790,9 @@ export class MissionPropsController {
     this.progression.registerRule('m4-forklift', (state: WorldProgressionState) => {
       const m4 = state.activeMissionId === 'mission-04';
       const m4Done = state.completedMissions.has('mission-04');
+      for (const c of this.m4Cones) {
+        c.mesh.visible = m4;
+      }
       if (m4) {
         this.emergencySwitchProp.setVisible(true);
       } else if (m4Done) {
@@ -782,6 +911,13 @@ export class MissionPropsController {
         new THREE.Vector3(0.82, 1.05, 1.25),
         0,
       );
+      for (const c of this.m4Cones) {
+        c.tipped = false;
+        c.tilt = 0;
+        c.mesh.position.copy(c.basePos);
+        c.mesh.rotation.set(0, 0, 0);
+        c.mesh.visible = true;
+      }
       this.progression.setFlag('m4_start_forklift', true);
       return;
     }
@@ -811,7 +947,7 @@ export class MissionPropsController {
       this.progression.sync(mId, objId, snap.completedMissions);
     }
 
-    if (this.m1ActivityGroup.visible) {
+    if (this.m1ActivityGroup.visible && !this.m1ActivityHalted) {
       const target = this.m1ActivityForward ? M1_ACTIVITY_END : M1_ACTIVITY_START;
       const pos = this.m1ActivityGroup.position;
       const dx = target.x - pos.x;
@@ -831,7 +967,10 @@ export class MissionPropsController {
     }
 
     if (this.missingWatchProp.meshGroup.visible) {
-      this.missingWatchProp.meshGroup.children[0].rotation.y += dt * 2.0;
+      const spinObj = this.missingWatchProp.meshGroup.getObjectByName('m3-daytona-spin-group');
+      if (spinObj) {
+        spinObj.rotation.y += dt * 2.0;
+      }
     }
 
     const showBottle =
@@ -1017,6 +1156,17 @@ export class MissionPropsController {
         this.beaconTimer += dt * 8;
         this.forkliftBeaconMat.emissiveIntensity =
           0.5 + Math.abs(Math.sin(this.beaconTimer)) * 1.4;
+
+        for (const c of this.m4Cones) {
+          if (!c.tipped && Math.hypot(pos.x - c.basePos.x, pos.z - c.basePos.z) < 2.2) {
+            c.tipped = true;
+          }
+          if (c.tipped && c.tilt < 1.25) {
+            c.tilt = Math.min(1.25, c.tilt + dt * 5.0);
+            c.mesh.rotation.z = c.tilt;
+            c.mesh.position.x = c.basePos.x + (c.tilt / 1.25) * 0.45;
+          }
+        }
       } else {
         const insideReservedZone = this.isInsideBallNoStopZone(pos);
         if (insideReservedZone) {

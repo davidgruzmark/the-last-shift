@@ -562,11 +562,14 @@ export class GameEngine {
           muzzlePos,
           this.npcs,
           this.dynamicProps,
+          this.missionProps.getShootableTargets(),
         );
-        if (hit.hitType === 'npc' || hit.hitType === 'prop') {
+        if (hit.hitType === 'target' || hit.hitType === 'npc' || hit.hitType === 'prop') {
           this.weaponController.notifyHitTarget();
           sfx.playImpactThud();
-          if (hit.npcBark) {
+          if (hit.notice) {
+            this.hud.showVehicleNotice(hit.notice);
+          } else if (hit.npcBark) {
             this.hud.showVehicleNotice(hit.npcBark);
           }
         } else if (hit.hitType === 'world') {

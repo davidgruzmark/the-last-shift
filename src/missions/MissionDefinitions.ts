@@ -75,7 +75,7 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm1-investigate-clue',
         type: 'interact',
-        title: 'Investigate the suspicious activity in Aisle 02',
+        title: 'Halt & inspect the loose Aisle 02 pallet cart ([E] or shoot wheel chock)',
         titleKey: 'm1.obj.clue',
         targetId: 'm1-warehouse-clue',
         targetPos: WORLD_ANCHORS.warehouse.m1Clue.position.clone(),
@@ -87,7 +87,7 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'A stray pallet cart rolling loose in Aisle 02... Wait—something bigger just rattled down Aisle 01!',
+              text: 'Sheared wheel-lock pin on this Aisle 02 pallet cart... Wait—something much heavier just tore loose down Aisle 01!',
               textKey: 'm1.clueDone.1',
             },
           ],
@@ -138,7 +138,7 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm2-stop-cart',
         type: 'interact',
-        title: 'Catch up and stop the runaway furniture cart',
+        title: 'Stop the runaway cart ([E] up close or shoot its orange brake latch)',
         titleKey: 'm2.obj.stop',
         dynamicTargetKey: 'm2_cart',
         targetId: 'm2-runaway-cart',
@@ -195,7 +195,7 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm3-reach-showroom',
         type: 'reach_location',
-        title: 'Head to the IKEA Showroom',
+        title: 'Head to Floor 2 Showroom (or check CAM 01 on the Control Room PC)',
         titleKey: 'm3.obj.reach',
         targetPos: WORLD_ANCHORS.showroomF2.livingRoom.position.clone(),
         floor: WORLD_ANCHORS.showroomF2.livingRoom.floor,
@@ -204,16 +204,31 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm3-gather-clues',
         type: 'talk_npc',
-        title: 'Question IKEA staff for clues about the missing watch',
+        title: 'Gather 2 leads from Showroom staff, Mor, or CAM 01',
         titleKey: 'm3.obj.clues',
         requiredCount: 2,
-        targetIds: ['employee-danny', 'employee-maya', 'employee-yossi'],
+        targetIds: ['employee-danny', 'employee-maya', 'employee-yossi', 'friend-mor'],
         targetNpcPositions: {
           'employee-danny': WORLD_ANCHORS.showroom.danny.position.clone(),
           'employee-maya': WORLD_ANCHORS.showroom.maya.position.clone(),
           'employee-yossi': WORLD_ANCHORS.warehouse.yossi.position.clone(),
+          'friend-mor': WORLD_ANCHORS.friends.mor.position.clone(),
         },
         npcDialogues: {
+          'friend-mor': [
+            {
+              speaker: 'MOR',
+              speakerKey: 'speaker.MOR',
+              text: 'Bro, some guy in a loud blazer was just over by the MALM bed checking an empty green watch box and muttering about being starving.',
+              textKey: 'm3.mor.1',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Empty green watch box at the MALM bed—that has to be the Daytona trail. Good eye, Mor.',
+              textKey: 'm3.mor.2',
+            },
+          ],
           'employee-danny': [
             {
               speaker: 'DANNY (SHOWROOM)',
@@ -428,7 +443,7 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm4-pull-emergency-switch',
         type: 'activate_switch',
-        title: 'Activate the red Emergency Stop Switch on the North wall',
+        title: 'Cut Forklift #2 power: hit North Wall Switch [E] or shoot its red fuse box',
         titleKey: 'm4.obj.switch',
         targetId: 'm4-emergency-switch',
         targetPos: WORLD_ANCHORS.warehouse.m4EmergencySwitch.position.clone(),
