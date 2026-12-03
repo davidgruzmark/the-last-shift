@@ -353,10 +353,11 @@ export class NPCInteraction implements Interactable {
   }
 
   private applyArticulatedPose(mode: 'idle' | 'walk' | 'sit', dt: number, speed: number): void {
+    const hs = this.rig.heightScale;
     if (this.startleTimer > 0) {
       this.startleTimer = Math.max(0, this.startleTimer - dt);
       const duckK = 1 - Math.exp(-18 * dt);
-      this.rig.hips.position.y += (0.64 - this.rig.hips.position.y) * duckK;
+      this.rig.hips.position.y += (0.64 * hs - this.rig.hips.position.y) * duckK;
       this.rig.torso.rotation.x += (0.28 - this.rig.torso.rotation.x) * duckK;
       this.rig.leftArm.rotation.x += (-1.35 - this.rig.leftArm.rotation.x) * duckK;
       this.rig.rightArm.rotation.x += (-1.35 - this.rig.rightArm.rotation.x) * duckK;
@@ -369,7 +370,7 @@ export class NPCInteraction implements Interactable {
     this.rig.torso.rotation.x += (0 - this.rig.torso.rotation.x) * k;
     if (mode === 'sit') {
       const typing = Math.sin(this.idleTime * 2.4) * 0.08;
-      this.rig.hips.position.y += (0.56 - this.rig.hips.position.y) * k;
+      this.rig.hips.position.y += (0.56 * hs - this.rig.hips.position.y) * k;
       this.rig.leftLeg.rotation.x += (-1.22 - this.rig.leftLeg.rotation.x) * k;
       this.rig.rightLeg.rotation.x += (-1.22 - this.rig.rightLeg.rotation.x) * k;
       this.rig.leftArm.rotation.x += (-0.82 + typing - this.rig.leftArm.rotation.x) * k;
@@ -381,7 +382,7 @@ export class NPCInteraction implements Interactable {
       this.walkCycle += speed * dt * 4.2;
       const swing = Math.sin(this.walkCycle);
       const bob = Math.abs(Math.cos(this.walkCycle)) * 0.04;
-      this.rig.hips.position.y += (0.78 + bob - this.rig.hips.position.y) * k;
+      this.rig.hips.position.y += ((0.78 + bob) * hs - this.rig.hips.position.y) * k;
       this.rig.leftLeg.rotation.x += (swing * 0.58 - this.rig.leftLeg.rotation.x) * k;
       this.rig.rightLeg.rotation.x += (-swing * 0.58 - this.rig.rightLeg.rotation.x) * k;
       this.rig.leftArm.rotation.x += (-swing * 0.45 - this.rig.leftArm.rotation.x) * k;
@@ -391,7 +392,7 @@ export class NPCInteraction implements Interactable {
 
     this.idleTime += dt * 2.0;
     const breath = Math.sin(this.idleTime) * 0.012;
-    this.rig.hips.position.y += (0.78 + breath - this.rig.hips.position.y) * k;
+    this.rig.hips.position.y += ((0.78 + breath) * hs - this.rig.hips.position.y) * k;
     this.rig.leftLeg.rotation.x += (0 - this.rig.leftLeg.rotation.x) * k;
     this.rig.rightLeg.rotation.x += (0 - this.rig.rightLeg.rotation.x) * k;
     this.rig.leftArm.rotation.x += (0.04 + breath - this.rig.leftArm.rotation.x) * k;

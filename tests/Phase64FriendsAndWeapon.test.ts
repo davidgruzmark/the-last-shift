@@ -45,6 +45,49 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
       expect(collision.isPositionClear(pos, 0.36, 1.75, friend.colliderIds)).toBe(true);
     }
 
+    // Verify customized 3D appearance traits for Mor, David, and Lior
+    expect(mor.meshGroup.getObjectByName('NpcKippah')).toBeDefined();
+    expect(mor.meshGroup.getObjectByName('NpcBeard')).toBeDefined();
+    expect(mor.meshGroup.getObjectByName('NpcBeardTint')).toBeDefined();
+    expect(lior.meshGroup.getObjectByName('NpcHighFadeTop')).toBeDefined();
+    expect(lior.meshGroup.getObjectByName('NpcHighFadeSides')).toBeDefined();
+    expect(lior.meshGroup.getObjectByName('NpcBeard')).toBeDefined();
+    expect(lior.meshGroup.getObjectByName('NpcKippah')).toBeUndefined();
+
+    // Measure torso widths & full heights (ignoring highlightRing)
+    const measureRig = (group: THREE.Group) => {
+      group.updateMatrixWorld(true);
+      const savedPos = group.position.clone();
+      const savedRot = group.rotation.clone();
+      group.position.set(0, 0, 0);
+      group.rotation.set(0, 0, 0);
+      const ring = group.children.find(
+        (c) => c instanceof THREE.Mesh && c.geometry instanceof THREE.RingGeometry,
+      );
+      if (ring) ring.visible = false;
+      group.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      group.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.visible) {
+          box.expandByObject(obj);
+        }
+      });
+      if (ring) ring.visible = true;
+      group.position.copy(savedPos);
+      group.rotation.copy(savedRot);
+      group.updateMatrixWorld(true);
+      return box;
+    };
+    const davidBox = measureRig(david.meshGroup);
+    const morBox = measureRig(mor.meshGroup);
+    const liorBox = measureRig(lior.meshGroup);
+    expect(davidBox.min.y).toBeGreaterThanOrEqual(-0.02);
+    expect(liorBox.min.y).toBeGreaterThanOrEqual(-0.02);
+    expect(morBox.max.x - morBox.min.x).toBeGreaterThan(davidBox.max.x - davidBox.min.x);
+    expect(liorBox.max.x - liorBox.min.x).toBeGreaterThan(davidBox.max.x - davidBox.min.x);
+    expect(liorBox.max.y).toBeLessThan(davidBox.max.y);
+    expect(liorBox.max.y).toBeLessThan(morBox.max.y);
+
     // Bind reactive mission dialogue and test progression awareness
     const phone = new PhoneManager(bus, true);
     const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);

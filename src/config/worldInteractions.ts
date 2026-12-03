@@ -94,7 +94,7 @@ export const FRIEND_NPCS: NpcDefinition[] = [
     facingYaw: WORLD_ANCHORS.friends.david.facingYaw ?? 0.4,
     visual: {
       skinColor: 0xe3b695,
-      hairColor: 0x2f1e14,
+      hairColor: 0xa38252, // Blonde leaning toward natural light brown
       shirtColor: 0x334155,
       pantsColor: 0x1e293b,
       casual: true,
@@ -129,7 +129,11 @@ export const FRIEND_NPCS: NpcDefinition[] = [
     facingYaw: WORLD_ANCHORS.friends.mor.facingYaw ?? -0.4,
     visual: {
       skinColor: 0xe8bfa2,
-      hairColor: 0x261a14,
+      hairColor: 0x16161a, // Black hair
+      beardColor: 0x1a1718, // Black beard with subtle reddish tint
+      beardAccentColor: 0x6b281c,
+      kippahColor: 0x141418, // Black kippah
+      buildScale: { width: 1.14, depth: 1.12, height: 1.0 },
       shirtColor: 0x0f766e,
       pantsColor: 0x27272a,
       casual: true,
@@ -164,7 +168,10 @@ export const FRIEND_NPCS: NpcDefinition[] = [
     facingYaw: WORLD_ANCHORS.friends.lior.facingYaw ?? Math.PI * 0.85,
     visual: {
       skinColor: 0xddb08d,
-      hairColor: 0x3b2618,
+      hairColor: 0x1b191d, // Short top hair with high-fade haircut
+      hairStyle: 'highFade',
+      beardColor: 0x17171b, // Black beard
+      buildScale: { width: 1.13, depth: 1.1, height: 0.9 }, // Slightly broader & somewhat shorter
       shirtColor: 0x1d4ed8,
       pantsColor: 0x334155,
       casual: true,

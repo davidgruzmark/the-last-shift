@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import { IKEA_COLORS } from '../../config/constants';
 import type { MaterialPalette } from '../materials/Palette';
 
+export interface NpcBuildScale {
+  width?: number;
+  depth?: number;
+  height?: number;
+}
+
 export interface NpcVisualConfig {
   skinColor?: number;
   hairColor?: number;
@@ -9,7 +15,11 @@ export interface NpcVisualConfig {
   pantsColor?: number;
   casual?: boolean;
   variant?: 'default' | 'female';
-  hairStyle?: 'short' | 'ponytail';
+  hairStyle?: 'short' | 'ponytail' | 'highFade';
+  beardColor?: number;
+  beardAccentColor?: number;
+  kippahColor?: number;
+  buildScale?: NpcBuildScale;
 }
 
 export interface NpcModelResult {
@@ -22,6 +32,7 @@ export interface NpcModelResult {
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   highlightRing: THREE.Mesh;
+  heightScale: number;
 }
 
 function mat(color: number, roughness = 0.82): THREE.MeshStandardMaterial {
@@ -44,6 +55,9 @@ export function createNpcModel(
   const root = new THREE.Group();
   const isFemale = config.variant === 'female';
   const hairStyle = config.hairStyle ?? (isFemale ? 'ponytail' : 'short');
+  const wScale = config.buildScale?.width ?? 1;
+  const dScale = config.buildScale?.depth ?? 1;
+  const hScale = config.buildScale?.height ?? 1;
 
   const skinMat = mat(config.skinColor ?? 0xe8be9e, 0.78);
   const hairMat = mat(config.hairColor ?? 0x3b281c, 0.88);
@@ -54,24 +68,31 @@ export function createNpcModel(
   const eyeMat = mat(0x141418, 0.3);
 
   const hips = new THREE.Group();
-  hips.position.y = 0.78;
+  hips.position.y = 0.78 * hScale;
   root.add(hips);
 
   const torso = new THREE.Group();
-  torso.position.y = 0.08;
+  torso.position.y = 0.08 * hScale;
   hips.add(torso);
 
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.56, 0);
+  headGroup.position.set(0, 0.56 * hScale, 0);
   torso.add(headGroup);
 
   const buildLeg = (x: number, legW: number, shoeW: number, legH: number): THREE.Group => {
     const legPivot = new THREE.Group();
-    legPivot.position.set(x, -0.05, 0);
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(legW, legH, legW + 0.015), pantsMat);
-    leg.position.y = -legH / 2 + 0.02;
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(shoeW, 0.095, 0.21), shoesMat);
-    shoe.position.set(0, -0.68, 0.028);
+    legPivot.position.set(x * wScale, -0.05 * hScale, 0);
+    const scaledLegH = legH * hScale;
+    const leg = new THREE.Mesh(
+      new THREE.BoxGeometry(legW * wScale, scaledLegH, (legW + 0.015) * dScale),
+      pantsMat,
+    );
+    leg.position.y = -scaledLegH / 2 + 0.02 * hScale;
+    const shoe = new THREE.Mesh(
+      new THREE.BoxGeometry(shoeW * wScale, 0.095, 0.21 * dScale),
+      shoesMat,
+    );
+    shoe.position.set(0, -0.68 * hScale, 0.028 * dScale);
     legPivot.add(leg, shoe);
     hips.add(legPivot);
     return legPivot;
@@ -79,11 +100,16 @@ export function createNpcModel(
 
   const buildArm = (x: number, sleeveW: number, armW: number): THREE.Group => {
     const armPivot = new THREE.Group();
-    armPivot.position.set(x, 0.44, 0);
-    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(sleeveW, 0.19, sleeveW + 0.01), shirtMat);
-    sleeve.position.y = -0.08;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(armW, 0.31, armW), skinMat);
-    arm.position.y = -0.31;
+    armPivot.position.set(x * wScale, 0.44 * hScale, 0);
+    const scaledSleeveW = sleeveW * wScale;
+    const scaledArmW = armW * Math.sqrt(wScale);
+    const sleeve = new THREE.Mesh(
+      new THREE.BoxGeometry(scaledSleeveW, 0.19 * hScale, (sleeveW + 0.01) * dScale),
+      shirtMat,
+    );
+    sleeve.position.y = -0.08 * hScale;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(scaledArmW, 0.31 * hScale, scaledArmW), skinMat);
+    arm.position.y = -0.31 * hScale;
     armPivot.add(sleeve, arm);
     torso.add(armPivot);
     return armPivot;
@@ -160,34 +186,151 @@ export function createNpcModel(
     leftLeg = buildLeg(0.11, 0.15, 0.16, 0.65);
     rightLeg = buildLeg(-0.11, 0.15, 0.16, 0.65);
 
-    const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.22), pantsMat);
+    const pelvis = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4 * wScale, 0.16 * hScale, 0.22 * dScale),
+      pantsMat,
+    );
     hips.add(pelvis);
 
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.52, 0.24), shirtMat);
-    chest.position.y = 0.26;
+    const chest = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45 * wScale, 0.52 * hScale, 0.24 * dScale),
+      shirtMat,
+    );
+    chest.position.y = 0.26 * hScale;
     torso.add(chest);
     if (!isCasual) {
-      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.2), palette.ikeaBlue);
-      collar.position.set(0, 0.52, 0.01);
-      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.02), palette.ikeaBlue);
-      badge.position.set(0.12, 0.36, 0.125);
+      const collar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.26 * wScale, 0.07 * hScale, 0.2 * dScale),
+        palette.ikeaBlue,
+      );
+      collar.position.set(0, 0.52 * hScale, 0.01 * dScale);
+      const badge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 0.06, 0.02),
+        palette.ikeaBlue,
+      );
+      badge.position.set(0.12 * wScale, 0.36 * hScale, 0.125 * dScale);
       torso.add(collar, badge);
     }
 
     leftArm = buildArm(0.31, 0.13, 0.1);
     rightArm = buildArm(-0.31, 0.13, 0.1);
 
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.3), skinMat);
-    head.position.y = 0.17;
-    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.11, 0.32), hairMat);
-    hair.position.set(0, 0.36, -0.01);
-    const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.06), hairMat);
-    hairBack.position.set(0, 0.24, -0.14);
+    const headScale = hScale < 0.95 ? 0.95 : 1;
+    const head = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32 * headScale, 0.34 * headScale, 0.3 * headScale),
+      skinMat,
+    );
+    head.position.y = 0.17 * headScale;
     const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), eyeMat);
-    eyeL.position.set(0.065, 0.19, 0.152);
+    eyeL.position.set(0.065 * headScale, 0.19 * headScale, 0.152 * headScale);
     const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), eyeMat);
-    eyeR.position.set(-0.065, 0.19, 0.152);
-    headGroup.add(head, hair, hairBack, eyeL, eyeR);
+    eyeR.position.set(-0.065 * headScale, 0.19 * headScale, 0.152 * headScale);
+    const browL = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.017, 0.018), hairMat);
+    browL.position.set(0.065 * headScale, 0.235 * headScale, 0.153 * headScale);
+    const browR = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.017, 0.018), hairMat);
+    browR.position.set(-0.065 * headScale, 0.235 * headScale, 0.153 * headScale);
+    headGroup.add(head, eyeL, eyeR, browL, browR);
+
+    if (hairStyle === 'highFade') {
+      // Short normal top crop with clean high-fade tapered sides & nape
+      const topCrop = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32 * headScale, 0.08 * headScale, 0.3 * headScale),
+        hairMat,
+      );
+      topCrop.name = 'NpcHighFadeTop';
+      topCrop.position.set(0, 0.365 * headScale, -0.005 * headScale);
+
+      const fadeColor = new THREE.Color(config.skinColor ?? 0xe8be9e).lerp(
+        new THREE.Color(config.hairColor ?? 0x1a191d),
+        0.48,
+      );
+      const fadeMat = mat(fadeColor.getHex(), 0.9);
+      const fadeBack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.325 * headScale, 0.065 * headScale, 0.04 * headScale),
+        fadeMat,
+      );
+      fadeBack.name = 'NpcHighFadeSides';
+      fadeBack.position.set(0, 0.305 * headScale, -0.145 * headScale);
+
+      const fadeLeft = new THREE.Mesh(
+        new THREE.BoxGeometry(0.022 * headScale, 0.06 * headScale, 0.22 * headScale),
+        fadeMat,
+      );
+      fadeLeft.position.set(0.16 * headScale, 0.31 * headScale, -0.025 * headScale);
+      const fadeRight = fadeLeft.clone();
+      fadeRight.position.x = -0.16 * headScale;
+
+      headGroup.add(topCrop, fadeBack, fadeLeft, fadeRight);
+    } else {
+      const hair = new THREE.Mesh(
+        new THREE.BoxGeometry(0.34 * headScale, 0.11 * headScale, 0.32 * headScale),
+        hairMat,
+      );
+      hair.position.set(0, 0.36 * headScale, -0.01 * headScale);
+      const hairBack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.34 * headScale, 0.18 * headScale, 0.06 * headScale),
+        hairMat,
+      );
+      hairBack.position.set(0, 0.24 * headScale, -0.14 * headScale);
+      headGroup.add(hair, hairBack);
+    }
+
+    if (config.beardColor !== undefined) {
+      const beardMat = mat(config.beardColor, 0.9);
+      const beard = new THREE.Group();
+      beard.name = 'NpcBeard';
+
+      const chinBeard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.33 * headScale, 0.105 * headScale, 0.125 * headScale),
+        beardMat,
+      );
+      chinBeard.position.set(0, 0.052 * headScale, 0.108 * headScale);
+      const sideJawL = new THREE.Mesh(
+        new THREE.BoxGeometry(0.032 * headScale, 0.15 * headScale, 0.16 * headScale),
+        beardMat,
+      );
+      sideJawL.position.set(0.156 * headScale, 0.095 * headScale, 0.05 * headScale);
+      const sideJawR = sideJawL.clone();
+      sideJawR.position.x = -0.156 * headScale;
+      const mustache = new THREE.Mesh(
+        new THREE.BoxGeometry(0.145 * headScale, 0.028 * headScale, 0.03 * headScale),
+        beardMat,
+      );
+      mustache.position.set(0, 0.118 * headScale, 0.16 * headScale);
+      beard.add(chinBeard, sideJawL, sideJawR, mustache);
+
+      if (config.beardAccentColor !== undefined) {
+        const tintMat = mat(config.beardAccentColor, 0.88);
+        const chinTint = new THREE.Mesh(
+          new THREE.BoxGeometry(0.15 * headScale, 0.052 * headScale, 0.022 * headScale),
+          tintMat,
+        );
+        chinTint.name = 'NpcBeardTint';
+        chinTint.position.set(0, 0.038 * headScale, 0.164 * headScale);
+        const cheekTintL = new THREE.Mesh(
+          new THREE.BoxGeometry(0.024 * headScale, 0.065 * headScale, 0.08 * headScale),
+          tintMat,
+        );
+        cheekTintL.position.set(0.162 * headScale, 0.072 * headScale, 0.08 * headScale);
+        const cheekTintR = cheekTintL.clone();
+        cheekTintR.position.x = -0.162 * headScale;
+        beard.add(chinTint, cheekTintL, cheekTintR);
+      }
+
+      headGroup.add(beard);
+    }
+
+    if (config.kippahColor !== undefined) {
+      const kippahMat = mat(config.kippahColor, 0.82);
+      const kippah = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.075 * headScale, 0.115 * headScale, 0.042 * headScale, 8),
+        kippahMat,
+      );
+      kippah.name = 'NpcKippah';
+      kippah.position.set(0, 0.425 * headScale, -0.045 * headScale);
+      kippah.rotation.x = -0.16;
+      headGroup.add(kippah);
+    }
   }
 
   root.traverse((obj) => {
@@ -222,5 +365,6 @@ export function createNpcModel(
     leftLeg,
     rightLeg,
     highlightRing,
+    heightScale: hScale,
   };
 }
