@@ -11,7 +11,7 @@ export type ObjectiveType =
   | 'activate_switch'
   | 'complete_minigame';
 
-export type DynamicTargetKey = 'm2_cart' | 'm2_clipboard' | 'm4_forklift' | 'm6_ball';
+export type DynamicTargetKey = 'm2_cart' | 'm2_clipboard' | 'm4_forklift' | 'm5_suspect' | 'm6_ball';
 
 export interface InvestigationState {
   spokeTo: ReadonlySet<string>;

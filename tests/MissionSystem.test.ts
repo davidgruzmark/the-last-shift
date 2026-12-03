@@ -214,10 +214,20 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
     maya.onInteract();
     while (dialogue.isActive()) dialogue.advance();
 
-    // Clue bag search hides marker
+    // Live suspect tail begins on Floor 1; discreet distance (6m back) advances suspect into Checkout
+    expect(mm.getActiveObjective()?.id).toBe('m5-tail-suspect');
+    for (let i = 0; i < 120; i++) {
+      const suspectPos = mm.getCurrentMarkerPosition()!;
+      const followPos = new THREE.Vector3(suspectPos.x, 0, suspectPos.z - 6.0);
+      props.update(0.05, followPos);
+      mm.update(0.05, followPos);
+      if (mm.getActiveObjective()?.id === 'm5-inspect-bag-clue') break;
+    }
+
+    // Confrontation / clue bag search hides marker
     expect(mm.getActiveObjective()?.id).toBe('m5-inspect-bag-clue');
     expect(mm.getCurrentMarkerPosition()).toBeNull();
-    mm.notifyInteract('m5-clue-bag');
+    mm.notifyInteract('m5-suspect-confront');
     while (dialogue.isActive()) dialogue.advance();
 
     // Perfume bottle search hides marker until recovered

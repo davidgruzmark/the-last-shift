@@ -231,6 +231,9 @@ export class GameEngine {
     this.missionManager.setDynamicTravelGetter((key) =>
       this.missionProps.getDynamicTravelDistance(key),
     );
+    this.missionManager.setDynamicStatusTextGetter((key) =>
+      this.missionProps.getDynamicStatusText(key),
+    );
     this.scene.add(this.missionProps.group);
     this.scene.add(this.objectiveMarker.group);
 
@@ -340,11 +343,17 @@ export class GameEngine {
   start(): void {
     this.lastTime = performance.now();
     this.rafId = requestAnimationFrame(this.loop);
-    const qaM6 =
-      import.meta.env.DEV &&
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('qa') === 'm6';
-    this.missionManager.startCampaign(0);
+    const params =
+      import.meta.env.DEV && typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search)
+        : null;
+    const qaM6 = params?.get('qa') === 'm6';
+    const qaMissionRaw = params ? Number(params.get('qaMission')) : NaN;
+    const startIdx =
+      Number.isInteger(qaMissionRaw) && qaMissionRaw >= 1 && qaMissionRaw <= 5
+        ? qaMissionRaw - 1
+        : 0;
+    this.missionManager.startCampaign(startIdx);
     if (qaM6) {
       this.playerController.position.set(
         FOOTBALL_PITCH_BOUNDS.minX - 0.9,
@@ -746,7 +755,7 @@ export class GameEngine {
       const playerDt = PHYSICS_STEP * playerScale;
 
       // Advance moving mission obstacles/colliders, Control Room guards & animated escalators
-      this.missionProps.update(worldDt);
+      this.missionProps.update(worldDt, this.playerController.position);
       this.staffingSystem.update(worldDt);
       this.worldManager.update(worldDt);
       this.footballMiniGame.update(

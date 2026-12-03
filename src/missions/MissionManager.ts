@@ -46,6 +46,8 @@ export class MissionManager {
   private deferredAction: (() => void) | null = null;
   private dynamicMarkerResolver?: (obj: MissionObjectiveDef) => THREE.Vector3 | null;
   private dynamicTravelGetter?: (key: string) => number;
+  private dynamicStatusTextGetter?: (key: string) => string | null;
+  private lastEmittedTailStatus = '';
 
   constructor(
     missions: readonly MissionDefinition[],
@@ -78,6 +80,10 @@ export class MissionManager {
 
   setDynamicTravelGetter(getter: (key: string) => number): void {
     this.dynamicTravelGetter = getter;
+  }
+
+  setDynamicStatusTextGetter(getter: (key: string) => string | null): void {
+    this.dynamicStatusTextGetter = getter;
   }
 
   startCampaign(startIndex = 0): void {
@@ -141,7 +147,13 @@ export class MissionManager {
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
     let progressText = '';
-    if (obj?.targetIds) {
+    if (obj?.dynamicTargetKey && this.dynamicStatusTextGetter) {
+      const customStatus = this.dynamicStatusTextGetter(obj.dynamicTargetKey);
+      if (customStatus) {
+        progressText = customStatus;
+      }
+    }
+    if (!progressText && obj?.targetIds) {
       const needed = obj.requiredCount ?? obj.targetIds.length;
       if (needed > 1) {
         const doneCount = Math.min(
@@ -193,6 +205,13 @@ export class MissionManager {
       }
 
       if (obj.dynamicTargetKey && this.dynamicMarkerResolver) {
+        const prevSnapProgress = this.lastEmittedTailStatus;
+        const currSnapProgress =
+          this.dynamicStatusTextGetter?.(obj.dynamicTargetKey) ?? '';
+        if (currSnapProgress !== prevSnapProgress) {
+          this.lastEmittedTailStatus = currSnapProgress;
+          this.emitState();
+        }
         if (
           obj.minTravelDistance !== undefined &&
           (this.dynamicTravelGetter?.(obj.dynamicTargetKey) ?? 0) < obj.minTravelDistance
@@ -305,6 +324,20 @@ export class MissionManager {
       if (this.getActiveObjective()?.id === 'm4-pull-emergency-switch') {
         this.completeCurrentObjective();
       }
+      return;
+    }
+
+    if (mission.id === 'mission-05' && targetId === 'm5-suspect-confront') {
+      if (obj.id === 'm5-tail-suspect') {
+        const bagIdx = mission.objectives.findIndex((o) => o.id === 'm5-inspect-bag-clue');
+        if (bagIdx >= 0) {
+          this.objectiveIndex = bagIdx;
+          this.setupObjectiveHooks();
+        }
+      }
+      if (this.getActiveObjective()?.id === 'm5-inspect-bag-clue') {
+        this.completeCurrentObjective();
+      }
     }
   }
 
@@ -344,6 +377,20 @@ export class MissionManager {
           this.clearAllNpcOverrides();
           this.completedSubTargets.clear();
           this.objectiveIndex = idx;
+          this.completeCurrentObjective();
+        }
+      }
+    }
+
+    // Mission 05: Confronting the suspect OR inspecting his dropped scented IKEA bag advances to bottle recovery
+    if (mission.id === 'mission-05') {
+      if (
+        (targetId === 'm5-suspect-confront' || targetId === 'm5-clue-bag') &&
+        (obj.id === 'm5-tail-suspect' || obj.id === 'm5-inspect-bag-clue')
+      ) {
+        const bagIdx = mission.objectives.findIndex((o) => o.id === 'm5-inspect-bag-clue');
+        if (bagIdx >= 0) {
+          this.objectiveIndex = bagIdx;
           this.completeCurrentObjective();
         }
       }

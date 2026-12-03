@@ -179,7 +179,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     const m5DannyAfter = sB.dialogue.getCurrentLine()?.text ?? '';
     expect(m5DannyAfter).toContain('Maya');
     while (sB.dialogue.isActive()) sB.dialogue.advance();
-    expect(sB.mm.getActiveObjective()?.id).toBe('m5-inspect-bag-clue');
+    expect(sB.mm.getActiveObjective()?.id).toBe('m5-tail-suspect');
   });
 
   it('2. hides future mission props during early missions and persists completed world changes cleanly', () => {
@@ -254,6 +254,14 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     while (s.dialogue.isActive()) s.dialogue.advance();
     s.danny.onInteract();
     while (s.dialogue.isActive()) s.dialogue.advance();
+    expect(s.mm.getActiveObjective()?.id).toBe('m5-tail-suspect');
+    for (let i = 0; i < 120; i++) {
+      const suspectPos = s.mm.getCurrentMarkerPosition()!;
+      const followPos = new THREE.Vector3(suspectPos.x, 0, suspectPos.z - 6.0);
+      s.props.update(0.05, followPos);
+      s.mm.update(0.05, followPos);
+      if (s.mm.getActiveObjective()?.id === 'm5-inspect-bag-clue') break;
+    }
     s.props.update(0.05);
     expect(byName('MissionProp_m5-clue-bag').visible).toBe(true);
     expect(byName('MissionProp_m5-jpg-le-male-bottle').visible).toBe(false);

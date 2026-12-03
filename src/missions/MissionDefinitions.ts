@@ -542,15 +542,31 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm5-interview-witnesses',
         type: 'talk_npc',
-        title: 'Interview Showroom witnesses Danny and Maya',
+        title: 'Question 2 witnesses (Danny, Maya, or Lior in Checkout)',
         titleKey: 'm5.obj.witnesses',
         requiredCount: 2,
-        targetIds: ['employee-danny', 'employee-maya'],
+        onCompleteEvent: 'm5_start_tail',
+        targetIds: ['employee-danny', 'employee-maya', 'friend-lior'],
         targetNpcPositions: {
           'employee-danny': WORLD_ANCHORS.showroom.danny.position.clone(),
           'employee-maya': WORLD_ANCHORS.showroom.maya.position.clone(),
+          'friend-lior': WORLD_ANCHORS.friends.lior.position.clone(),
         },
         npcDialogues: {
+          'friend-lior': [
+            {
+              speaker: 'LIOR',
+              speakerKey: 'speaker.LIOR',
+              text: 'Bro, that cloud of sweet cardamom-vanilla definitely is not my Jimmy Choo Man—a jittery guy in a bright yellow hoodie is sneaking around Market Hall clutching a blue IKEA bag!',
+              textKey: 'm5.lior.1',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Yellow hoodie with a blue IKEA bag in Market Hall—if I tail him discreetly, he will lead me straight to the stashed bottle.',
+              textKey: 'm5.lior.2',
+            },
+          ],
           'employee-danny': [
             {
               speaker: 'DANNY (SHOWROOM)',
@@ -656,9 +672,20 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         },
       },
       {
+        id: 'm5-tail-suspect',
+        type: 'reach_location',
+        title: 'Discreetly tail the Yellow-Hoodie Suspect on Floor 1 (keep 3m–16m back)',
+        titleKey: 'm5.obj.tail',
+        dynamicTargetKey: 'm5_suspect',
+        chaseDistance: 17.5,
+        minTravelDistance: 10.5,
+        targetPos: new THREE.Vector3(18.2, 0, 5.5),
+        floor: 1,
+      },
+      {
         id: 'm5-inspect-bag-clue',
         type: 'interact',
-        title: 'Search the Checkout Hall for cologne clues',
+        title: 'Confront the Cologne Suspect ([E] / warning shot) or check his dropped bag',
         titleKey: 'm5.obj.bag',
         hideMarker: true,
         targetId: 'm5-clue-bag',
@@ -671,13 +698,13 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'A blue IKEA bag soaked in Le Male Le Parfum... and a break-shift sticky note tucked inside:',
+              text: 'Busted! A blue IKEA bag soaked in Le Male Le Parfum and a full confession:',
               textKey: 'm5.bagDone.1',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: '"Stashed the JPG Le Male bottle behind East Checkout Lane 4 until break time." Busted!',
+              text: '"Stashed the JPG Le Male bottle behind East Checkout Lane 4 until break time." Let us go grab it!',
               textKey: 'm5.bagDone.2',
             },
           ],

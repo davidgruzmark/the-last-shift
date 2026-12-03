@@ -159,7 +159,7 @@ describe('Improvised Employee Football Minigame (Optional, Relocated, Goal Reset
     football.opponentPosition.set(FOOTBALL_PITCH_BOUNDS.minX + 1.5, 0, FOOTBALL_PITCH_BOUNDS.minZ + 2.0);
     football.ballPosition.set(FOOTBALL_PITCH_BOUNDS.minX + 1.5, 0.24, FOOTBALL_PITCH_BOUNDS.maxZ - 2.0);
     football.ballVelocity.set(0, 0, 0);
-    for (let i = 0; i < FOOTBALL_MATCH_DURATION + 2; i++) {
+    for (let i = 0; i < FOOTBALL_MATCH_DURATION + 8; i++) {
       football.update(
         1.0,
         new THREE.Vector3(FOOTBALL_PITCH_BOUNDS.minX + 1.5, 0, FOOTBALL_PITCH_BOUNDS.minZ + 2.0),

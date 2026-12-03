@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createPitchConeMesh } from '../assets/collectibles/FootballModel';
+import { createNpcModel, type NpcModelResult } from '../assets/characters/NpcModel';
 import {
   createJpgLeMaleBottle,
   type PerfumeBottleRig,
@@ -213,10 +214,27 @@ export class MissionPropsController {
   private forkliftTravelDist = 0;
   private beaconTimer = 0;
 
-  // M05 Perfume Heist props & Midnight Noir pickup animation
+  // M05 Perfume Heist props, live Yellow-Hoodie Cologne Suspect tail & JPG Le Male pickup animation
   private readonly m5EmptyDisplayProp: SimpleMissionProp;
   private readonly m5TippedCard: THREE.Mesh;
+  private readonly m5ScentMotes: THREE.Mesh[] = [];
   private readonly m5ClueBagProp: SimpleMissionProp;
+  private readonly m5SuspectRig: NpcModelResult;
+  private readonly m5SuspectBag: THREE.Group;
+  private readonly m5SuspectConfrontProp: SimpleMissionProp;
+  private readonly m5SuspectWaypoints = [
+    new THREE.Vector3(18.2, 0, 5.5),
+    new THREE.Vector3(18.2, 0, 12.8),
+    new THREE.Vector3(19.5, 0, 16.5),
+    new THREE.Vector3(23.5, 0, 21.4),
+    new THREE.Vector3(28.2, 0, 21.6),
+  ];
+  private m5SuspectWpIdx = 1;
+  private m5SuspectState: 'hidden' | 'tailing' | 'cornered' | 'surrendered' = 'hidden';
+  private m5SuspectTravelDist = 0;
+  private m5SuspectTooClose = false;
+  private m5SuspectWalkPhase = 0;
+  private m5BagDropped = false;
   private readonly m5PerfumeBottleProp: SimpleMissionProp;
   private readonly m5BottleRig: PerfumeBottleRig;
   private m5BottleCollected = false;
@@ -579,6 +597,18 @@ export class MissionPropsController {
     this.m5TippedCard = tippedCard;
     displayVisual.add(pedBase, goldTrim, velvetPad, tippedCard);
 
+    const moteMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0.62,
+    });
+    for (let i = 0; i < 6; i++) {
+      const mote = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), moteMat);
+      mote.position.set(Math.cos(i * 1.05) * 0.22, 1.2 + (i % 3) * 0.18, Math.sin(i * 1.05) * 0.22);
+      displayVisual.add(mote);
+      this.m5ScentMotes.push(mote);
+    }
+
     this.m5EmptyDisplayProp = new SimpleMissionProp({
       id: 'm5-empty-display',
       type: 'interact',
@@ -611,10 +641,45 @@ export class MissionPropsController {
       promptText: 'PRESS E TO INSPECT IKEA BAG',
       radius: 2.8,
       mesh: bagVisual,
-      isEligible: () => this.missions.getActiveObjective()?.id === 'm5-inspect-bag-clue',
+      isEligible: () => {
+        const objId = this.missions.getActiveObjective()?.id;
+        return objId === 'm5-tail-suspect' || objId === 'm5-inspect-bag-clue';
+      },
       onTrigger: () => {
         this.m5ClueBagProp.setVisible(false);
         this.missions.notifyInteract('m5-clue-bag');
+      },
+    });
+
+    // Articulated Yellow-Hoodie Cologne Suspect for live discreet Floor 1 tailing & confrontation
+    this.m5SuspectRig = createNpcModel(palette, {
+      skinColor: 0xe5b899,
+      hairColor: 0x1c1917,
+      shirtColor: 0xfacc15,
+      pantsColor: 0x1e293b,
+      casual: true,
+    });
+    this.m5SuspectBag = new THREE.Group();
+    const miniBag = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.18), palette.ikeaBlue);
+    miniBag.position.set(0, -0.52, 0.06);
+    this.m5SuspectBag.add(miniBag);
+    this.m5SuspectRig.leftArm.add(this.m5SuspectBag);
+
+    this.m5SuspectConfrontProp = new SimpleMissionProp({
+      id: 'm5-suspect-confront',
+      type: 'interact',
+      position: this.m5SuspectWaypoints[0],
+      floor: 1,
+      promptText: 'PRESS E TO CONFRONT COLOGNE SUSPECT',
+      radius: 3.1,
+      mesh: this.m5SuspectRig.root,
+      isEligible: () =>
+        this.m5SuspectState === 'cornered' &&
+        this.missions.getActiveObjective()?.id === 'm5-inspect-bag-clue',
+      onTrigger: () => {
+        this.m5SuspectState = 'surrendered';
+        this.m5SuspectConfrontProp.setPassiveDisplay(true);
+        this.missions.notifyInteract('m5-suspect-confront');
       },
     });
 
@@ -656,6 +721,7 @@ export class MissionPropsController {
       this.forkliftInspectProp,
       this.m5EmptyDisplayProp,
       this.m5ClueBagProp,
+      this.m5SuspectConfrontProp,
       this.m5PerfumeBottleProp,
     ];
     for (const prop of allProps) {
@@ -743,6 +809,27 @@ export class MissionPropsController {
       onShotHit: () => {
         this.missions.notifyRangedTargetHit('m4-emergency-switch');
         return { notice: i18n.t('m4.shotCutoff') };
+      },
+    });
+
+    // 4. M05 Yellow-Hoodie Cologne Suspect non-lethal firearm warning / apprehension
+    this.shootableTargets.push({
+      id: 'm5-suspect-target',
+      radius: 0.55,
+      height: 1.75,
+      isShootable: () =>
+        this.m5SuspectState === 'tailing' || this.m5SuspectState === 'cornered',
+      getWorldCenter: () => {
+        const p = this.m5SuspectConfrontProp.getWorldPosition();
+        return new THREE.Vector3(p.x, 0.88, p.z);
+      },
+      onShotHit: () => {
+        this.m5SuspectState = 'surrendered';
+        this.m5BagDropped = true;
+        this.m5SuspectBag.visible = false;
+        this.m5SuspectConfrontProp.setPassiveDisplay(true);
+        this.missions.notifyRangedTargetHit('m5-suspect-confront');
+        return { notice: i18n.t('m5.shotSurrender') };
       },
     });
   }
@@ -841,7 +928,36 @@ export class MissionPropsController {
         this.m5EmptyDisplayProp.setVisible(false);
       }
 
-      this.m5ClueBagProp.setVisible(m5 && objId === 'm5-inspect-bag-clue');
+      this.m5ClueBagProp.setVisible(
+        m5 &&
+          (objId === 'm5-inspect-bag-clue' ||
+            (objId === 'm5-tail-suspect' && this.m5BagDropped)),
+      );
+
+      if (!m5) {
+        this.m5SuspectState = 'hidden';
+        this.m5SuspectConfrontProp.setVisible(false);
+      } else if (objId === 'm5-tail-suspect') {
+        if (this.m5SuspectState === 'hidden') {
+          this.startM5SuspectTail();
+        }
+        this.m5SuspectConfrontProp.setPassiveDisplay(true);
+      } else if (objId === 'm5-inspect-bag-clue') {
+        if (this.m5SuspectState !== 'surrendered') {
+          this.m5SuspectState = 'cornered';
+          this.m5SuspectConfrontProp.setPosition(
+            this.m5SuspectWaypoints[this.m5SuspectWaypoints.length - 1],
+          );
+          this.m5SuspectConfrontProp.setVisible(true);
+        } else {
+          this.m5SuspectConfrontProp.setPassiveDisplay(true);
+        }
+      } else if (objId === 'm5-recover-perfume' || objId === 'm5-report-back') {
+        if (this.m5SuspectState === 'surrendered' || this.m5SuspectState === 'cornered') {
+          this.m5SuspectState = 'surrendered';
+          this.m5SuspectConfrontProp.setPassiveDisplay(true);
+        }
+      }
     });
   }
 
@@ -853,6 +969,8 @@ export class MissionPropsController {
         return this.cartClipboardProp.getWorldPosition().clone();
       case 'm4_forklift':
         return this.forkliftGroup.position.clone();
+      case 'm5_suspect':
+        return this.m5SuspectConfrontProp.getWorldPosition().clone();
       default:
         return obj.targetPos ?? null;
     }
@@ -861,7 +979,28 @@ export class MissionPropsController {
   getDynamicTravelDistance(key: string): number {
     if (key === 'm2_cart') return this.cartTravelDist;
     if (key === 'm4_forklift') return this.forkliftTravelDist;
+    if (key === 'm5_suspect') return this.m5SuspectTravelDist;
     return 0;
+  }
+
+  getDynamicStatusText(key: string): string | null {
+    if (key !== 'm5_suspect') return null;
+    if (this.m5SuspectTooClose) {
+      return i18n.t('m5.tailTooClose');
+    }
+    const pct = Math.min(100, Math.round((this.m5SuspectTravelDist / 10.5) * 100));
+    return `${pct}%`;
+  }
+
+  private startM5SuspectTail(): void {
+    this.m5SuspectState = 'tailing';
+    this.m5SuspectWpIdx = 1;
+    this.m5SuspectTravelDist = 0;
+    this.m5SuspectTooClose = false;
+    this.m5BagDropped = false;
+    this.m5SuspectBag.visible = true;
+    this.m5SuspectConfrontProp.setPosition(this.m5SuspectWaypoints[0]);
+    this.m5SuspectConfrontProp.setPassiveDisplay(true);
   }
 
   handleScriptEvent(eventId: string): void {
@@ -931,10 +1070,15 @@ export class MissionPropsController {
       this.forkliftBeaconMat.emissive.setHex(0x2ecc71);
       this.forkliftBeaconMat.emissiveIntensity = 1.0;
       this.progression.setFlag('m4_stop_forklift', true);
+      return;
+    }
+
+    if (eventId === 'm5_start_tail') {
+      this.startM5SuspectTail();
     }
   }
 
-  update(dt: number): void {
+  update(dt: number, playerPos?: THREE.Vector3): void {
     const activeMission = this.missions.getActiveMission();
     const activeObj = this.missions.getActiveObjective();
     const snap = this.missions.getSnapshot();
@@ -970,6 +1114,89 @@ export class MissionPropsController {
       const spinObj = this.missingWatchProp.meshGroup.getObjectByName('m3-daytona-spin-group');
       if (spinObj) {
         spinObj.rotation.y += dt * 2.0;
+      }
+    }
+
+    if (this.m5EmptyDisplayProp.meshGroup.visible && mId === 'mission-05') {
+      const tNow = this.beaconTimer + dt * 2.4;
+      this.beaconTimer = tNow;
+      this.m5ScentMotes.forEach((mote, idx) => {
+        const ang = tNow * 1.5 + idx * 1.05;
+        mote.position.set(
+          Math.cos(ang) * 0.25,
+          1.16 + ((tNow * 0.35 + idx * 0.16) % 0.55),
+          Math.sin(ang) * 0.25,
+        );
+      });
+    }
+
+    // Live M05 Yellow-Hoodie Cologne Suspect discreet tail & surrender animation
+    if (mId === 'mission-05' && this.m5SuspectState !== 'hidden') {
+      const sPos = this.m5SuspectConfrontProp.getWorldPosition().clone();
+      if (this.m5SuspectState === 'surrendered') {
+        const k = 1 - Math.exp(-14 * dt);
+        this.m5SuspectRig.hips.position.y += (0.68 - this.m5SuspectRig.hips.position.y) * k;
+        this.m5SuspectRig.leftArm.rotation.x += (-2.65 - this.m5SuspectRig.leftArm.rotation.x) * k;
+        this.m5SuspectRig.rightArm.rotation.x += (-2.65 - this.m5SuspectRig.rightArm.rotation.x) * k;
+        this.m5SuspectRig.leftLeg.rotation.x += (0 - this.m5SuspectRig.leftLeg.rotation.x) * k;
+        this.m5SuspectRig.rightLeg.rotation.x += (0 - this.m5SuspectRig.rightLeg.rotation.x) * k;
+      } else if (this.m5SuspectState === 'tailing' && playerPos) {
+        const onFloor1 = playerPos.y < 3.0;
+        const dist = Math.hypot(playerPos.x - sPos.x, playerPos.z - sPos.z);
+        this.m5SuspectTooClose = onFloor1 && dist < 2.35;
+
+        if (onFloor1 && dist >= 2.35 && dist <= 16.5) {
+          const wp = this.m5SuspectWaypoints[
+            Math.min(this.m5SuspectWpIdx, this.m5SuspectWaypoints.length - 1)
+          ];
+          const dx = wp.x - sPos.x;
+          const dz = wp.z - sPos.z;
+          const segDist = Math.hypot(dx, dz);
+          const speed = 2.65;
+          const step = speed * dt;
+          if (segDist <= step + 0.05) {
+            this.m5SuspectTravelDist += segDist;
+            sPos.copy(wp);
+            if (this.m5SuspectWpIdx === 2 && !this.m5BagDropped) {
+              this.m5BagDropped = true;
+              this.m5SuspectBag.visible = false;
+              this.m5ClueBagProp.setVisible(true);
+            }
+            if (this.m5SuspectWpIdx + 1 < this.m5SuspectWaypoints.length) {
+              this.m5SuspectWpIdx += 1;
+            }
+          } else {
+            sPos.x += (dx / segDist) * step;
+            sPos.z += (dz / segDist) * step;
+            this.m5SuspectTravelDist += step;
+            this.m5SuspectRig.root.rotation.y = Math.atan2(dx, dz);
+          }
+          this.m5SuspectConfrontProp.setPosition(sPos);
+
+          this.m5SuspectWalkPhase += speed * dt * 4.4;
+          const sw = Math.sin(this.m5SuspectWalkPhase);
+          this.m5SuspectRig.hips.position.y = 0.78 + Math.abs(Math.cos(this.m5SuspectWalkPhase)) * 0.04;
+          this.m5SuspectRig.leftLeg.rotation.x = sw * 0.58;
+          this.m5SuspectRig.rightLeg.rotation.x = -sw * 0.58;
+          this.m5SuspectRig.leftArm.rotation.x = -0.35 - sw * 0.2;
+          this.m5SuspectRig.rightArm.rotation.x = sw * 0.45;
+          this.m5SuspectRig.headGroup.rotation.y = Math.sin(this.m5SuspectWalkPhase * 0.65) * 0.45;
+        } else {
+          // Freeze & look innocent if Kfir gets too close or hasn't reached Floor 1 yet
+          this.m5SuspectWalkPhase += dt * 2.5;
+          this.m5SuspectRig.leftLeg.rotation.x = 0;
+          this.m5SuspectRig.rightLeg.rotation.x = 0;
+          this.m5SuspectRig.leftArm.rotation.x = this.m5SuspectTooClose ? 0.35 : -0.25;
+          this.m5SuspectRig.rightArm.rotation.x = 0.05;
+          this.m5SuspectRig.headGroup.rotation.y = Math.sin(this.m5SuspectWalkPhase) * 0.55;
+        }
+      } else if (this.m5SuspectState === 'cornered') {
+        this.m5SuspectWalkPhase += dt * 3.0;
+        this.m5SuspectRig.leftLeg.rotation.x = 0;
+        this.m5SuspectRig.rightLeg.rotation.x = 0;
+        this.m5SuspectRig.leftArm.rotation.x = -0.45;
+        this.m5SuspectRig.rightArm.rotation.x = -0.45;
+        this.m5SuspectRig.headGroup.rotation.y = Math.sin(this.m5SuspectWalkPhase) * 0.4;
       }
     }
 

@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { createKfirModel } from '../src/assets/characters/KfirModel';
 import { bindContextAwareNpcDialogues } from '../src/config/worldInteractions';
+import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { InteractionManager } from '../src/interaction/InteractionManager';
 import { CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
+import { MissionPropsController } from '../src/missions/MissionPropsController';
 import { DialogueManager } from '../src/npcs/DialogueManager';
 import { PlayerAnimation } from '../src/player/PlayerAnimation';
 import { PhoneManager } from '../src/ui/PhoneManager';
@@ -255,5 +257,157 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     expect(propShot.hitType).toBe('prop');
     for (let i = 0; i < 30; i++) dynamicProps.update(1 / 60, []);
     expect(cone.position.z).toBeGreaterThan(startZ + 0.3);
+  });
+
+  it('integrates firearm agency, CCTV leads, Friends, and live discreet suspect tailing across M02-M05', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const bus = new EventBus<GameEvents>();
+    const dialogue = new DialogueManager(bus);
+    const phone = new PhoneManager(bus, false);
+    const interactions = new InteractionManager(bus, collision);
+    const world = new WorldManager(assets, collision, []);
+    const handles = world.populateInteractions(interactions, dialogue, bus);
+
+    const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, handles.collectibles);
+    mm.registerNpcs(handles.npcs);
+    const props = new MissionPropsController(world.palette, interactions, mm, collision);
+    mm.setDynamicMarkerResolver((obj) => props.getDynamicMarkerPosition(obj));
+    mm.setDynamicTravelGetter((key) => props.getDynamicTravelDistance(key));
+    mm.setDynamicStatusTextGetter((key) => props.getDynamicStatusText(key));
+    bus.on('mission:scriptEvent', ({ eventId }) => props.handleScriptEvent(eventId));
+
+    const hitscan = new HitscanSystem(collision);
+
+    // 1. Start at M02 -> shoot the runaway cart's brake latch from range!
+    mm.startCampaign(1);
+    expect(mm.getActiveMission()?.id).toBe('mission-02');
+    mm.update(0.016, new THREE.Vector3(17.5, 0, -18.2));
+    expect(mm.getActiveObjective()?.id).toBe('m2-follow-cart');
+    props.update(0.2);
+
+    const cartCenter = props
+      .getShootableTargets()
+      .find((t) => t.id === 'm2-runaway-cart-latch')!
+      .getWorldCenter();
+    const m2Shot = hitscan.fireShot(
+      new THREE.Vector3(cartCenter.x, 0.75, cartCenter.z + 6.0),
+      new THREE.Vector3(0, 0, -1),
+      new THREE.Vector3(cartCenter.x, 0.75, cartCenter.z + 5.6),
+      handles.npcs,
+      undefined,
+      props.getShootableTargets(),
+    );
+    expect(m2Shot.hitType).toBe('target');
+    expect(m2Shot.targetId).toBe('m2-runaway-cart-latch');
+    for (let i = 0; i < 40; i++) props.update(0.05);
+    expect(mm.getActiveObjective()?.id).toBe('m2-investigate-cause');
+    mm.notifyInteract('m2-cart-clipboard');
+    while (dialogue.isActive()) dialogue.advance();
+    mm.continueAfterCompletion();
+
+    // 2. M03 -> Check CAM 01 (1/2 leads) + talk to Mor on Floor 2 (2/2 leads) + David hint in Restaurant
+    expect(mm.getActiveMission()?.id).toBe('mission-03');
+    mm.notifyCameraInspected(0); // CAM 01 Showroom & Restaurant feed!
+    expect(mm.getActiveObjective()?.id).toBe('m3-gather-clues');
+    expect(mm.getSnapshot().progressText).toBe('1/2');
+
+    const mor = handles.npcs.find((n) => n.id === 'friend-mor')!;
+    mor.onInteract();
+    expect(dialogue.getCurrentLine()?.text).toContain('MALM');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m3-inspect-watch-box');
+
+    const david = handles.npcs.find((n) => n.id === 'friend-david')!;
+    david.onInteract();
+    expect(dialogue.getCurrentLine()?.text).toContain('meatball counter');
+    dialogue.close();
+
+    mm.notifyInteract('m3-watch-box-clue');
+    while (dialogue.isActive()) dialogue.advance();
+    mm.notifyInteract('m3-missing-watch');
+    const danny = handles.npcs.find((n) => n.id === 'employee-danny')!;
+    danny.onInteract();
+    while (dialogue.isActive()) dialogue.advance();
+    mm.continueAfterCompletion();
+
+    // 3. M04 -> Shoot North Wall red emergency fuse box from across aisle!
+    expect(mm.getActiveMission()?.id).toBe('mission-04');
+    mm.update(0.016, new THREE.Vector3(21.0, 0, -17.5));
+    props.update(0.2);
+    const swPos = WORLD_ANCHORS.warehouse.m4EmergencySwitch.position;
+    const m4Shot = hitscan.fireShot(
+      new THREE.Vector3(swPos.x, 1.0, swPos.z + 9.0),
+      new THREE.Vector3(0, 0, -1),
+      new THREE.Vector3(swPos.x, 1.0, swPos.z + 8.5),
+      handles.npcs,
+      undefined,
+      props.getShootableTargets(),
+    );
+    expect(m4Shot.hitType).toBe('target');
+    expect(m4Shot.targetId).toBe('m4-emergency-cutoff');
+    expect(mm.getActiveObjective()?.id).toBe('m4-confirm-stopped');
+    for (let i = 0; i < 45; i++) props.update(0.05);
+    mm.notifyInteract('m4-forklift-inspect');
+    while (dialogue.isActive()) dialogue.advance();
+    mm.continueAfterCompletion();
+
+    // 4. M05 -> Question Lior + Maya -> discreet live tail (too-close pause + sweet-spot progress) -> firearm warning surrender!
+    expect(mm.getActiveMission()?.id).toBe('mission-05');
+    phone.declineCall();
+    mm.update(0.016, WORLD_ANCHORS.showroom.m5Reach.position.clone(), {
+      committedFloor: 2,
+      onTransition: false,
+      lastGroundedPos: WORLD_ANCHORS.showroom.m5Reach.position.clone(),
+      lastGroundedFloor: 2,
+      supportingSurfaceId: 'f2-slab-west',
+    });
+    mm.notifyInteract('m5-empty-display');
+    while (dialogue.isActive()) dialogue.advance();
+
+    const lior = handles.npcs.find((n) => n.id === 'friend-lior')!;
+    const maya = handles.npcs.find((n) => n.id === 'employee-maya')!;
+    lior.onInteract();
+    expect(dialogue.getCurrentLine()?.text).toContain('Jimmy Choo');
+    while (dialogue.isActive()) dialogue.advance();
+    maya.onInteract();
+    while (dialogue.isActive()) dialogue.advance();
+
+    expect(mm.getActiveObjective()?.id).toBe('m5-tail-suspect');
+    const initialSuspectPos = mm.getCurrentMarkerPosition()!.clone();
+
+    // Crowding < 2.35m freezes suspect & sets TOO CLOSE status
+    props.update(0.2, new THREE.Vector3(initialSuspectPos.x, 0, initialSuspectPos.z - 1.0));
+    mm.update(0.05, new THREE.Vector3(initialSuspectPos.x, 0, initialSuspectPos.z - 1.0));
+    expect(mm.getCurrentMarkerPosition()!.distanceTo(initialSuspectPos)).toBeLessThan(0.01);
+    expect(mm.getSnapshot().progressText).toContain('TOO CLOSE');
+
+    // Backing off to 6m lets suspect sneak into Checkout Hall -> completes tail
+    for (let i = 0; i < 120; i++) {
+      const sp = mm.getCurrentMarkerPosition()!;
+      const tailPos = new THREE.Vector3(sp.x, 0, sp.z - 6.0);
+      props.update(0.05, tailPos);
+      mm.update(0.05, tailPos);
+      if (mm.getActiveObjective()?.id === 'm5-inspect-bag-clue') break;
+    }
+    expect(mm.getActiveObjective()?.id).toBe('m5-inspect-bag-clue');
+
+    // Fire warning shot at cornered suspect -> surrenders & unlocks bottle recovery!
+    const corneredCenter = props
+      .getShootableTargets()
+      .find((t) => t.id === 'm5-suspect-target')!
+      .getWorldCenter();
+    const m5Shot = hitscan.fireShot(
+      new THREE.Vector3(corneredCenter.x - 4.0, 1.0, corneredCenter.z),
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(corneredCenter.x - 3.6, 1.0, corneredCenter.z),
+      handles.npcs,
+      undefined,
+      props.getShootableTargets(),
+    );
+    expect(m5Shot.hitType).toBe('target');
+    expect(m5Shot.targetId).toBe('m5-suspect-target');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m5-recover-perfume');
   });
 });
