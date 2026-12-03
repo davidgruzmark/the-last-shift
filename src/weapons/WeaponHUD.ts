@@ -73,8 +73,6 @@ export class WeaponHUD {
     this.crosshairEl.classList.toggle('hit', s.hitMarker);
     this.badgeEl.classList.toggle('hidden', !s.drawn);
 
-    if (!s.drawn) return;
-
     const nameEl = this.badgeEl.querySelector('#weapon-name-label')!;
     const ammoEl = this.badgeEl.querySelector('#weapon-ammo-label')!;
     const subEl = this.badgeEl.querySelector('#weapon-sub-label')!;
