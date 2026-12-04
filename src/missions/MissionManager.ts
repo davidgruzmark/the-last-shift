@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { sfx } from '../audio/SoundEffects';
 import type { CollectibleManager } from '../collectibles/CollectibleManager';
 import type { EventBus, GameEvents } from '../core/EventBus';
+import type { CampaignSaveData } from '../core/SaveManager';
 import { i18n } from '../i18n/LocalizationManager';
 import type { DialogueManager } from '../npcs/DialogueManager';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
@@ -43,10 +45,12 @@ export class MissionManager {
   private money = 0;
   private readonly completedMissionIds = new Set<string>();
   private readonly completedSubTargets = new Set<string>();
+  private readonly grantedRewardItemIds = new Set<string>();
   private deferredAction: (() => void) | null = null;
   private dynamicMarkerResolver?: (obj: MissionObjectiveDef) => THREE.Vector3 | null;
   private dynamicTravelGetter?: (key: string) => number;
   private dynamicStatusTextGetter?: (key: string) => string | null;
+  private onStatePersist?: () => void;
   private lastEmittedTailStatus = '';
 
   constructor(
@@ -84,6 +88,109 @@ export class MissionManager {
 
   setDynamicStatusTextGetter(getter: (key: string) => string | null): void {
     this.dynamicStatusTextGetter = getter;
+  }
+
+  setOnStatePersist(callback: () => void): void {
+    this.onStatePersist = callback;
+  }
+
+  refreshObjectiveHud(): void {
+    this.emitState();
+  }
+
+  getInspectedCamIndices(): number[] {
+    const out: number[] = [];
+    for (const id of this.completedSubTargets) {
+      if (id.startsWith('cam-')) {
+        const n = Number(id.slice(4));
+        if (Number.isInteger(n)) out.push(n);
+      }
+    }
+    return out;
+  }
+
+  exportSaveState(extra?: { m8NeutralizedIntruders?: string[] }): Omit<CampaignSaveData, 'version' | 'savedAt'> {
+    return {
+      missionIndex: this.missionIndex,
+      objectiveIndex: this.objectiveIndex,
+      status: this.status,
+      money: this.money,
+      completedMissions: Array.from(this.completedMissionIds),
+      completedSubTargets: Array.from(this.completedSubTargets),
+      rewardItemIds: Array.from(this.grantedRewardItemIds),
+      m8NeutralizedIntruders: extra?.m8NeutralizedIntruders ?? [],
+    };
+  }
+
+  restoreSaveState(data: CampaignSaveData): boolean {
+    if (this.missions.length === 0) return false;
+    const clampedMission = Math.max(0, Math.min(data.missionIndex, this.missions.length - 1));
+    const targetMission = this.missions[clampedMission];
+    const maxObj = Math.max(0, targetMission.objectives.length - 1);
+    const clampedObj = Math.max(0, Math.min(data.objectiveIndex, maxObj));
+
+    this.deferredAction = null;
+    this.completedMissionIds.clear();
+    for (const id of data.completedMissions) {
+      if (this.missions.some((m) => m.id === id)) {
+        this.completedMissionIds.add(id);
+      }
+    }
+    this.completedSubTargets.clear();
+    for (const sub of data.completedSubTargets) {
+      this.completedSubTargets.add(sub);
+    }
+    this.grantedRewardItemIds.clear();
+    for (const rewardId of data.rewardItemIds) {
+      this.grantedRewardItemIds.add(rewardId);
+      const rewardMission = this.missions.find((m) => m.reward.itemId === rewardId);
+      const itemName = rewardMission?.reward.itemNameKey
+        ? i18n.t(rewardMission.reward.itemNameKey)
+        : rewardMission?.reward.itemName ?? rewardId;
+      this.collectibles?.grantRewardItem(rewardId, itemName);
+    }
+
+    this.money = Math.max(0, data.money);
+    this.missionIndex = clampedMission;
+    this.objectiveIndex = clampedObj;
+    this.status = data.status === 'idle' ? 'active' : data.status;
+
+    // Ensure if save captured a completion modal open cleanly at reload, we advance or show cleanly
+    if (this.status === 'completed_screen') {
+      if (this.missionIndex + 1 < this.missions.length) {
+        this.missionIndex += 1;
+        this.objectiveIndex = 0;
+        this.completedSubTargets.clear();
+        this.status = 'active';
+      } else {
+        this.status = 'campaign_complete';
+      }
+    }
+
+    if (this.status === 'active') {
+      this.setupObjectiveHooks();
+    } else {
+      this.clearAllNpcOverrides();
+    }
+    this.emitState(false);
+    return true;
+  }
+
+  resetCampaign(): void {
+    this.deferredAction = null;
+    for (const rewardId of this.grantedRewardItemIds) {
+      this.collectibles?.revokeRewardItem(rewardId);
+    }
+    this.grantedRewardItemIds.clear();
+    this.completedMissionIds.clear();
+    this.completedSubTargets.clear();
+    this.clearAllNpcOverrides();
+    this.money = 0;
+    this.missionIndex = -1;
+    this.objectiveIndex = 0;
+    this.status = 'idle';
+    this.lastEmittedTailStatus = '';
+    this.startCampaign(0);
   }
 
   startCampaign(startIndex = 0): void {
@@ -152,6 +259,12 @@ export class MissionManager {
       if (customStatus) {
         progressText = customStatus;
       }
+    }
+    if (!progressText && obj?.requiredCamIndices && obj.requiredCamIndices.length > 1) {
+      const doneCount = obj.requiredCamIndices.filter((idx) =>
+        this.completedSubTargets.has(`cam-${idx}`),
+      ).length;
+      progressText = `${doneCount}/${obj.requiredCamIndices.length}`;
     }
     if (!progressText && obj?.targetIds) {
       const needed = obj.requiredCount ?? obj.targetIds.length;
@@ -244,9 +357,33 @@ export class MissionManager {
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
     if (!mission || !obj) return;
-    if (obj.type === 'inspect_camera' && obj.targetCamIndex === camIndex) {
-      this.completeCurrentObjective();
-      return;
+    if (obj.type === 'inspect_camera') {
+      if (obj.requiredCamIndices && obj.requiredCamIndices.length > 0) {
+        if (!obj.requiredCamIndices.includes(camIndex)) return;
+        const subKey = `cam-${camIndex}`;
+        if (this.completedSubTargets.has(subKey)) return;
+        this.completedSubTargets.add(subKey);
+        const doneCount = obj.requiredCamIndices.filter((idx) =>
+          this.completedSubTargets.has(`cam-${idx}`),
+        ).length;
+        const needed = obj.requiredCamIndices.length;
+        if (doneCount >= needed) {
+          this.completeCurrentObjective();
+        } else {
+          const leadKey = camIndex === 3 ? 'm8.cctvLead.wh' : 'm8.cctvLead.lot';
+          this.eventBus.emit('mission:notification', {
+            kind: 'objective_done',
+            title: i18n.t('mission.banner.clueGathered', { done: doneCount, needed }),
+            subtitle: i18n.t(leadKey),
+          });
+          this.emitState();
+        }
+        return;
+      }
+      if (obj.targetCamIndex === camIndex) {
+        this.completeCurrentObjective();
+        return;
+      }
     }
 
     // M03 Investigative CCTV Lead: checking CAM 01 (Floor 2 Showroom & Restaurant) logs a real lead!
@@ -336,6 +473,15 @@ export class MissionManager {
         }
       }
       if (this.getActiveObjective()?.id === 'm5-inspect-bag-clue') {
+        this.completeCurrentObjective();
+      }
+      return;
+    }
+
+    if (mission.id === 'mission-08') {
+      if (targetId === 'm8-wh-junction' && obj.id === 'm8-warehouse-breach') {
+        this.completeCurrentObjective();
+      } else if (targetId === 'm8-f2-jammer' && obj.id === 'm8-f2-trace') {
         this.completeCurrentObjective();
       }
     }
@@ -472,6 +618,14 @@ export class MissionManager {
           this.phone.setActiveThread('work');
         },
       });
+    } else if (mission.id === 'mission-08') {
+      sfx.playSecurityAlert();
+      this.phone.triggerIncomingCall({
+        ...CALL_SCENARIOS.ikea_security,
+        onAnswer: () => {
+          this.phone.setActiveThread('work');
+        },
+      });
     }
 
     if (mission.openingDialogue && !this.dialogue.isActive()) {
@@ -536,6 +690,49 @@ export class MissionManager {
         null,
       );
     }
+
+    // Contextual employee reactions during M08 Security Breach
+    if (this.getActiveMission()?.id === 'mission-08') {
+      this.npcs.get('employee-yossi')?.setMissionDialogue(
+        [
+          {
+            speaker: 'YOSSI (WAREHOUSE)',
+            speakerKey: 'speaker.YOSSI (WAREHOUSE)',
+            text: 'Somebody in dark gear sprinted down Aisle 02 and sparked the junction box before heading toward the exit!',
+            textKey: 'm8.npc.yossi.1',
+          },
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: 'Stay clear of Aisle 02, Yossi—I’m cutting their bypass right now.',
+            textKey: 'm8.npc.yossi.2',
+          },
+        ],
+        null,
+      );
+      this.npcs.get('employee-maya')?.setMissionDialogue(
+        [
+          {
+            speaker: 'MAYA (LIVING ROOM)',
+            speakerKey: 'speaker.MAYA (LIVING ROOM)',
+            text: 'Our Showroom tablets all lost signal at once—there’s a blinking red box by the east bridge near Kitchens!',
+            textKey: 'm8.npc.maya.1',
+          },
+        ],
+        null,
+      );
+      this.npcs.get('employee-danny')?.setMissionDialogue(
+        [
+          {
+            speaker: 'DANNY (SHOWROOM)',
+            speakerKey: 'speaker.DANNY (SHOWROOM)',
+            text: 'I locked the Showroom register till you clear the alert, Kfir. Be careful out there!',
+            textKey: 'm8.npc.danny.1',
+          },
+        ],
+        null,
+      );
+    }
   }
 
   private completeCurrentObjective(): void {
@@ -545,6 +742,7 @@ export class MissionManager {
 
     if (obj.onCompleteEvent) {
       if (obj.onCompleteEvent === 'm5_collect_perfume') {
+        this.grantedRewardItemIds.add('perfume-jpg-le-male');
         this.collectibles?.grantRewardItem(
           'perfume-jpg-le-male',
           i18n.t('item.perfume-jpg-le-male'),
@@ -605,6 +803,7 @@ export class MissionManager {
     // Grant rewards exactly once
     this.money += mission.reward.money;
     if (mission.reward.itemId && itemName) {
+      this.grantedRewardItemIds.add(mission.reward.itemId);
       this.collectibles?.grantRewardItem(mission.reward.itemId, itemName);
     }
 
@@ -621,6 +820,9 @@ export class MissionManager {
     } else if (mission.id === 'mission-07') {
       this.phone.deliverShiranMilestone('m7-complete');
       this.phone.deliverFriendsMilestone('m7-complete');
+    } else if (mission.id === 'mission-08') {
+      this.phone.deliverShiranMilestone('m8-complete');
+      this.phone.deliverFriendsMilestone('m8-complete');
     }
 
     const isCampaignEnd = this.missionIndex + 1 >= this.missions.length;
@@ -650,7 +852,10 @@ export class MissionManager {
     }
   }
 
-  private emitState(): void {
+  private emitState(persist = true): void {
     this.eventBus.emit('mission:stateChanged', this.getSnapshot());
+    if (persist) {
+      this.onStatePersist?.();
+    }
   }
 }

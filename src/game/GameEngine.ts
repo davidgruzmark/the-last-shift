@@ -18,11 +18,13 @@ import { sfx } from '../audio/SoundEffects';
 import { bindContextAwareNpcDialogues } from '../config/worldInteractions';
 import { EventBus, type GameEvents } from '../core/EventBus';
 import { InputManager, type InputState } from '../core/InputManager';
+import { SaveManager } from '../core/SaveManager';
 import { i18n } from '../i18n/LocalizationManager';
 import type { ComputerInteraction } from '../interaction/ComputerInteraction';
 import { InteractionManager } from '../interaction/InteractionManager';
 import { DialogueManager } from '../npcs/DialogueManager';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
+import { BreachIntruderSystem } from '../missions/BreachIntruderSystem';
 import { CAMPAIGN_MISSIONS } from '../missions/MissionDefinitions';
 import { MissionManager } from '../missions/MissionManager';
 import { MissionPropsController } from '../missions/MissionPropsController';
@@ -104,8 +106,10 @@ export class GameEngine {
   private readonly collectibles: CollectibleManager;
   private readonly computer: ComputerInteraction;
   private readonly phone: PhoneManager;
+  private readonly saveManager = new SaveManager();
   private readonly missionManager: MissionManager;
   private readonly missionProps: MissionPropsController;
+  private readonly breachSystem: BreachIntruderSystem;
   private readonly objectiveMarker = new ObjectiveMarker();
   private readonly surveillance = new SurveillanceCameraSystem();
   private readonly staffingSystem: ControlRoomStaffingSystem;
@@ -125,6 +129,7 @@ export class GameEngine {
   private fpsSamples = 0;
   private fpsTimer = 0;
   private disposed = false;
+  private isQaSession = false;
 
   constructor(container: HTMLElement, hudRoot: HTMLElement) {
     this.container = container;
@@ -244,16 +249,28 @@ export class GameEngine {
       this.collision,
       this.worldProgression,
     );
-    this.missionManager.setDynamicMarkerResolver((obj) =>
-      this.missionProps.getDynamicMarkerPosition(obj),
+    this.breachSystem = new BreachIntruderSystem(
+      this.missionManager,
+      this.worldManager.palette,
+      this.interactions,
+      this.collision,
+      () => this.persistCampaignState(),
+    );
+    this.missionManager.setDynamicMarkerResolver(
+      (obj) =>
+        this.breachSystem.getActiveTargetPosition(obj.dynamicTargetKey ?? '') ??
+        this.missionProps.getDynamicMarkerPosition(obj),
     );
     this.missionManager.setDynamicTravelGetter((key) =>
       this.missionProps.getDynamicTravelDistance(key),
     );
-    this.missionManager.setDynamicStatusTextGetter((key) =>
-      this.missionProps.getDynamicStatusText(key),
+    this.missionManager.setDynamicStatusTextGetter(
+      (key) =>
+        this.breachSystem.getStatusText(key) ?? this.missionProps.getDynamicStatusText(key),
     );
+    this.missionManager.setOnStatePersist(() => this.persistCampaignState());
     this.scene.add(this.missionProps.group);
+    this.scene.add(this.breachSystem.group);
     this.scene.add(this.objectiveMarker.group);
 
     this.footballMiniGame = new FootballMiniGame(
@@ -331,6 +348,7 @@ export class GameEngine {
       this.dialogue,
       this.computer,
       this.phone,
+      this.missionManager,
     );
     this.missionUI = new MissionUI(hudRoot, this.eventBus, this.missionManager);
     this.collectionUI = new CollectionUI(
@@ -384,14 +402,34 @@ export class GameEngine {
     const qaLior = qaMode === 'lior';
     const qaSteak = qaMode === 'steak';
     const qaF3 = qaMode === 'f3';
+    const qaM8 = qaMode === 'm8';
     const qaKey = params?.get('qaKey') === '1';
-    const qaMissionRaw = params ? Number(params.get('qaMission')) : NaN;
-    const startIdx = qaSteak
-      ? 5
-      : Number.isInteger(qaMissionRaw) && qaMissionRaw >= 1 && qaMissionRaw <= 6
-        ? qaMissionRaw - 1
-        : 0;
-    this.missionManager.startCampaign(startIdx);
+    const qaMissionParam = params?.get('qaMission') ?? null;
+    const qaMissionRaw = qaMissionParam !== null && qaMissionParam !== '' ? Number(qaMissionParam) : NaN;
+    this.isQaSession = Boolean(qaMode || Number.isInteger(qaMissionRaw));
+
+    const startIdx = qaM8
+      ? 6
+      : qaSteak
+        ? 5
+        : Number.isInteger(qaMissionRaw) && qaMissionRaw >= 1 && qaMissionRaw <= 8
+          ? qaMissionRaw === 8
+            ? 6
+            : qaMissionRaw === 7
+              ? 5
+              : Math.max(0, qaMissionRaw - 1)
+          : 0;
+
+    if (this.isQaSession) {
+      this.missionManager.startCampaign(startIdx);
+    } else {
+      const saved = this.saveManager.load();
+      if (saved && this.missionManager.restoreSaveState(saved)) {
+        this.breachSystem.restoreNeutralizedIds(saved.m8NeutralizedIntruders ?? []);
+      } else {
+        this.missionManager.startCampaign(0);
+      }
+    }
     if (qaKey) {
       this.collectibles.grantRewardItem('keycard-spare', i18n.t('item.keycard-spare'));
     }
@@ -470,6 +508,13 @@ export class GameEngine {
     this.eventBus.on('aimMode:changed', ({ mode }) => {
       this.weaponController.setAimMode(mode);
       this.input.setLaptopAimActive(this.weaponController.isAiming());
+    });
+
+    this.eventBus.on('save:reset', () => {
+      this.saveManager.clear();
+      this.breachSystem.reset();
+      this.missionManager.resetCampaign();
+      this.hud.showVehicleNotice(i18n.t('settings.saveResetNotice'));
     });
 
     this.eventBus.on('debug:toggled', () => {
@@ -659,7 +704,7 @@ export class GameEngine {
           muzzlePos,
           this.npcs,
           this.dynamicProps,
-          this.missionProps.getShootableTargets(),
+          [...this.missionProps.getShootableTargets(), ...this.breachSystem.getShootableTargets()],
         );
         if (hit.hitType === 'target' || hit.hitType === 'npc' || hit.hitType === 'prop') {
           this.weaponController.notifyHitTarget();
@@ -739,7 +784,12 @@ export class GameEngine {
 
     this.eventBus.on('steak:stateChanged', () => this.syncOverlayState());
 
-    this.eventBus.on('dialogue:changed', () => this.syncOverlayState());
+    this.eventBus.on('dialogue:changed', ({ active }) => {
+      if (active && this.computer.isOpen()) {
+        this.computer.close();
+      }
+      this.syncOverlayState();
+    });
     this.eventBus.on('computer:changed', ({ open, activeCam }) => {
       if (open) {
         this.missionManager.notifyCameraInspected(activeCam);
@@ -852,8 +902,9 @@ export class GameEngine {
       const worldDt = PHYSICS_STEP * worldScale;
       const playerDt = PHYSICS_STEP * playerScale;
 
-      // Advance moving mission obstacles/colliders, Control Room guards & animated escalators
+      // Advance moving mission obstacles/colliders, M08 Security Breach actors, Control Room guards & escalators
       this.missionProps.update(worldDt, this.playerController.position);
+      this.breachSystem.update(worldDt, this.playerController.position);
       this.staffingSystem.update(worldDt);
       this.worldManager.update(worldDt);
       this.footballMiniGame.update(
@@ -1078,6 +1129,15 @@ export class GameEngine {
     this.state.cameraDistance = this.thirdPersonCamera.getCurrentDistance();
 
     this.hud.update(this.state);
+  }
+
+  private persistCampaignState(): void {
+    if (this.isQaSession) return;
+    this.saveManager.save(
+      this.missionManager.exportSaveState({
+        m8NeutralizedIntruders: this.breachSystem.getNeutralizedIds(),
+      }),
+    );
   }
 
   private handleResize = (): void => {

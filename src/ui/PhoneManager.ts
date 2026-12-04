@@ -50,8 +50,8 @@ const SHIRAN_MILESTONE_KEYS: Record<string, string> = {
   'm2-complete': 'shiran.msg.m2',
   'm4-complete': 'shiran.msg.m4',
   'm5-complete': 'shiran.msg.m5',
-  // Future Phase 6.4 / 6.5 milestone hooks (not fired prematurely in Phase 6.2)
   'm7-complete': 'shiran.msg.m7',
+  'm8-complete': 'shiran.msg.m8',
   'm9-trigger': 'shiran.msg.m9',
 };
 
@@ -61,7 +61,8 @@ export type GroupChatEventId =
   | 'm3-daytona'
   | 'jimmy-choo-found'
   | 'm6-complete'
-  | 'm7-complete';
+  | 'm7-complete'
+  | 'm8-complete';
 
 interface QueuedGroupMessage {
   remainingSec: number;
@@ -98,6 +99,11 @@ const FRIENDS_BURST_SCRIPTS: Record<
   'm7-complete': [
     { delaySec: 0, memberId: 'mor', textKey: 'friends.msg.m7_1' },
     { delaySec: 3.0, memberId: 'david', textKey: 'friends.msg.m7_2' },
+  ],
+  'm8-complete': [
+    { delaySec: 0, memberId: 'lior', textKey: 'friends.msg.m8_1' },
+    { delaySec: 2.8, memberId: 'mor', textKey: 'friends.msg.m8_2' },
+    { delaySec: 5.6, memberId: 'david', textKey: 'friends.msg.m8_3' },
   ],
 };
 

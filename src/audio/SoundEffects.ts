@@ -92,6 +92,16 @@ export class SoundEffects {
   playImpactThud(): void {
     this.playTone(185, 65, 0.075, 'sine', 0.07);
   }
+
+  playSecurityAlert(): void {
+    this.playTone(880, 620, 0.14, 'square', 0.055, 0);
+    this.playTone(880, 620, 0.14, 'square', 0.055, 0.18);
+  }
+
+  playJammerDisable(): void {
+    this.playTone(960, 220, 0.24, 'sawtooth', 0.05, 0);
+    this.playTone(420, 140, 0.18, 'triangle', 0.06, 0.12);
+  }
 }
 
 export const sfx = new SoundEffects();

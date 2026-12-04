@@ -403,6 +403,31 @@ body {
   color: var(--ikea-yellow);
 }
 
+.terminal-cam-btn.breach-alert {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.16);
+}
+
+.terminal-cam-btn.breach-verified {
+  border-color: #2ecc71;
+}
+
+.cam-breach-tag {
+  margin-inline-start: auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  background: rgba(239, 68, 68, 0.85);
+  color: #fff;
+}
+
+.terminal-cam-btn.breach-verified .cam-breach-tag {
+  background: rgba(46, 204, 113, 0.85);
+  color: #06210f;
+}
+
 .cctv-thumb-canvas {
   display: block;
   width: 100%;

@@ -22,6 +22,7 @@ export interface GameEvents {
   'input:fire': Record<string, never>;
   'input:steakKey': { code: string };
   'aimMode:changed': { mode: 'toggle' | 'hold' };
+  'save:reset': Record<string, never>;
   'steak:stateChanged': SteakSnapshot;
   'weapon:stateChanged': {
     drawn: boolean;

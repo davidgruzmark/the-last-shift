@@ -196,6 +196,9 @@ export class SettingsUI {
               <button type="button" class="hud-btn settings-choice-btn" id="btn-settings-fullscreen">
                 ${isFullscreen ? i18n.t('hud.btn.exitFullscreen') : i18n.t('hud.btn.fullscreen')}
               </button>
+              <button type="button" class="hud-btn settings-choice-btn" id="btn-settings-reset-save">
+                ${i18n.t('settings.resetSave')}
+              </button>
             </div>
           </div>
         </div>
@@ -270,6 +273,13 @@ export class SettingsUI {
         } else {
           void document.exitFullscreen?.().catch(() => {});
         }
+      });
+
+    this.container
+      .querySelector('#btn-settings-reset-save')!
+      .addEventListener('click', () => {
+        this.eventBus.emit('save:reset', {});
+        this.close();
       });
 
     this.syncButtons();

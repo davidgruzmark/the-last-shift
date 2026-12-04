@@ -204,4 +204,8 @@ export class CollectibleManager {
       totalCount: Math.max(this.items.length, this.collectedIds.size),
     });
   }
+
+  revokeRewardItem(id: string): void {
+    this.collectedIds.delete(id);
+  }
 }

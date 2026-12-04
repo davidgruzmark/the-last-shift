@@ -5,6 +5,7 @@ import {
   SECURITY_CAMERA_FEEDS,
   type ComputerInteraction,
 } from '../interaction/ComputerInteraction';
+import type { MissionManager } from '../missions/MissionManager';
 import type { DialogueManager } from '../npcs/DialogueManager';
 import type { PhoneManager } from './PhoneManager';
 
@@ -29,6 +30,7 @@ export class InteractionUI {
   private readonly dialogue: DialogueManager;
   private readonly computer: ComputerInteraction;
   private readonly phone: PhoneManager;
+  private readonly missions?: MissionManager;
 
   private promptEl!: HTMLElement;
   private dialogueEl!: HTMLElement;
@@ -72,6 +74,7 @@ export class InteractionUI {
     dialogue: DialogueManager,
     computer: ComputerInteraction,
     phone: PhoneManager,
+    missions?: MissionManager,
   ) {
     this.container = document.createElement('div');
     this.container.id = 'interaction-ui-layer';
@@ -81,6 +84,7 @@ export class InteractionUI {
     this.dialogue = dialogue;
     this.computer = computer;
     this.phone = phone;
+    this.missions = missions;
 
     this.render();
     this.bindEvents();
@@ -321,6 +325,11 @@ export class InteractionUI {
           this.updateSurveillanceClock();
         }
       }),
+      this.eventBus.on('mission:stateChanged', () => {
+        if (this.computer.isOpen()) {
+          this.updateComputerSelection(this.computer.getActiveCamera());
+        }
+      }),
       this.eventBus.on('phone:changed', ({ open, latestNotification }) => {
         this.phoneEl.classList.toggle('hidden', !open);
         this.updateStatusClock();
@@ -367,6 +376,7 @@ export class InteractionUI {
           <div class="terminal-cam-meta">
             <span class="cam-dot" style="background:${cam.accent}"></span>
             <span class="cam-tab-label">${escapeHtml(cam.id)} · ${escapeHtml(i18n.t(`cam.${idx}.name`))}</span>
+            <span class="cam-breach-tag hidden"></span>
           </div>
         </button>
       `,
@@ -406,9 +416,28 @@ export class InteractionUI {
   }
 
   private updateComputerSelection(activeCam: number): void {
+    const activeObj = this.missions?.getActiveObjective();
+    const isM8Sweep =
+      this.missions?.getActiveMission()?.id === 'mission-08' && activeObj?.id === 'm8-cctv-sweep';
+    const requiredCams = activeObj?.requiredCamIndices ?? [];
+    const inspectedCams = this.missions?.getInspectedCamIndices() ?? [];
+
     this.camTabsEl.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {
       const idx = Number(btn.dataset.cam);
       btn.classList.toggle('active', idx === activeCam);
+      const isReq = isM8Sweep && requiredCams.includes(idx);
+      const isInspected = isReq && inspectedCams.includes(idx);
+      btn.classList.toggle('breach-alert', isReq && !isInspected);
+      btn.classList.toggle('breach-verified', isReq && isInspected);
+      const tagEl = btn.querySelector<HTMLElement>('.cam-breach-tag');
+      if (tagEl) {
+        tagEl.classList.toggle('hidden', !isReq);
+        if (isReq) {
+          tagEl.textContent = isInspected
+            ? i18n.t('cam.breachVerified')
+            : i18n.t('cam.breachAlert');
+        }
+      }
       const cam = SECURITY_CAMERA_FEEDS[idx];
       const lbl = btn.querySelector('.cam-tab-label');
       if (cam && lbl) {
@@ -419,9 +448,21 @@ export class InteractionUI {
     const cam = SECURITY_CAMERA_FEEDS[activeCam] ?? SECURITY_CAMERA_FEEDS[0];
     const camIdx = SECURITY_CAMERA_FEEDS.indexOf(cam);
     const resolvedIdx = camIdx >= 0 ? camIdx : 0;
-    this.cctvScreenEl.style.setProperty('--cam-accent', cam.accent);
+    const isBreachCam = isM8Sweep && requiredCams.includes(resolvedIdx);
+    const isBreachDone = isBreachCam && inspectedCams.includes(resolvedIdx);
+    this.cctvScreenEl.style.setProperty(
+      '--cam-accent',
+      isBreachCam ? (isBreachDone ? '#2ecc71' : '#ef4444') : cam.accent,
+    );
     this.cctvLabelEl.textContent = i18n.t(`cam.${resolvedIdx}.label`);
-    this.cctvStatusEl.textContent = `${i18n.t(`cam.${resolvedIdx}.location`)} · ${i18n.t(`cam.${resolvedIdx}.status`)}`;
+    if (isBreachCam) {
+      const breachStatus = isBreachDone
+        ? i18n.t('cam.breachVerified')
+        : i18n.t('cam.breachAlert');
+      this.cctvStatusEl.textContent = `${i18n.t(`cam.${resolvedIdx}.location`)} · ${breachStatus}`;
+    } else {
+      this.cctvStatusEl.textContent = `${i18n.t(`cam.${resolvedIdx}.location`)} · ${i18n.t(`cam.${resolvedIdx}.status`)}`;
+    }
   }
 
   private renderPhoneMessages(): void {

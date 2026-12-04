@@ -824,4 +824,173 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     completionMessage: 'Steak Emergency solved! You earned $700 and the Golden Steak trophy!',
     completionMessageKey: 'm7.complete',
   },
+  {
+    id: 'mission-08',
+    number: 8,
+    title: 'SECURITY BREACH',
+    titleKey: 'm8.title',
+    description:
+      'Coordinated security breach across the store! Sweep CCTV cameras, secure tampered hardware on Floor 1 & Floor 2, and stop the intruders in the Parking Lot.',
+    descriptionKey: 'm8.desc',
+    openingPhoneMessage: {
+      sender: 'SECURITY SYSTEM',
+      senderKey: 'speaker.SECURITY SYSTEM',
+      text: 'BREACH ALERT: Perimeter door forced and CCTV telemetry spiked across Warehouse CAM 04 and Parking Lot CAM 02!',
+      textKey: 'm8.phone',
+    },
+    openingDialogue: {
+      title: 'Priority Breach Alert',
+      titleKey: 'm8.openTitle',
+      lines: [
+        {
+          speaker: 'SECURITY SYSTEM',
+          speakerKey: 'speaker.SECURITY SYSTEM',
+          text: 'INTRUSION ALERT — Warehouse Zone 04 and Loading Perimeter Zone 02 triggered simultaneous tamper sensors.',
+          textKey: 'm8.open.1',
+        },
+        {
+          speaker: 'SHIFT MANAGER',
+          speakerKey: 'speaker.SHIFT MANAGER',
+          text: 'Kfir, this isn’t a stray cart—someone forced access! Get on the Control Room terminal and check CAM 04 and CAM 02 right now!',
+          textKey: 'm8.open.2',
+        },
+        {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          text: 'On the terminal now. Sidearm is ready in case they are still inside.',
+          textKey: 'm8.open.3',
+        },
+      ],
+    },
+    objectives: [
+      {
+        id: 'm8-cctv-sweep',
+        type: 'inspect_camera',
+        title: 'Inspect CAM 04 (Warehouse) & CAM 02 (Parking Lot) on the security terminal',
+        titleKey: 'm8.obj.cctv',
+        requiredCamIndices: [3, 1],
+        targetPos: WORLD_ANCHORS.controlRoom.computer.position.clone(),
+        floor: WORLD_ANCHORS.controlRoom.computer.floor,
+        completionDialogue: {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Two intruders—one prowling Warehouse Aisle 02 and a second staging by a dark van outside! Starting in the Warehouse before they cut the power.',
+              textKey: 'm8.cctvDone.1',
+            },
+          ],
+        },
+      },
+      {
+        id: 'm8-warehouse-breach',
+        type: 'interact',
+        title: 'Inspect & disarm the tampered Warehouse junction box ([E] or shoot fuse lock)',
+        titleKey: 'm8.obj.wh',
+        targetId: 'm8-wh-junction',
+        targetPos: new THREE.Vector3(22.5, 0, -25.0),
+        floor: 1,
+        onStartEvent: 'm8_stage_warehouse',
+        onCompleteEvent: 'm8_wh_secured',
+        completionDialogue: {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Lookout bolted toward the exit, and he planted a signal jammer on Floor 2 to blind Showroom feeds. Heading upstairs!',
+              textKey: 'm8.whDone.1',
+            },
+          ],
+        },
+      },
+      {
+        id: 'm8-f2-trace',
+        type: 'interact',
+        title: 'Disable the Floor 2 Showroom signal jammer ([E] or shoot antenna)',
+        titleKey: 'm8.obj.f2',
+        targetId: 'm8-f2-jammer',
+        targetPos: new THREE.Vector3(33.6, 5.8, 2.2),
+        floor: 2,
+        onStartEvent: 'm8_stage_f2',
+        onCompleteEvent: 'm8_jammer_disabled',
+        completionDialogue: {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Jammer is dead! Sensors pinged both intruders regrouping by their dark van in the Parking Lot—time to end this.',
+              textKey: 'm8.f2Done.1',
+            },
+          ],
+        },
+      },
+      {
+        id: 'm8-confront-intruders',
+        type: 'interact',
+        title: 'Neutralize both intruders in the Parking Lot (shoot 3x or [E] up close)',
+        titleKey: 'm8.obj.confront',
+        targetId: 'm8-intruders-neutralized',
+        dynamicTargetKey: 'm8_intruders',
+        targetPos: new THREE.Vector3(24.5, 0, 44.5),
+        floor: 1,
+        onStartEvent: 'm8_stage_confront',
+        completionDialogue: {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Both intruders are down and zip-tied! Now secure the stolen hardware duffel before backup clears the lot.',
+              textKey: 'm8.confrontDone.1',
+            },
+          ],
+        },
+      },
+      {
+        id: 'm8-secure-loot',
+        type: 'interact',
+        title: 'Recover the stolen security hardware bag ([E])',
+        titleKey: 'm8.obj.loot',
+        targetId: 'm8-stolen-duffel',
+        dynamicTargetKey: 'm8_loot',
+        targetPos: new THREE.Vector3(24.2, 0, 45.2),
+        floor: 1,
+        onCompleteEvent: 'm8_resolved',
+        completionDialogue: {
+          speaker: 'SHIFT MANAGER',
+          speakerKey: 'speaker.SHIFT MANAGER',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Breach neutralized—intruders contained outside and all stolen hardware recovered.',
+              textKey: 'm8.resolveDone.1',
+            },
+            {
+              speaker: 'SHIFT MANAGER',
+              speakerKey: 'speaker.SHIFT MANAGER',
+              text: 'Outstanding work, Kfir! Police are taking custody at the gate, and we’re awarding you the Chief Security Badge plus $1,000.',
+              textKey: 'm8.resolveDone.2',
+            },
+          ],
+        },
+      },
+    ],
+    reward: {
+      money: 1000,
+      itemId: 'security-commendation',
+      itemName: 'IKEA Chief Security Badge',
+      itemNameKey: 'item.security-commendation',
+    },
+    completionMessage:
+      'Security Breach resolved! You neutralized the break-in across the store, earned $1,000, and unlocked the IKEA Chief Security Badge!',
+    completionMessageKey: 'm8.complete',
+  },
 ] as const;

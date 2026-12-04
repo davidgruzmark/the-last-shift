@@ -267,8 +267,32 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
     expect(mm.getSnapshot().money).toBe(2550);
 
     mm.continueAfterCompletion();
+    // M08 Security Breach starts seamlessly after M07
+    expect(mm.getActiveMission()?.id).toBe('mission-08');
+    expect(mm.getStatus()).toBe('active');
+    while (dialogue.isActive()) dialogue.advance();
+    mm.notifyCameraInspected(3);
+    mm.notifyCameraInspected(1);
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-warehouse-breach');
+    mm.notifyInteract('m8-wh-junction');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-f2-trace');
+    mm.notifyInteract('m8-f2-jammer');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-confront-intruders');
+    mm.notifyInteract('m8-intruders-neutralized');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-secure-loot');
+    mm.notifyInteract('m8-stolen-duffel');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getStatus()).toBe('completed_screen');
+    expect(mm.getSnapshot().money).toBe(3550);
+    expect(collectibles.hasCollected('security-commendation')).toBe(true);
+
+    mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('campaign_complete');
-    expect(mm.getSnapshot().money).toBe(2550);
+    expect(mm.getSnapshot().money).toBe(3550);
     expect(mm.getSnapshot().completedMissions).toEqual([
       'mission-01',
       'mission-02',
@@ -276,8 +300,9 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
       'mission-04',
       'mission-05',
       'mission-07',
+      'mission-08',
     ]);
-    // Campaign finishes cleanly through M07 without playing optional football
+    // Campaign finishes cleanly through M08 without playing optional football
     expect(collectibles.hasCollected('personal-football')).toBe(false);
   });
 
