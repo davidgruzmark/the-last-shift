@@ -17,6 +17,7 @@ import type { CollisionManager, FloorId } from './CollisionManager';
 import { FLOOR3_Y } from './EmergencyStairwellBuilder';
 import { buildControlRoom } from './ControlRoomBuilder';
 import { DayNightSystem, type TimeOfDay } from './DayNightSystem';
+import { buildDistantHorizon, type DistantHorizonHandle } from './DistantHorizonBuilder';
 import { buildStoreWorld } from './EnvironmentBuilder';
 import { buildShowroomFloor2 } from './ShowroomFloor2Builder';
 import { resolveFloorRegion, WORLD_ANCHORS } from './WorldAnchors';
@@ -43,6 +44,7 @@ export class WorldManager {
   private readonly collision: CollisionManager;
   private readonly sunOffset = new THREE.Vector3(14, 24, 16);
   private readonly storeWorld: THREE.Group;
+  private readonly distantHorizon: DistantHorizonHandle;
 
   constructor(
     assets: AssetManager,
@@ -86,6 +88,9 @@ export class WorldManager {
     this.dayNight = new DayNightSystem();
     this.dayNight.registerOutdoorLampRoot(this.storeWorld);
     this.root.add(this.dayNight.skyGroup);
+
+    this.distantHorizon = buildDistantHorizon();
+    this.root.add(this.distantHorizon.group);
   }
 
   /** Populates Phase 3 doors, NPCs, collectibles, and Control Room security computer. */
@@ -248,6 +253,7 @@ export class WorldManager {
       scene,
       this.storeWorld,
     );
+    this.distantHorizon.updateTimeOfDay(this.dayNight.getNightFactor());
   }
 
   /** Keeps directional shadows crisp around Kfir across the entire connected map. */

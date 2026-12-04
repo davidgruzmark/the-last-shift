@@ -5,6 +5,23 @@ import type { MaterialPalette } from '../assets/materials/Palette';
 import type { CollisionManager, FloorId } from '../world/CollisionManager';
 import type { NPCInteraction } from './NPCInteraction';
 
+export type CustomerEscalatorPhase = 'none' | 'riding_up' | 'riding_down';
+
+interface RestaurantSeatDef {
+  id: string;
+  position: [number, number, number]; // x, y, z
+  facingYaw: number;
+}
+
+interface EscalatorWaypoints {
+  f1Approach: [number, number];
+  f1Exit: [number, number];
+  f2Approach: [number, number];
+  f2Exit: [number, number];
+  f1Loop: readonly [number, number][];
+  f2Loop: readonly [number, number][];
+}
+
 export interface CustomerRouteDef {
   readonly id: string;
   readonly floor: FloorId;
@@ -15,6 +32,14 @@ export interface CustomerRouteDef {
   readonly startWaypointIndex: number;
   readonly visual: NpcVisualConfig;
   readonly waypoints: readonly [number, number][];
+  readonly fixedSeat?: RestaurantSeatDef;
+  readonly dynamicSeat?: {
+    seat: RestaurantSeatDef;
+    approach: [number, number];
+    sitDuration: number;
+    visitEveryCycles: number;
+  };
+  readonly multiFloorEscalator?: EscalatorWaypoints;
 }
 
 export interface CustomerStateSnapshot {
@@ -24,6 +49,8 @@ export interface CustomerStateSnapshot {
   position: THREE.Vector3;
   cartPosition: THREE.Vector3 | null;
   browsing: boolean;
+  seated: boolean;
+  escalatorPhase: CustomerEscalatorPhase;
   waypointIndex: number;
 }
 
@@ -31,6 +58,7 @@ interface CustomerActor {
   def: CustomerRouteDef;
   rig: NpcModelResult;
   cartGroup: THREE.Group | null;
+  currentFloor: FloorId;
   position: THREE.Vector3;
   cartPosition: THREE.Vector3;
   facingYaw: number;
@@ -38,11 +66,26 @@ interface CustomerActor {
   pauseTimer: number;
   walkCycle: number;
   distUpdateAccum: number;
+  seated: boolean;
+  seatTimer: number;
+  headingToSeat: boolean;
+  activeSeatId: string | null;
+  loopCycles: number;
+  escalatorPhase: CustomerEscalatorPhase;
+  escalatorProgress: number;
+  escalatorTargetPhase: 'approach_up' | 'approach_down' | null;
 }
 
 const CUSTOMER_RADIUS = 0.34;
 const CART_LEAD_DIST = 0.86;
 const DISTANT_UPDATE_STEP = 0.12;
+const ESCALATOR_Z_BOTTOM = 12.0;
+const ESCALATOR_Z_TOP = 2.0;
+const ESCALATOR_RUN = ESCALATOR_Z_BOTTOM - ESCALATOR_Z_TOP; // 10.0m
+const ESCALATOR_RISE = 5.8;
+const ESCALATOR_SPEED = 1.8;
+const ESCALATOR_UP_X = 21.6;
+const ESCALATOR_DOWN_X = 24.4;
 
 export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
   {
@@ -50,7 +93,7 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     floor: 1,
     floorY: 0,
     speed: 1.42,
-    pauseDuration: 2.4,
+    pauseDuration: 2.6,
     hasCart: true,
     startWaypointIndex: 0,
     visual: {
@@ -74,7 +117,7 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     floor: 1,
     floorY: 0,
     speed: 1.28,
-    pauseDuration: 3.1,
+    pauseDuration: 3.3,
     hasCart: false,
     startWaypointIndex: 1,
     visual: {
@@ -98,8 +141,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-f1-checkout-cart',
     floor: 1,
     floorY: 0,
-    speed: 1.5,
-    pauseDuration: 1.9,
+    speed: 1.48,
+    pauseDuration: 2.1,
     hasCart: true,
     startWaypointIndex: 2,
     visual: {
@@ -123,7 +166,7 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     floor: 1,
     floorY: 0,
     speed: 1.34,
-    pauseDuration: 2.8,
+    pauseDuration: 2.9,
     hasCart: true,
     startWaypointIndex: 3,
     visual: {
@@ -144,11 +187,58 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     ],
   },
   {
+    id: 'cust-f1-entrance-cart',
+    floor: 1,
+    floorY: 0,
+    speed: 1.36,
+    pauseDuration: 2.4,
+    hasCart: true,
+    startWaypointIndex: 0,
+    visual: {
+      variant: 'female',
+      casual: true,
+      hairStyle: 'ponytail',
+      skinColor: 0xe6be9c,
+      hairColor: 0x3b2618,
+      shirtColor: 0x0284c7,
+      pantsColor: 0x1e293b,
+    },
+    waypoints: [
+      [20.2, 22.6],
+      [22.6, 18.8],
+      [24.2, 22.6],
+      [17.6, 22.2],
+    ],
+  },
+  {
+    id: 'cust-f1-stairwell-browse',
+    floor: 1,
+    floorY: 0,
+    speed: 1.24,
+    pauseDuration: 3.1,
+    hasCart: false,
+    startWaypointIndex: 0,
+    visual: {
+      variant: 'default',
+      casual: true,
+      skinColor: 0xe1b490,
+      hairColor: 0x2c221c,
+      shirtColor: 0x059669,
+      pantsColor: 0x334155,
+    },
+    waypoints: [
+      [44.2, 26.8],
+      [47.4, 26.8],
+      [47.4, 31.2],
+      [42.5, 30.2],
+    ],
+  },
+  {
     id: 'cust-f2-showroom-cart',
     floor: 2,
     floorY: 5.8,
     speed: 1.38,
-    pauseDuration: 2.6,
+    pauseDuration: 2.8,
     hasCart: true,
     startWaypointIndex: 0,
     visual: {
@@ -168,36 +258,11 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     ],
   },
   {
-    id: 'cust-f2-office-bed-browse',
-    floor: 2,
-    floorY: 5.8,
-    speed: 1.24,
-    pauseDuration: 3.4,
-    hasCart: false,
-    startWaypointIndex: 2,
-    visual: {
-      variant: 'default',
-      casual: true,
-      skinColor: 0xdcb28f,
-      hairColor: 0x222024,
-      beardColor: 0x282428,
-      shirtColor: 0x7c2d12,
-      pantsColor: 0x1f2937,
-    },
-    waypoints: [
-      [17.4, -12.0],
-      [17.4, -2.5],
-      [17.4, 8.2],
-      [17.4, 21.0],
-      [25.2, 21.0],
-    ],
-  },
-  {
     id: 'cust-f2-mezz-cart',
     floor: 2,
     floorY: 5.8,
-    speed: 1.46,
-    pauseDuration: 2.2,
+    speed: 1.44,
+    pauseDuration: 2.5,
     hasCart: true,
     startWaypointIndex: 1,
     visual: {
@@ -218,28 +283,141 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     ],
   },
   {
-    id: 'cust-f2-rest-browse',
+    id: 'cust-f2-rest-sit-1',
     floor: 2,
     floorY: 5.8,
-    speed: 1.3,
-    pauseDuration: 3.6,
+    speed: 1.2,
+    pauseDuration: 3.5,
     hasCart: false,
-    startWaypointIndex: 2,
+    startWaypointIndex: 0,
     visual: {
       variant: 'default',
       casual: true,
       skinColor: 0xe2b793,
-      hairColor: 0x8b673c,
+      hairColor: 0x4b3621,
       shirtColor: 0x475569,
       pantsColor: 0x27272a,
     },
+    waypoints: [[33.55, -8.88]],
+    fixedSeat: {
+      id: 'rest-table-1-nw',
+      position: [33.55, 5.8, -8.88],
+      facingYaw: 0,
+    },
+  },
+  {
+    id: 'cust-f2-rest-sit-2',
+    floor: 2,
+    floorY: 5.8,
+    speed: 1.28,
+    pauseDuration: 3.2,
+    hasCart: false,
+    startWaypointIndex: 0,
+    visual: {
+      variant: 'default',
+      casual: true,
+      skinColor: 0xdcb28f,
+      hairColor: 0x222024,
+      beardColor: 0x282428,
+      shirtColor: 0x7c2d12,
+      pantsColor: 0x1f2937,
+    },
     waypoints: [
       [37.2, -9.8],
+      [35.4, -5.8],
       [37.2, -1.6],
       [33.0, -0.5],
-      [24.6, -1.6],
-      [33.2, -8.4],
+      [37.4, -2.8],
     ],
+    dynamicSeat: {
+      seat: {
+        id: 'rest-table-4-se',
+        position: [41.05, 5.8, -2.92],
+        facingYaw: Math.PI,
+      },
+      approach: [41.6, -1.6],
+      sitDuration: 5.5,
+      visitEveryCycles: 1,
+    },
+  },
+  {
+    id: 'cust-esc-rider-a',
+    floor: 1,
+    floorY: 0,
+    speed: 1.38,
+    pauseDuration: 2.2,
+    hasCart: false,
+    startWaypointIndex: 0,
+    visual: {
+      variant: 'female',
+      casual: true,
+      hairStyle: 'ponytail',
+      skinColor: 0xe8c1a0,
+      hairColor: 0x4a2c18,
+      shirtColor: 0xdb2777,
+      pantsColor: 0x1e293b,
+    },
+    waypoints: [
+      [18.2, 13.1],
+      [21.6, 13.0],
+    ],
+    multiFloorEscalator: {
+      f1Approach: [21.6, 12.6],
+      f1Exit: [24.4, 13.0],
+      f2Approach: [24.4, 1.4],
+      f2Exit: [21.6, 1.0],
+      f1Loop: [
+        [24.4, 13.1],
+        [18.2, 13.1],
+      ],
+      f2Loop: [
+        [21.6, 0.2],
+        [17.6, 0.2],
+        [17.6, 14.8],
+        [27.6, 14.8],
+        [32.6, 14.8],
+        [32.6, 0.2],
+      ],
+    },
+  },
+  {
+    id: 'cust-esc-rider-b',
+    floor: 2,
+    floorY: 5.8,
+    speed: 1.36,
+    pauseDuration: 2.4,
+    hasCart: false,
+    startWaypointIndex: 0,
+    visual: {
+      variant: 'default',
+      casual: true,
+      skinColor: 0xddb28e,
+      hairColor: 0x26201b,
+      shirtColor: 0x0f766e,
+      pantsColor: 0x1f2937,
+    },
+    waypoints: [
+      [27.0, 0.2],
+      [24.4, 1.0],
+    ],
+    multiFloorEscalator: {
+      f1Approach: [21.6, 12.6],
+      f1Exit: [24.4, 13.0],
+      f2Approach: [24.4, 1.4],
+      f2Exit: [21.6, 1.0],
+      f1Loop: [
+        [24.4, 13.1],
+        [32.4, 13.1],
+        [32.4, 3.0],
+        [17.8, 3.0],
+        [17.8, 13.1],
+      ],
+      f2Loop: [
+        [21.6, 0.2],
+        [32.4, 0.2],
+        [27.0, 0.2],
+      ],
+    },
   },
 ] as const;
 
@@ -252,11 +430,13 @@ function lerpAngle(current: number, target: number, alpha: number): number {
 
 /**
  * Manages civilian IKEA customers and pushed shopping carts across Floor 1 and Floor 2,
- * with non-synchronized routes, display browsing pauses, obstacle/peer avoidance, and LOD throttling.
+ * including product display browsing, Restaurant table seating, Up/Down escalator riding,
+ * obstacle/peer avoidance, and LOD throttling.
  */
 export class CustomerAISystem {
   readonly group = new THREE.Group();
   private readonly actors: CustomerActor[] = [];
+  private readonly occupiedSeats = new Set<string>();
   private readonly collision: CollisionManager;
 
   constructor(palette: MaterialPalette, collision: CollisionManager) {
@@ -267,22 +447,36 @@ export class CustomerAISystem {
       const rig = createNpcModel(palette, def.visual);
       rig.root.name = `Customer_${def.id}`;
 
-      const startIdx = def.startWaypointIndex % def.waypoints.length;
-      const nextIdx = (startIdx + 1) % def.waypoints.length;
-      const [sx, sz] = def.waypoints[startIdx];
-      const [nx, nz] = def.waypoints[nextIdx];
-      const facingYaw = Math.atan2(nx - sx, nz - sz);
+      let position: THREE.Vector3;
+      let facingYaw = 0;
+      let seated = false;
+      let activeSeatId: string | null = null;
 
-      const position = new THREE.Vector3(sx, def.floorY, sz);
+      if (def.fixedSeat) {
+        const [sx, sy, sz] = def.fixedSeat.position;
+        position = new THREE.Vector3(sx, sy, sz);
+        facingYaw = def.fixedSeat.facingYaw;
+        seated = true;
+        activeSeatId = def.fixedSeat.id;
+        this.occupiedSeats.add(def.fixedSeat.id);
+      } else {
+        const startIdx = def.startWaypointIndex % def.waypoints.length;
+        const nextIdx = (startIdx + 1) % def.waypoints.length;
+        const [sx, sz] = def.waypoints[startIdx];
+        const [nx, nz] = def.waypoints[nextIdx];
+        facingYaw = nx !== sx || nz !== sz ? Math.atan2(nx - sx, nz - sz) : 0;
+        position = new THREE.Vector3(sx, def.floorY, sz);
+      }
+
       rig.root.position.copy(position);
       rig.root.rotation.y = facingYaw;
       this.group.add(rig.root);
 
       let cartGroup: THREE.Group | null = null;
       const cartPosition = new THREE.Vector3(
-        sx + Math.sin(facingYaw) * CART_LEAD_DIST,
+        position.x + Math.sin(facingYaw) * CART_LEAD_DIST,
         def.floorY,
-        sz + Math.cos(facingYaw) * CART_LEAD_DIST,
+        position.z + Math.cos(facingYaw) * CART_LEAD_DIST,
       );
       if (def.hasCart) {
         cartGroup = createShoppingCart(palette).group;
@@ -293,18 +487,37 @@ export class CustomerAISystem {
         this.group.add(cartGroup);
       }
 
-      this.actors.push({
+      const escalatorTargetPhase = def.multiFloorEscalator
+        ? def.floor === 1
+          ? 'approach_up'
+          : 'approach_down'
+        : null;
+
+      const actor: CustomerActor = {
         def,
         rig,
         cartGroup,
+        currentFloor: def.floor,
         position,
         cartPosition,
         facingYaw,
-        waypointIndex: nextIdx,
-        pauseTimer: (startIdx * 0.45) % 1.4,
-        walkCycle: startIdx * 1.3,
-        distUpdateAccum: 0,
-      });
+        waypointIndex: def.startWaypointIndex % def.waypoints.length,
+        pauseTimer: 0,
+        walkCycle: (this.actors.length * 1.1) % (Math.PI * 2),
+        distUpdateAccum: (this.actors.length * 0.03) % DISTANT_UPDATE_STEP,
+        seated,
+        seatTimer: 0,
+        headingToSeat: false,
+        activeSeatId,
+        loopCycles: 0,
+        escalatorPhase: 'none',
+        escalatorProgress: 0,
+        escalatorTargetPhase,
+      };
+      if (seated) {
+        this.applySeatedPose(actor, 1);
+      }
+      this.actors.push(actor);
     }
   }
 
@@ -319,11 +532,13 @@ export class CustomerAISystem {
   getCustomerStates(): CustomerStateSnapshot[] {
     return this.actors.map((a) => ({
       id: a.def.id,
-      floor: a.def.floor,
-      hasCart: a.cartGroup !== null,
+      floor: a.currentFloor,
+      hasCart: a.def.hasCart,
       position: a.position.clone(),
       cartPosition: a.cartGroup ? a.cartPosition.clone() : null,
-      browsing: a.pauseTimer > 0,
+      browsing: a.pauseTimer > 0 && !a.seated,
+      seated: a.seated,
+      escalatorPhase: a.escalatorPhase,
       waypointIndex: a.waypointIndex,
     }));
   }
@@ -334,13 +549,12 @@ export class CustomerAISystem {
     playerFloor: FloorId,
     employeeNpcs: readonly NPCInteraction[],
   ): void {
-    const safeDt = Math.min(Math.max(0, dt), 0.1);
-    if (safeDt <= 0) return;
-
+    const safeDt = Math.min(Math.max(dt, 0), 0.1);
     for (const actor of this.actors) {
       const distSq =
         (actor.position.x - playerPos.x) ** 2 + (actor.position.z - playerPos.z) ** 2;
-      const isFarOrOtherFloor = actor.def.floor !== playerFloor || distSq > 36 * 36;
+      const isFarOrOtherFloor =
+        actor.escalatorPhase === 'none' && (actor.currentFloor !== playerFloor || distSq > 36 * 36);
       if (isFarOrOtherFloor) {
         actor.distUpdateAccum += safeDt;
         if (actor.distUpdateAccum < DISTANT_UPDATE_STEP) continue;
@@ -353,6 +567,10 @@ export class CustomerAISystem {
     }
   }
 
+  private getFloorY(floor: FloorId): number {
+    return floor === 2 ? ESCALATOR_RISE : 0;
+  }
+
   private stepActor(
     actor: CustomerActor,
     dt: number,
@@ -360,7 +578,78 @@ export class CustomerAISystem {
     playerFloor: FloorId,
     employeeNpcs: readonly NPCInteraction[],
   ): void {
-    const [tx, tz] = actor.def.waypoints[actor.waypointIndex];
+    // 1. Seated in IKEA Restaurant
+    if (actor.seated) {
+      if (actor.def.dynamicSeat && !actor.def.fixedSeat) {
+        actor.seatTimer -= dt;
+        if (actor.seatTimer <= 0) {
+          this.leaveRestaurantSeat(actor);
+          return;
+        }
+      }
+      this.applySeatedPose(actor, dt);
+      return;
+    }
+
+    // 2. Smooth Escalator Transition (Up or Down, zero teleportation)
+    if (actor.escalatorPhase !== 'none' && actor.def.multiFloorEscalator) {
+      this.stepEscalatorRide(actor, dt);
+      return;
+    }
+
+    // 3. Approaching Restaurant Seat or Escalator Boarding Point
+    if (actor.headingToSeat && actor.def.dynamicSeat) {
+      const [sx, sy, sz] = actor.def.dynamicSeat.seat.position;
+      const dist = Math.hypot(sx - actor.position.x, sz - actor.position.z);
+      if (dist < 0.35) {
+        actor.position.set(sx, sy, sz);
+        actor.facingYaw = actor.def.dynamicSeat.seat.facingYaw;
+        actor.rig.root.position.copy(actor.position);
+        actor.rig.root.rotation.y = actor.facingYaw;
+        actor.seated = true;
+        actor.headingToSeat = false;
+        actor.seatTimer = actor.def.dynamicSeat.sitDuration;
+        this.applySeatedPose(actor, 1);
+        return;
+      }
+      this.steerMoveActor(actor, sx, sz, dt, playerPos, playerFloor, employeeNpcs);
+      return;
+    }
+
+    if (actor.escalatorTargetPhase && actor.def.multiFloorEscalator) {
+      const esc = actor.def.multiFloorEscalator;
+      const [bx, bz] =
+        actor.escalatorTargetPhase === 'approach_up' ? esc.f1Approach : esc.f2Approach;
+      const activeLoop =
+        actor.currentFloor === 1 ? esc.f1Loop : esc.f2Loop;
+      if (actor.waypointIndex >= activeLoop.length) {
+        const bDist = Math.hypot(bx - actor.position.x, bz - actor.position.z);
+        if (bDist < 0.42) {
+          actor.escalatorPhase =
+            actor.escalatorTargetPhase === 'approach_up' ? 'riding_up' : 'riding_down';
+          actor.escalatorProgress = actor.escalatorPhase === 'riding_up' ? 0 : 1;
+          actor.position.set(
+            actor.escalatorPhase === 'riding_up' ? ESCALATOR_UP_X : ESCALATOR_DOWN_X,
+            actor.escalatorPhase === 'riding_up' ? 0 : ESCALATOR_RISE,
+            actor.escalatorPhase === 'riding_up' ? ESCALATOR_Z_BOTTOM : ESCALATOR_Z_TOP,
+          );
+          actor.facingYaw = actor.escalatorPhase === 'riding_up' ? Math.PI : 0;
+          actor.rig.root.position.copy(actor.position);
+          actor.rig.root.rotation.y = actor.facingYaw;
+          return;
+        }
+        this.steerMoveActor(actor, bx, bz, dt, playerPos, playerFloor, employeeNpcs);
+        return;
+      }
+    }
+
+    const activeWaypoints = actor.def.multiFloorEscalator
+      ? actor.currentFloor === 1
+        ? actor.def.multiFloorEscalator.f1Loop
+        : actor.def.multiFloorEscalator.f2Loop
+      : actor.def.waypoints;
+
+    const [tx, tz] = activeWaypoints[actor.waypointIndex % activeWaypoints.length];
     const toTargetX = tx - actor.position.x;
     const toTargetZ = tz - actor.position.z;
     const distToTarget = Math.hypot(toTargetX, toTargetZ);
@@ -371,9 +660,31 @@ export class CustomerAISystem {
       return;
     }
 
-    if (distToTarget < 0.42) {
-      actor.waypointIndex = (actor.waypointIndex + 1) % actor.def.waypoints.length;
-      // Pause periodically at alternating waypoints to mimic browsing displays
+    if (distToTarget < 0.44) {
+      const nextIdx = actor.waypointIndex + 1;
+      if (actor.def.multiFloorEscalator && nextIdx >= activeWaypoints.length) {
+        actor.waypointIndex = activeWaypoints.length;
+        actor.escalatorTargetPhase =
+          actor.currentFloor === 1 ? 'approach_up' : 'approach_down';
+        this.animateCustomer(actor, dt, false);
+        return;
+      }
+
+      actor.waypointIndex = nextIdx % activeWaypoints.length;
+      if (actor.waypointIndex === 0) {
+        actor.loopCycles += 1;
+        if (
+          actor.def.dynamicSeat &&
+          actor.loopCycles % actor.def.dynamicSeat.visitEveryCycles === 0 &&
+          !this.occupiedSeats.has(actor.def.dynamicSeat.seat.id)
+        ) {
+          this.occupiedSeats.add(actor.def.dynamicSeat.seat.id);
+          actor.activeSeatId = actor.def.dynamicSeat.seat.id;
+          actor.headingToSeat = true;
+          this.animateCustomer(actor, dt, false);
+          return;
+        }
+      }
       if (actor.waypointIndex % 2 === 1) {
         actor.pauseTimer = actor.def.pauseDuration;
       }
@@ -381,19 +692,81 @@ export class CustomerAISystem {
       return;
     }
 
-    const dirX = toTargetX / distToTarget;
-    const dirZ = toTargetZ / distToTarget;
+    this.steerMoveActor(actor, tx, tz, dt, playerPos, playerFloor, employeeNpcs);
+  }
+
+  private leaveRestaurantSeat(actor: CustomerActor): void {
+    actor.seated = false;
+    actor.rig.hips.position.y = 0.78;
+    actor.rig.leftLeg.rotation.x = 0;
+    actor.rig.rightLeg.rotation.x = 0;
+    actor.rig.leftArm.rotation.x = 0;
+    actor.rig.rightArm.rotation.x = 0;
+    if (actor.activeSeatId) {
+      this.occupiedSeats.delete(actor.activeSeatId);
+      actor.activeSeatId = null;
+    }
+    if (actor.def.dynamicSeat) {
+      const [ax, az] = actor.def.dynamicSeat.approach;
+      actor.position.set(ax, actor.def.floorY, az);
+      actor.rig.root.position.copy(actor.position);
+    }
+  }
+
+  private stepEscalatorRide(actor: CustomerActor, dt: number): void {
+    const rate = ESCALATOR_SPEED / ESCALATOR_RUN;
+    const isUp = actor.escalatorPhase === 'riding_up';
+    actor.escalatorProgress = THREE.MathUtils.clamp(
+      actor.escalatorProgress + (isUp ? rate : -rate) * dt,
+      0,
+      1,
+    );
+
+    const x = isUp ? ESCALATOR_UP_X : ESCALATOR_DOWN_X;
+    const y = actor.escalatorProgress * ESCALATOR_RISE;
+    const z = ESCALATOR_Z_BOTTOM - actor.escalatorProgress * ESCALATOR_RUN;
+    actor.position.set(x, y, z);
+    actor.facingYaw = isUp ? Math.PI : 0;
+    actor.rig.root.position.copy(actor.position);
+    actor.rig.root.rotation.y = actor.facingYaw;
+    this.animateCustomer(actor, dt, false);
+
+    if ((isUp && actor.escalatorProgress >= 1) || (!isUp && actor.escalatorProgress <= 0)) {
+      const esc = actor.def.multiFloorEscalator!;
+      actor.escalatorPhase = 'none';
+      actor.currentFloor = isUp ? 2 : 1;
+      actor.escalatorTargetPhase = isUp ? 'approach_down' : 'approach_up';
+      actor.waypointIndex = 0;
+      const [ex, ez] = isUp ? esc.f2Exit : esc.f1Exit;
+      actor.position.set(ex, this.getFloorY(actor.currentFloor), ez);
+      actor.rig.root.position.copy(actor.position);
+    }
+  }
+
+  private steerMoveActor(
+    actor: CustomerActor,
+    tx: number,
+    tz: number,
+    dt: number,
+    playerPos: THREE.Vector3,
+    playerFloor: FloorId,
+    employeeNpcs: readonly NPCInteraction[],
+  ): void {
+    const toTargetX = tx - actor.position.x;
+    const toTargetZ = tz - actor.position.z;
+    const distToTarget = Math.hypot(toTargetX, toTargetZ);
+    const dirX = distToTarget > 1e-4 ? toTargetX / distToTarget : 0;
+    const dirZ = distToTarget > 1e-4 ? toTargetZ / distToTarget : 1;
     let steerX = dirX;
     let steerZ = dirZ;
     let speedFactor = 1.0;
 
-    // 1. Avoid / yield to Kfir when sharing floor & corridor
-    if (playerFloor === actor.def.floor) {
+    if (playerFloor === actor.currentFloor) {
       const kDx = actor.position.x - playerPos.x;
       const kDz = actor.position.z - playerPos.z;
       const kDist = Math.hypot(kDx, kDz);
       if (kDist > 1e-4 && kDist < 2.2) {
-        const aheadDot = ((-kDx * dirX - kDz * dirZ) / kDist);
+        const aheadDot = (-kDx * dirX - kDz * dirZ) / kDist;
         if (kDist < 1.25 && aheadDot > 0.25) {
           speedFactor = 0.25;
         }
@@ -401,7 +774,6 @@ export class CustomerAISystem {
         steerX += (kDx / kDist) * push;
         steerZ += (kDz / kDist) * push;
       }
-      // Also keep pushed cart clear of Kfir
       if (actor.cartGroup) {
         const cDx = actor.cartPosition.x - playerPos.x;
         const cDz = actor.cartPosition.z - playerPos.z;
@@ -414,10 +786,10 @@ export class CustomerAISystem {
       }
     }
 
-    // 2. Mutual separation against other customers & their carts + stationary employees
     for (const other of this.actors) {
-      if (other === actor || other.def.floor !== actor.def.floor) continue;
-      const refPoint = other.cartGroup ? other.cartPosition : other.position;
+      if (other === actor || other.currentFloor !== actor.currentFloor || other.escalatorPhase !== 'none') {
+        continue;
+      }
       const pDx = actor.position.x - other.position.x;
       const pDz = actor.position.z - other.position.z;
       const pDist = Math.hypot(pDx, pDz);
@@ -431,8 +803,8 @@ export class CustomerAISystem {
         }
       }
       if (other.cartGroup) {
-        const pcDx = actor.position.x - refPoint.x;
-        const pcDz = actor.position.z - refPoint.z;
+        const pcDx = actor.position.x - other.cartPosition.x;
+        const pcDz = actor.position.z - other.cartPosition.z;
         const pcDist = Math.hypot(pcDx, pcDz);
         if (pcDist > 1e-4 && pcDist < 1.7) {
           steerX += (pcDx / pcDist) * 1.1;
@@ -442,7 +814,7 @@ export class CustomerAISystem {
     }
 
     for (const emp of employeeNpcs) {
-      if (emp.floor !== actor.def.floor) continue;
+      if (emp.floor !== actor.currentFloor) continue;
       const empPos = emp.getWorldPosition();
       const eDx = actor.position.x - empPos.x;
       const eDz = actor.position.z - empPos.z;
@@ -463,13 +835,17 @@ export class CustomerAISystem {
       steerZ = dirZ;
     }
 
+    const floorY = this.getFloorY(actor.currentFloor);
     const stepDist = actor.def.speed * speedFactor * dt;
     const probePos = actor.position.clone();
+    probePos.y = floorY;
     const desiredDelta = new THREE.Vector3(steerX * stepDist, 0, steerZ * stepDist);
-    const resolved = this.collision.resolvePlayerMovement(probePos, desiredDelta, CUSTOMER_RADIUS, 1.75);
+    const resolved = actor.headingToSeat
+      ? { position: probePos.clone().add(desiredDelta) }
+      : this.collision.resolvePlayerMovement(probePos, desiredDelta, CUSTOMER_RADIUS, 1.75);
     actor.position.x = resolved.position.x;
     actor.position.z = resolved.position.z;
-    actor.position.y = actor.def.floorY;
+    actor.position.y = floorY;
 
     const actualMoveX = actor.position.x - probePos.x;
     const actualMoveZ = actor.position.z - probePos.z;
@@ -495,7 +871,7 @@ export class CustomerAISystem {
         0.38,
         1.0,
       );
-      actor.cartPosition.set(cartResolved.position.x, actor.def.floorY, cartResolved.position.z);
+      actor.cartPosition.set(cartResolved.position.x, floorY, cartResolved.position.z);
       actor.cartGroup.position.copy(actor.cartPosition);
       actor.cartGroup.rotation.y = lerpAngle(
         actor.cartGroup.rotation.y,
@@ -507,7 +883,18 @@ export class CustomerAISystem {
     this.animateCustomer(actor, dt, actualSpeed > 0.25);
   }
 
+  private applySeatedPose(actor: CustomerActor, dt: number): void {
+    actor.walkCycle += dt * 1.1;
+    actor.rig.hips.position.y = 0.5;
+    actor.rig.leftLeg.rotation.x = -1.35;
+    actor.rig.rightLeg.rotation.x = -1.35;
+    actor.rig.leftArm.rotation.x = -0.55;
+    actor.rig.rightArm.rotation.x = -0.55;
+    actor.rig.headGroup.rotation.y = Math.sin(actor.walkCycle) * 0.22;
+  }
+
   private animateCustomer(actor: CustomerActor, dt: number, moving: boolean): void {
+    actor.rig.hips.position.y = 0.78;
     if (moving) {
       actor.walkCycle += dt * (actor.def.speed * 4.4);
       const swing = Math.sin(actor.walkCycle) * 0.42;
@@ -524,7 +911,6 @@ export class CustomerAISystem {
       return;
     }
 
-    // Idle / browsing furniture display
     const blend = Math.min(1, dt * 8);
     actor.walkCycle += dt * 1.4;
     actor.rig.leftLeg.rotation.x *= 1 - blend;

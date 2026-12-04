@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import {
+  createAlexDrawerUnit,
+  createBestaTvBench,
   createBillyBookcase,
   createCheckoutLane,
   createCoffeeTable,
@@ -7,8 +9,10 @@ import {
   createFlatbedCart,
   createFloorLamp,
   createForklift,
+  createHemnesDresser,
   createKallaxUnit,
   createKitchenDisplay,
+  createLackSideTable,
   createLowPolyTree,
   createNightstand,
   createOfficeDesk,
@@ -21,6 +25,7 @@ import {
   createSofa,
   createStreetLamp,
   createWardrobe,
+  createWarehouseAisleSign,
 } from '../assets/environments/IkeaFurnitureAssets';
 import type { MaterialPalette } from '../assets/materials/Palette';
 import { WORLD_ZONES } from '../config/constants';
@@ -55,10 +60,10 @@ export function buildStoreWorld(
 }
 
 function createEscalatorArrowMaterial(direction: 'up' | 'down'): THREE.MeshBasicMaterial {
-  const accent = direction === 'up' ? '#22c55e' : '#38bdf8';
+  const accent = direction === 'up' ? '#22c55e' : '#ef4444';
   const symbol = direction === 'up' ? '▲ UP' : '▼ DOWN';
   if (typeof document === 'undefined') {
-    return new THREE.MeshBasicMaterial({ color: direction === 'up' ? 0x22c55e : 0x38bdf8 });
+    return new THREE.MeshBasicMaterial({ color: direction === 'up' ? 0x22c55e : 0xef4444 });
   }
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -263,11 +268,17 @@ function buildMarketHallAndAtrium(
   placeProp(group, collision, 'sr-kallax', createKallaxUnit(palette), 9.2, 8.7, Math.PI / 2);
   placeProp(group, collision, 'sr-living-lamp', createFloorLamp(palette), 9.2, 6.6, 0);
   placeProp(group, collision, 'sr-living-plant', createPottedPlant(palette), 15.0, 11.4, 0);
+  placeProp(group, collision, 'sr-living-lack', createLackSideTable(palette), 13.8, 6.9, 0);
+  placeProp(group, collision, 'sr-living-besta', createBestaTvBench(palette), 12.0, 12.1, Math.PI);
   const poangTag = createProductPlacard(palette, 'POÄNG');
   poangTag.position.set(14.9, 0, 9.8);
   const kallaxTag = createProductPlacard(palette, 'KALLAX');
   kallaxTag.position.set(9.4, 0, 10.5);
-  group.add(poangTag, kallaxTag);
+  const f1LackTag = createProductPlacard(palette, 'LACK');
+  f1LackTag.position.set(14.4, 0, 7.2);
+  const f1BestaTag = createProductPlacard(palette, 'BESTÅ');
+  f1BestaTag.position.set(13.4, 0, 11.8);
+  group.add(poangTag, kallaxTag, f1LackTag, f1BestaTag);
 
   // North-West Market Hall Storage & Wardrobe Corner (single canonical MALM display stays upstairs on Floor 2)
   const storageRug = createRug(4.6, 4.0, palette.rugBeige);
@@ -277,12 +288,17 @@ function buildMarketHallAndAtrium(
   placeProp(group, collision, 'sr-billy', createBillyBookcase(palette), 9.0, -8.8, Math.PI / 2);
   placeProp(group, collision, 'sr-market-wardrobe', createWardrobe(palette), 9.0, -3.5, Math.PI / 2);
   placeProp(group, collision, 'sr-market-nightstand', createNightstand(palette), 9.0, -5.2, Math.PI / 2);
+  placeProp(group, collision, 'sr-market-hemnes', createHemnesDresser(palette), 13.8, -12.2, 0);
   placeProp(group, collision, 'sr-market-nw-lamp', createFloorLamp(palette), 8.6, -12.0, 0);
   const nwKallaxTag = createProductPlacard(palette, 'KALLAX');
   nwKallaxTag.position.set(14.6, 0, -7.2);
   const billyTag = createProductPlacard(palette, 'BILLY');
   billyTag.position.set(9.4, 0, -6.7);
-  group.add(nwKallaxTag, billyTag);
+  const paxF1Tag = createProductPlacard(palette, 'PAX');
+  paxF1Tag.position.set(9.9, 0, -3.5);
+  const hemnesF1Tag = createProductPlacard(palette, 'HEMNES');
+  hemnesF1Tag.position.set(14.6, 0, -11.3);
+  group.add(nwKallaxTag, billyTag, paxF1Tag, hemnesF1Tag);
 
   // East Market Hall Kitchen, Dining & Home Office Wing (x [32..43])
   const eastOfficeRug = createRug(4.4, 3.6, palette.ikeaBlue);
@@ -291,11 +307,17 @@ function buildMarketHallAndAtrium(
   placeProp(group, collision, 'sr-kitchen', createKitchenDisplay(palette), 40.5, 8.2, -Math.PI / 2);
   placeProp(group, collision, 'sr-east-dining', createDiningSet(palette), 38.0, 2.2, 0);
   placeProp(group, collision, 'sr-east-office-desk', createOfficeDesk(palette), 36.0, -10.5, 0);
+  placeProp(group, collision, 'sr-east-alex', createAlexDrawerUnit(palette), 34.6, -10.5, 0);
   placeProp(group, collision, 'sr-east-kallax-1', createKallaxUnit(palette), 35.5, -5.5, 0);
   placeProp(group, collision, 'sr-east-kallax-2', createKallaxUnit(palette), 41.0, -5.5, Math.PI);
   placeProp(group, collision, 'sr-east-billy', createBillyBookcase(palette), 42.8, -1.5, -Math.PI / 2);
   placeProp(group, collision, 'sr-east-plant-1', createPottedPlant(palette), 31.8, -11.2, 0);
   placeProp(group, collision, 'sr-east-plant-2', createPottedPlant(palette), 42.6, 11.4, 0);
+  const f1AlexTag = createProductPlacard(palette, 'ALEX');
+  f1AlexTag.position.set(34.6, 0, -9.6);
+  const f1MarkusTag = createProductPlacard(palette, 'MARKUS');
+  f1MarkusTag.position.set(36.9, 0, -9.6);
+  group.add(f1AlexTag, f1MarkusTag);
 
   root.add(group);
 }
@@ -403,15 +425,24 @@ function buildVerticalHub(
   const railXs = [20.32, 23.0, 25.85, 29.78];
   const brushedMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.36, metalness: 0.62 });
   const rubberRailMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.1 });
+  const railSpanEdges = [2.15, 4.58, 7.0, 9.42, 11.85];
 
   railXs.forEach((rx, idx) => {
-    // Invisible vertical safety collider keeps Kfir inside escalator/stair lane without rendering dark walls
-    collision.addBox(
-      `atrium-rail-col-${idx}`,
-      new THREE.Vector3(rx - 0.12, 0, centerZ - 4.85),
-      new THREE.Vector3(rx + 0.12, 6.9, centerZ + 4.85),
-      false,
-    );
+    // Slope-following vertical balustrade colliders protect sides while leaving full walking clearance underneath the elevated north half
+    for (let s = 0; s < railSpanEdges.length - 1; s++) {
+      const z0 = railSpanEdges[s];
+      const z1 = railSpanEdges[s + 1];
+      const yAtZ1 = ((maxZ - z1) / run) * rise;
+      const yAtZ0 = ((maxZ - z0) / run) * rise;
+      const minY = Math.max(0, yAtZ1 - 0.35);
+      const maxY = yAtZ0 + 1.35;
+      collision.addBox(
+        `atrium-rail-col-${idx}-${s}`,
+        new THREE.Vector3(rx - 0.12, minY, z0),
+        new THREE.Vector3(rx + 0.12, maxY, z1),
+        false,
+      );
+    }
 
     const skirtPanel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, hyp), brushedMat);
     skirtPanel.position.set(rx, centerY + 0.06, centerZ);
@@ -479,7 +510,7 @@ function buildVerticalHub(
     }
 
     // Glowing directional floor plate + legible overhead/post arrow signage on both F1 & F2
-    const plateColor = isUp ? 0x22c55e : 0x38bdf8;
+    const plateColor = isUp ? 0x22c55e : 0xef4444;
     const plateMat = new THREE.MeshStandardMaterial({
       color: plateColor,
       emissive: plateColor,
@@ -694,11 +725,23 @@ function buildWarehouse(
   instancedBoxes.instanceMatrix.needsUpdate = true;
   group.add(instancedPallets, instancedBoxes);
 
-  // Forklifts & Flatbed carts parked clearly outside M01/M04 active lanes
+  // Overhead Warehouse aisle identification signs (BILLY / PAX / KALLAX / BESTÅ / MALM / HEMNES)
+  [
+    { x: 14.5, text: 'AISLE 01 · BILLY / PAX' },
+    { x: 24.5, text: 'AISLE 02 · KALLAX / BESTÅ' },
+    { x: 35.8, text: 'AISLE 03 · MALM / HEMNES' },
+  ].forEach((bay) => {
+    const baySign = createWarehouseAisleSign(palette, bay.text);
+    baySign.position.set(bay.x, 6.7, -15.0);
+    group.add(baySign);
+  });
+
+  // Forklifts & Flatbed carts parked clearly outside M01/M04 active lanes + SW Football storage crate
   placeProp(group, collision, 'wh-forklift-1', createForklift(palette), 15.8, -25.0, Math.PI * 0.12);
   placeProp(group, collision, 'wh-forklift-2', createForklift(palette), 35.5, -33.5, -Math.PI * 0.75);
   placeProp(group, collision, 'wh-cart-1', createFlatbedCart(palette), 15.6, -18.5, Math.PI / 3);
   placeProp(group, collision, 'wh-cart-2', createFlatbedCart(palette), 35.5, -19.5, -Math.PI / 4);
+  addBox(group, collision, 'wh-sports-crate', 10.6, 0.35, -15.6, 0.9, 0.7, 0.9, palette.wood);
 
   root.add(group);
 }

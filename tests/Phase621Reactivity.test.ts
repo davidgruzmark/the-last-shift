@@ -12,7 +12,7 @@ import { i18n } from '../src/i18n/LocalizationManager';
 import { DoorInteraction } from '../src/interaction/DoorInteraction';
 import type { Interactable } from '../src/interaction/Interactable';
 import { InteractionManager } from '../src/interaction/InteractionManager';
-import { CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
+import { ARCHIVED_M02_MISSION, CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
 import { MissionPropsController } from '../src/missions/MissionPropsController';
 import { DialogueManager } from '../src/npcs/DialogueManager';
@@ -53,18 +53,18 @@ function buildScenario() {
   return { assets, palette, bus, collision, dialogue, phone, collectibles, interactions, progression, mm, props, npcs, danny, maya, yossi };
 }
 
-function completeMission02(s: ReturnType<typeof buildScenario>): void {
-  s.mm.update(0.016, new THREE.Vector3(16.2, 0, -19.5));
-  for (let i = 0; i < 45; i++) s.props.update(0.05);
-  const cartPos = s.props.getDynamicMarkerPosition({
-    id: 'm2-follow-cart',
-    type: 'reach_location',
-    title: '',
-    dynamicTargetKey: 'm2_cart',
-  })!;
-  s.mm.update(0.016, cartPos);
-  s.mm.notifyInteract('m2-runaway-cart');
-  s.mm.notifyInteract('m2-cart-clipboard');
+function completeMission08(s: ReturnType<typeof buildScenario>): void {
+  while (s.dialogue.isActive()) s.dialogue.advance();
+  s.mm.notifyCameraInspected(3);
+  s.mm.notifyCameraInspected(1);
+  while (s.dialogue.isActive()) s.dialogue.advance();
+  s.mm.notifyInteract('m8-wh-junction');
+  while (s.dialogue.isActive()) s.dialogue.advance();
+  s.mm.notifyInteract('m8-f2-jammer');
+  while (s.dialogue.isActive()) s.dialogue.advance();
+  s.mm.notifyInteract('m8-intruders-neutralized');
+  while (s.dialogue.isActive()) s.dialogue.advance();
+  s.mm.notifyInteract('m8-stolen-duffel');
   while (s.dialogue.isActive()) s.dialogue.advance();
   s.mm.continueAfterCompletion();
 }
@@ -98,8 +98,8 @@ function advanceToMission03Clues(s: ReturnType<typeof buildScenario>): void {
   while (s.dialogue.isActive()) s.dialogue.advance();
   s.mm.continueAfterCompletion();
 
-  // Complete M02
-  completeMission02(s);
+  // Complete M08 (now follows M01 directly; M02 skipped)
+  completeMission08(s);
 
   // Enter M03 showroom clues objective on Floor 2
   s.mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
@@ -207,7 +207,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     while (s.dialogue.isActive()) s.dialogue.advance();
     s.mm.continueAfterCompletion();
 
-    completeMission02(s);
+    completeMission08(s);
 
     s.mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
       committedFloor: 2,
@@ -310,11 +310,11 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     while (s.dialogue.isActive()) s.dialogue.advance();
     s.mm.continueAfterCompletion();
 
-    completeMission02(s);
+    completeMission08(s);
 
-    // Post-M02 before M04: Yossi acknowledges cart stop while warning forklift still weird
+    // Post-M08 before M04: Yossi reports Forklift #2 acting up (and later acknowledges shutdown post-M04)
     s.yossi.onInteract();
-    expect(s.dialogue.getCurrentLine()?.text).toContain('runaway furniture cart');
+    expect(s.dialogue.getCurrentLine()?.text).toContain('acting up');
     s.dialogue.close();
 
     s.mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
@@ -526,13 +526,13 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     const phone = new PhoneManager(bus, false);
     const collectibles = new CollectibleManager(bus);
     const interactions = new InteractionManager(bus, collision);
-    const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, collectibles);
+    const mm = new MissionManager([ARCHIVED_M02_MISSION], bus, dialogue, phone, collectibles);
     const props = new MissionPropsController(palette, interactions, mm, collision);
     mm.setDynamicMarkerResolver((obj) => props.getDynamicMarkerPosition(obj));
     mm.setDynamicTravelGetter((key) => props.getDynamicTravelDistance(key));
     bus.on('mission:scriptEvent', ({ eventId }) => props.handleScriptEvent(eventId));
 
-    mm.startCampaign(1); // Start cleanly at M02
+    mm.startCampaign(0); // Start archived M02 directly for Warehouse runaway-cart clearance check
     while (dialogue.isActive()) dialogue.advance();
 
     // Trigger M02 runaway cart inside Warehouse

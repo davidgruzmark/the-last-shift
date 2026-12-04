@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import {
+  createAlexDrawerUnit,
+  createBestaTvBench,
   createBillyBookcase,
   createCoffeeTable,
   createDiningSet,
   createFloorLamp,
+  createHemnesDresser,
   createKallaxUnit,
   createKitchenDisplay,
+  createLackSideTable,
   createMalmBed,
   createNightstand,
   createOfficeDesk,
@@ -140,12 +144,18 @@ export function buildShowroomFloor2(
   placeProp(group, collision, 'f2-sr-living-lamp', createFloorLamp(palette), 10.2, 4.4, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-living-plant', createPottedPlant(palette), 15.2, 4.2, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-living-media', createKallaxUnit(palette), 12.2, -0.7, Math.PI, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-lack', createLackSideTable(palette), 14.0, 4.5, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-besta', createBestaTvBench(palette), 11.4, 11.7, Math.PI, FLOOR2_Y);
 
   const poangTag = createProductPlacard(palette, 'POÄNG');
   poangTag.position.set(15.3, FLOOR2_Y, 7.3);
   const kallaxTag = createProductPlacard(palette, 'KALLAX');
   kallaxTag.position.set(9.6, FLOOR2_Y, 8.0);
-  group.add(poangTag, kallaxTag);
+  const lackTag = createProductPlacard(palette, 'LACK');
+  lackTag.position.set(14.1, FLOOR2_Y, 5.2);
+  const bestaTag = createProductPlacard(palette, 'BESTÅ');
+  bestaTag.position.set(12.8, FLOOR2_Y, 11.4);
+  group.add(poangTag, kallaxTag, lackTag, bestaTag);
 
   // --- 6. North-West Study & Workspaces (Floor 2) ---
   const officeRug = createRug(5.0, 5.2, palette.rugBeige);
@@ -155,11 +165,16 @@ export function buildShowroomFloor2(
   placeProp(group, collision, 'f2-office-kallax', createKallaxUnit(palette), 14.5, -12.6, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-office-desk-1', createOfficeDesk(palette), 11.8, -5.8, Math.PI, FLOOR2_Y);
   placeProp(group, collision, 'f2-office-desk-2', createOfficeDesk(palette), 11.8, -10.8, 0, FLOOR2_Y);
+  placeProp(group, collision, 'f2-office-alex', createAlexDrawerUnit(palette), 10.3, -5.8, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-office-lamp', createFloorLamp(palette), 9.0, -12.2, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-office-plant', createPottedPlant(palette), 16.4, -11.5, 0, FLOOR2_Y);
   const billyTag = createProductPlacard(palette, 'BILLY');
   billyTag.position.set(9.4, FLOOR2_Y, -6.5);
-  group.add(billyTag);
+  const alexTag = createProductPlacard(palette, 'ALEX');
+  alexTag.position.set(10.3, FLOOR2_Y, -4.9);
+  const markusTag = createProductPlacard(palette, 'MARKUS');
+  markusTag.position.set(12.0, FLOOR2_Y, -4.6);
+  group.add(billyTag, alexTag, markusTag);
 
   // --- 7. South-West Bedrooms Department (Floor 2) ---
   const bedRug = createRug(5.0, 4.6, palette.ikeaBlue);
@@ -168,13 +183,18 @@ export function buildShowroomFloor2(
   placeProp(group, collision, 'f2-sr-malm-bed', createMalmBed(palette), 12.2, 18.4, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-bed-billy', createBillyBookcase(palette), 9.0, 17.8, Math.PI / 2, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-bed-wardrobe', createWardrobe(palette), 9.0, 21.6, Math.PI / 2, FLOOR2_Y);
+  placeProp(group, collision, 'f2-sr-bed-hemnes', createHemnesDresser(palette), 9.0, 15.6, Math.PI / 2, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-bed-stand-l', createNightstand(palette), 10.5, 17.3, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-bed-stand-r', createNightstand(palette), 13.9, 17.3, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-bed-lamp', createFloorLamp(palette), 15.0, 15.1, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-sr-bed-plant', createPottedPlant(palette), 8.8, 14.5, 0, FLOOR2_Y);
   const malmTag = createProductPlacard(palette, 'MALM');
   malmTag.position.set(14.8, FLOOR2_Y, 20.3);
-  group.add(malmTag);
+  const paxTag = createProductPlacard(palette, 'PAX');
+  paxTag.position.set(9.9, FLOOR2_Y, 21.4);
+  const hemnesTag = createProductPlacard(palette, 'HEMNES');
+  hemnesTag.position.set(9.8, FLOOR2_Y, 15.6);
+  group.add(malmTag, paxTag, hemnesTag);
 
   // --- 8. East-South Kitchens & Dining Department (Floor 2) ---
   const diningRug = createRug(4.4, 3.6, palette.rugBeige);

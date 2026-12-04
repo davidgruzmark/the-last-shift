@@ -2,7 +2,17 @@ import * as THREE from 'three';
 import { IKEA_COLORS } from '../../config/constants';
 import type { AssetManager } from '../../core/AssetManager';
 
-export type ProductName = 'BILLY' | 'KALLAX' | 'MALM' | 'POÄNG';
+export type ProductName =
+  | 'BILLY'
+  | 'KALLAX'
+  | 'MALM'
+  | 'POÄNG'
+  | 'HEMNES'
+  | 'PAX'
+  | 'BESTÅ'
+  | 'LACK'
+  | 'ALEX'
+  | 'MARKUS';
 
 export interface MaterialPalette {
   floor: THREE.MeshStandardMaterial;
@@ -445,6 +455,12 @@ export function createPalette(assets: AssetManager): MaterialPalette {
       KALLAX: createProductSignMat(assets, 'KALLAX', 'Shelf unit, 4x4', '$119'),
       MALM: createProductSignMat(assets, 'MALM', 'Queen bed frame', '$249'),
       POÄNG: createProductSignMat(assets, 'POÄNG', 'Armchair, birch', '$129'),
+      HEMNES: createProductSignMat(assets, 'HEMNES', '3-drawer chest', '$179'),
+      PAX: createProductSignMat(assets, 'PAX', 'Wardrobe, oak/white', '$449'),
+      BESTÅ: createProductSignMat(assets, 'BESTÅ', 'TV bench, 3-door', '$199'),
+      LACK: createProductSignMat(assets, 'LACK', 'Side table, birch', '$14'),
+      ALEX: createProductSignMat(assets, 'ALEX', 'Drawer unit, 5-drw', '$89'),
+      MARKUS: createProductSignMat(assets, 'MARKUS', 'Office chair', '$229'),
     },
     carColors: carColorHexes.map((c) => lowPolyMat(c, { roughness: 0.45, metalness: 0.25 })),
   };

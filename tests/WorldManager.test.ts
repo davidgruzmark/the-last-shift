@@ -160,9 +160,14 @@ describe('WorldManager & Two-Floor Store (Stage 2B.3)', () => {
     expect(world.root.getObjectByName('EscalatorSign_Down_F1')).toBeDefined();
     expect(world.root.getObjectByName('EscalatorSign_Down_F2')).toBeDefined();
     for (let idx = 0; idx < 4; idx++) {
-      expect(collision.getColliders().find((c) => c.id === `atrium-rail-col-${idx}`)).toBeDefined();
-      expect(world.root.getObjectByName(`atrium-rail-col-${idx}`)).toBeUndefined();
+      for (let seg = 0; seg < 4; seg++) {
+        expect(
+          collision.getColliders().find((c) => c.id === `atrium-rail-col-${idx}-${seg}`),
+        ).toBeDefined();
+        expect(world.root.getObjectByName(`atrium-rail-col-${idx}-${seg}`)).toBeUndefined();
+      }
     }
+    expect(collision.isPositionClear(new THREE.Vector3(23.0, 0, 3.5), 0.36, 1.75)).toBe(true);
 
     // Visual steps animate continuously via world.update(dt) (use mid-slope step 13 to avoid 0..1 loop wrap)
     const upStep13 = world.root.getObjectByName('EscalatorStep_Up_13')!;

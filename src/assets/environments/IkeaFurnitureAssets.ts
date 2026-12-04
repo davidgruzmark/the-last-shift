@@ -706,3 +706,125 @@ export function createDiningSet(palette: MaterialPalette): PropBuildResult {
     colliderOffset: new THREE.Vector3(0, 0.5, 0),
   };
 }
+
+/** Stylized Low-Poly HEMNES 3-drawer chest / dresser in warm white finish. */
+export function createHemnesDresser(palette: MaterialPalette): PropBuildResult {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.96, 0.52), palette.white);
+  body.position.y = 0.52;
+  const topCap = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.06, 0.56), palette.wood);
+  topCap.position.y = 1.03;
+  [0.24, 0.52, 0.8].forEach((dy) => {
+    const drawer = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.22, 0.04), palette.rugBeige);
+    drawer.position.set(0, dy, 0.27);
+    [-0.22, 0.22].forEach((kx) => {
+      const knob = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.05), palette.metalDark);
+      knob.position.set(kx, dy, 0.3);
+      group.add(knob);
+    });
+    group.add(drawer);
+  });
+  group.add(body, topCap);
+  setShadows(group);
+  return {
+    group,
+    colliderSize: new THREE.Vector3(1.28, 1.08, 0.6),
+    colliderOffset: new THREE.Vector3(0, 0.54, 0),
+  };
+}
+
+/** Stylized Low-Poly BESTA low media / TV bench with flat-screen display prop. */
+export function createBestaTvBench(palette: MaterialPalette): PropBuildResult {
+  const group = new THREE.Group();
+  const cabinet = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.48, 0.46), palette.darkWood);
+  cabinet.position.y = 0.28;
+  [-0.58, 0, 0.58].forEach((dx) => {
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.4, 0.03), palette.white);
+    door.position.set(dx, 0.28, 0.24);
+    group.add(door);
+  });
+  const tvStand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.1), palette.metalDark);
+  tvStand.position.set(0, 0.59, -0.02);
+  const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.64, 0.05), palette.darkNavy);
+  tvScreen.position.set(0, 0.96, -0.02);
+  group.add(cabinet, tvStand, tvScreen);
+  setShadows(group);
+  return {
+    group,
+    colliderSize: new THREE.Vector3(1.9, 1.28, 0.52),
+    colliderOffset: new THREE.Vector3(0, 0.64, 0),
+  };
+}
+
+/** Iconic square LACK side table in birch wood finish. */
+export function createLackSideTable(palette: MaterialPalette): PropBuildResult {
+  const group = new THREE.Group();
+  const top = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.06, 0.58), palette.wood);
+  top.position.y = 0.44;
+  [
+    [-0.24, -0.24],
+    [0.24, -0.24],
+    [-0.24, 0.24],
+    [0.24, 0.24],
+  ].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.42, 0.065), palette.wood);
+    leg.position.set(lx, 0.21, lz);
+    group.add(leg);
+  });
+  group.add(top);
+  setShadows(group);
+  return {
+    group,
+    colliderSize: new THREE.Vector3(0.62, 0.5, 0.62),
+    colliderOffset: new THREE.Vector3(0, 0.25, 0),
+  };
+}
+
+/** Stylized ALEX multi-drawer home office unit. */
+export function createAlexDrawerUnit(palette: MaterialPalette): PropBuildResult {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.58), palette.white);
+  body.position.y = 0.36;
+  for (let i = 0; i < 5; i++) {
+    const drawer = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.11, 0.03), palette.rugBeige);
+    drawer.position.set(0, 0.11 + i * 0.13, 0.3);
+    group.add(drawer);
+  }
+  group.add(body);
+  setShadows(group);
+  return {
+    group,
+    colliderSize: new THREE.Vector3(0.46, 0.75, 0.62),
+    colliderOffset: new THREE.Vector3(0, 0.375, 0),
+  };
+}
+
+/** Warehouse rack aisle bay identifier placard (e.g., AISLE 01 · BILLY / PAX). */
+export function createWarehouseAisleSign(palette: MaterialPalette, text: string): THREE.Group {
+  const g = new THREE.Group();
+  let mat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial = palette.ikeaBlue;
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#003e7e';
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.strokeStyle = '#ffda1a';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(5, 5, 502, 118);
+      ctx.fillStyle = '#ffda1a';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 256, 66);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+  }
+  const board = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.75, 0.1), mat);
+  g.add(board);
+  return g;
+}

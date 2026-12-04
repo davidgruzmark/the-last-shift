@@ -22,7 +22,7 @@ export class ThirdPersonCamera {
   private readonly collision: CollisionManager;
 
   constructor(aspect: number, collision: CollisionManager) {
-    this.camera = new THREE.PerspectiveCamera(60, aspect, 0.2, 120);
+    this.camera = new THREE.PerspectiveCamera(60, aspect, 0.2, 290);
     this.collision = collision;
   }
 

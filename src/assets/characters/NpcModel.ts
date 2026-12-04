@@ -20,6 +20,7 @@ export interface NpcVisualConfig {
   beardAccentColor?: number;
   beardStyle?: 'full' | 'light';
   kippahColor?: number;
+  jacketColor?: number;
   buildScale?: NpcBuildScale;
 }
 
@@ -104,12 +105,17 @@ export function createNpcModel(
     armPivot.position.set(x * wScale, 0.44 * hScale, 0);
     const scaledSleeveW = sleeveW * wScale;
     const scaledArmW = armW * Math.sqrt(wScale);
+    const sleeveMat = config.jacketColor !== undefined ? mat(config.jacketColor, 0.78) : shirtMat;
     const sleeve = new THREE.Mesh(
       new THREE.BoxGeometry(scaledSleeveW, 0.19 * hScale, (sleeveW + 0.01) * dScale),
-      shirtMat,
+      sleeveMat,
     );
     sleeve.position.y = -0.08 * hScale;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(scaledArmW, 0.31 * hScale, scaledArmW), skinMat);
+    const lowerArmMat = config.jacketColor !== undefined ? sleeveMat : skinMat;
+    const arm = new THREE.Mesh(
+      new THREE.BoxGeometry(scaledArmW, 0.31 * hScale, scaledArmW),
+      lowerArmMat,
+    );
     arm.position.y = -0.31 * hScale;
     armPivot.add(sleeve, arm);
     torso.add(armPivot);
@@ -199,6 +205,26 @@ export function createNpcModel(
     );
     chest.position.y = 0.26 * hScale;
     torso.add(chest);
+    if (config.jacketColor !== undefined) {
+      const jacketMat = mat(config.jacketColor, 0.78);
+      const backPanel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.47 * wScale, 0.53 * hScale, 0.06 * dScale),
+        jacketMat,
+      );
+      backPanel.name = 'NpcJacketBack';
+      backPanel.position.set(0, 0.26 * hScale, -0.105 * dScale);
+      const panelW = 0.155 * wScale;
+      const leftPanel = new THREE.Mesh(
+        new THREE.BoxGeometry(panelW, 0.525 * hScale, 0.252 * dScale),
+        jacketMat,
+      );
+      leftPanel.name = 'NpcJacketLeft';
+      leftPanel.position.set(0.165 * wScale, 0.26 * hScale, 0.005 * dScale);
+      const rightPanel = leftPanel.clone();
+      rightPanel.name = 'NpcJacketRight';
+      rightPanel.position.x = -0.165 * wScale;
+      torso.add(backPanel, leftPanel, rightPanel);
+    }
     if (!isCasual) {
       const collar = new THREE.Mesh(
         new THREE.BoxGeometry(0.26 * wScale, 0.07 * hScale, 0.2 * dScale),

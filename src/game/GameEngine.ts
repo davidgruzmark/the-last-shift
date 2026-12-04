@@ -21,6 +21,7 @@ import { InputManager, type InputState } from '../core/InputManager';
 import { SaveManager } from '../core/SaveManager';
 import { i18n } from '../i18n/LocalizationManager';
 import type { ComputerInteraction } from '../interaction/ComputerInteraction';
+import type { DoorInteraction } from '../interaction/DoorInteraction';
 import { InteractionManager } from '../interaction/InteractionManager';
 import { DialogueManager } from '../npcs/DialogueManager';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
@@ -105,6 +106,7 @@ export class GameEngine {
   private readonly dialogue: DialogueManager;
   private readonly collectibles: CollectibleManager;
   private readonly computer: ComputerInteraction;
+  private readonly controlRoomDoor: DoorInteraction;
   private readonly phone: PhoneManager;
   private readonly saveManager = new SaveManager();
   private readonly missionManager: MissionManager;
@@ -130,6 +132,7 @@ export class GameEngine {
   private fpsTimer = 0;
   private disposed = false;
   private isQaSession = false;
+  private controlRoomUnlockedOutsideTimer = 0;
 
   constructor(container: HTMLElement, hudRoot: HTMLElement) {
     this.container = container;
@@ -148,7 +151,7 @@ export class GameEngine {
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(0x9bc7f0);
-    this.scene.fog = new THREE.Fog(0x9bc7f0, 52, 110);
+    this.scene.fog = new THREE.Fog(0x9bc7f0, 78, 245);
 
     this.input = new InputManager(this.renderer.domElement, this.eventBus);
     this.interactions = new InteractionManager(this.eventBus, this.collision);
@@ -186,11 +189,14 @@ export class GameEngine {
         },
         onLock: () => {
           sfx.playDoorLock();
+          this.missionManager?.markControlRoomDoorLocked();
+          this.controlRoomUnlockedOutsideTimer = 0;
         },
       },
     );
     this.collectibles = handles.collectibles;
     this.computer = handles.computer;
+    this.controlRoomDoor = handles.doors[0];
     this.npcs = handles.npcs;
     this.staffingSystem = new ControlRoomStaffingSystem({
       guards: handles.staffGuards,
@@ -323,12 +329,18 @@ export class GameEngine {
       this.kfirRig,
       this.playerController,
     );
+    const mazdaBlueMat = new THREE.MeshStandardMaterial({
+      color: 0x0f2b5b,
+      roughness: 0.28,
+      metalness: 0.58,
+      flatShading: true,
+    });
     const kfirCar = this.vehicleManager.spawnVehicle({
       id: 'car-kfir',
-      name: 'Car',
+      name: 'Mazda 3',
       position: WORLD_ANCHORS.parking.kfirCar.position.clone(),
       yaw: WORLD_ANCHORS.parking.kfirCar.facingYaw ?? 0,
-      bodyMat: this.worldManager.palette.carColors[0],
+      bodyMat: mazdaBlueMat,
     });
     this.scene.add(kfirCar.rig.root);
 
@@ -408,17 +420,23 @@ export class GameEngine {
     const qaMissionRaw = qaMissionParam !== null && qaMissionParam !== '' ? Number(qaMissionParam) : NaN;
     this.isQaSession = Boolean(qaMode || Number.isInteger(qaMissionRaw));
 
-    const startIdx = qaM8
-      ? 6
-      : qaSteak
-        ? 5
-        : Number.isInteger(qaMissionRaw) && qaMissionRaw >= 1 && qaMissionRaw <= 8
-          ? qaMissionRaw === 8
-            ? 6
-            : qaMissionRaw === 7
-              ? 5
-              : Math.max(0, qaMissionRaw - 1)
-          : 0;
+    const resolveQaIndex = (): number => {
+      if (qaM8) {
+        const idx = CAMPAIGN_MISSIONS.findIndex((m) => m.id === 'mission-08');
+        return idx >= 0 ? idx : 0;
+      }
+      if (qaSteak) {
+        const idx = CAMPAIGN_MISSIONS.findIndex((m) => m.id === 'mission-07');
+        return idx >= 0 ? idx : 0;
+      }
+      if (Number.isInteger(qaMissionRaw) && qaMissionRaw >= 1 && qaMissionRaw <= 8) {
+        const targetId = `mission-0${qaMissionRaw}`;
+        const idx = CAMPAIGN_MISSIONS.findIndex((m) => m.id === targetId);
+        if (idx >= 0) return idx;
+      }
+      return 0;
+    };
+    const startIdx = resolveQaIndex();
 
     if (this.isQaSession) {
       this.missionManager.startCampaign(startIdx);
@@ -513,6 +531,7 @@ export class GameEngine {
     this.eventBus.on('save:reset', () => {
       this.saveManager.clear();
       this.breachSystem.reset();
+      this.controlRoomUnlockedOutsideTimer = 0;
       this.missionManager.resetCampaign();
       this.hud.showVehicleNotice(i18n.t('settings.saveResetNotice'));
     });
@@ -1035,6 +1054,28 @@ export class GameEngine {
         this.dialogue,
         controlsActive && !this.dialogue.isActive(),
       );
+    }
+    if (
+      controlsActive &&
+      this.missionManager.getActiveMission()?.id === 'mission-01' &&
+      (this.missionManager.getActiveObjective()?.id === 'm1-reach-warehouse' ||
+        this.missionManager.getActiveObjective()?.id === 'm1-investigate-clue')
+    ) {
+      if (this.controlRoomDoor.getIsLocked()) {
+        this.missionManager.markControlRoomDoorLocked();
+        this.controlRoomUnlockedOutsideTimer = 0;
+      } else if (
+        this.missionManager.getControlRoomLockState() === 'none' &&
+        this.playerController.position.x > 8.8
+      ) {
+        this.controlRoomUnlockedOutsideTimer += rawDt;
+        if (
+          this.controlRoomUnlockedOutsideTimer >= 2.2 ||
+          this.playerController.position.z < -12.0
+        ) {
+          this.missionManager.triggerControlRoomLockReminder();
+        }
+      }
     }
     this.missionManager.update(rawDt * worldScale, focusPos, playerFloor);
     this.phone.update(rawDt);

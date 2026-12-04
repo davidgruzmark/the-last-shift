@@ -63,7 +63,7 @@ describe('Urgent Hotfix — Forklift Cannot Block M06 Warehouse Ball Pickup', ()
     }
     expect(s.mm.getActiveObjective()?.id).toBe('m4-pull-emergency-switch');
 
-    // Now wait until Forklift #2 drives across (21.0, -16.8) inside WAREHOUSE_BALL_PICKUP_ZONE
+    // Now wait until Forklift #2 passes near WAREHOUSE_BALL_PICKUP_ZONE (12.2, -15.6) inside noStopRadius
     let enteredZone = false;
     for (let i = 0; i < 400; i++) {
       s.props.update(0.05);
@@ -72,7 +72,7 @@ describe('Urgent Hotfix — Forklift Cannot Block M06 Warehouse Ball Pickup', ()
         fp.x - WAREHOUSE_BALL_PICKUP_ZONE.x,
         fp.z - WAREHOUSE_BALL_PICKUP_ZONE.z,
       );
-      if (dist < 0.7) {
+      if (dist < 2.2) {
         enteredZone = true;
         break;
       }

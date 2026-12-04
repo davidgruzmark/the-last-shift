@@ -59,16 +59,22 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     expect(phone.hasMilestoneSent('m2-complete')).toBe(false);
     expect(phone.getActiveCall()).toBeNull();
 
-    // Complete M02 -> delivers Shiran m2-complete
+    // Complete M08 right after M01 -> delivers Shiran m8-complete & opens M03
     manager.continueAfterCompletion();
-    manager.setDynamicMarkerResolver((obj) => obj.targetPos ?? null);
-    manager.setDynamicTravelGetter(() => 10);
-    manager.update(0.1, CAMPAIGN_MISSIONS[1].objectives[0].targetPos!);
-    manager.update(0.1, CAMPAIGN_MISSIONS[1].objectives[1].targetPos!);
-    manager.notifyInteract('m2-runaway-cart');
-    manager.notifyInteract('m2-cart-clipboard');
+    expect(manager.getActiveMission()?.id).toBe('mission-08');
     dialogue.close();
-    expect(phone.hasMilestoneSent('m2-complete')).toBe(true);
+    manager.notifyCameraInspected(3);
+    manager.notifyCameraInspected(1);
+    dialogue.close();
+    manager.notifyInteract('m8-wh-junction');
+    dialogue.close();
+    manager.notifyInteract('m8-f2-jammer');
+    dialogue.close();
+    manager.notifyInteract('m8-intruders-neutralized');
+    dialogue.close();
+    manager.notifyInteract('m8-stolen-duffel');
+    dialogue.close();
+    expect(phone.hasMilestoneSent('m8-complete')).toBe(true);
 
     // Complete M03 -> no extra Shiran milestone on M03
     manager.continueAfterCompletion();

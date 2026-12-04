@@ -98,7 +98,7 @@ export class HitscanSystem {
       rayOrigin,
       dir,
       maxDistance,
-      ['kfir', 'm2-cart-col', 'm4-forklift-col'],
+      ['kfir', 'm1-cart-col', 'm2-cart-col', 'm4-forklift-col'],
       ['npc-col-'],
     );
     const maxAllowedDist = wallHit ? wallHit.distance : maxDistance;

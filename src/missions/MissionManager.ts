@@ -8,6 +8,7 @@ import type { DialogueManager } from '../npcs/DialogueManager';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
 import type { FloorState } from '../player/PlayerController';
 import { CALL_SCENARIOS, type PhoneManager } from '../ui/PhoneManager';
+import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import type {
   InvestigationState,
   MissionDefinition,
@@ -15,6 +16,7 @@ import type {
 } from './MissionObjectives';
 
 export type CampaignStatus = 'idle' | 'active' | 'completed_screen' | 'campaign_complete';
+export type ControlRoomLockState = 'none' | 'required' | 'secured';
 
 export interface MissionSnapshot {
   missionId: string | null;
@@ -46,6 +48,7 @@ export class MissionManager {
   private readonly completedMissionIds = new Set<string>();
   private readonly completedSubTargets = new Set<string>();
   private readonly grantedRewardItemIds = new Set<string>();
+  private controlRoomLockState: ControlRoomLockState = 'none';
   private deferredAction: (() => void) | null = null;
   private dynamicMarkerResolver?: (obj: MissionObjectiveDef) => THREE.Vector3 | null;
   private dynamicTravelGetter?: (key: string) => number;
@@ -98,6 +101,65 @@ export class MissionManager {
     this.emitState();
   }
 
+  getControlRoomLockState(): ControlRoomLockState {
+    return this.controlRoomLockState;
+  }
+
+  triggerControlRoomLockReminder(): boolean {
+    if (this.status !== 'active' || this.controlRoomLockState !== 'none') return false;
+    const activeMission = this.getActiveMission();
+    if (!activeMission || activeMission.id !== 'mission-01') return false;
+
+    this.controlRoomLockState = 'required';
+    this.phone.receiveMessage(
+      i18n.t('speaker.SHIFT MANAGER'),
+      i18n.t('m1.lockDoor.phone'),
+      undefined,
+      true,
+      'work',
+      'm1.lockDoor.phone',
+      'speaker.SHIFT MANAGER',
+    );
+    this.phone.triggerIncomingCall({
+      ...CALL_SCENARIOS.shift_manager,
+      onAnswer: () => {
+        this.phone.setActiveThread('work');
+      },
+    });
+    if (!this.dialogue.isActive()) {
+      this.dialogue.start(i18n.t('speaker.SHIFT MANAGER'), [
+        {
+          speaker: i18n.t('speaker.SHIFT MANAGER'),
+          speakerKey: 'speaker.SHIFT MANAGER',
+          text: 'Kfir, the panel just pinged—you left the Control Room door unlocked! Head back and lock it behind you before checking the aisle.',
+          textKey: 'm1.lockDoor.call.1',
+        },
+        {
+          speaker: i18n.t('speaker.KFIR'),
+          speakerKey: 'speaker.KFIR',
+          text: 'Good catch—heading right back to close and lock it.',
+          textKey: 'm1.lockDoor.call.2',
+        },
+      ]);
+    }
+    this.emitState();
+    return true;
+  }
+
+  markControlRoomDoorLocked(): void {
+    const wasRequired = this.controlRoomLockState === 'required';
+    if (this.controlRoomLockState === 'secured') return;
+    this.controlRoomLockState = 'secured';
+    if (wasRequired) {
+      this.eventBus.emit('mission:notification', {
+        kind: 'objective_done',
+        title: i18n.t('m1.lockDoor.doneTitle'),
+        subtitle: i18n.t('m1.lockDoor.doneSub'),
+      });
+    }
+    this.emitState();
+  }
+
   getInspectedCamIndices(): number[] {
     const out: number[] = [];
     for (const id of this.completedSubTargets) {
@@ -112,6 +174,7 @@ export class MissionManager {
   exportSaveState(extra?: { m8NeutralizedIntruders?: string[] }): Omit<CampaignSaveData, 'version' | 'savedAt'> {
     return {
       missionIndex: this.missionIndex,
+      activeMissionId: this.getActiveMission()?.id,
       objectiveIndex: this.objectiveIndex,
       status: this.status,
       money: this.money,
@@ -119,15 +182,12 @@ export class MissionManager {
       completedSubTargets: Array.from(this.completedSubTargets),
       rewardItemIds: Array.from(this.grantedRewardItemIds),
       m8NeutralizedIntruders: extra?.m8NeutralizedIntruders ?? [],
+      controlRoomLockState: this.controlRoomLockState,
     };
   }
 
   restoreSaveState(data: CampaignSaveData): boolean {
     if (this.missions.length === 0) return false;
-    const clampedMission = Math.max(0, Math.min(data.missionIndex, this.missions.length - 1));
-    const targetMission = this.missions[clampedMission];
-    const maxObj = Math.max(0, targetMission.objectives.length - 1);
-    const clampedObj = Math.max(0, Math.min(data.objectiveIndex, maxObj));
 
     this.deferredAction = null;
     this.completedMissionIds.clear();
@@ -136,9 +196,29 @@ export class MissionManager {
         this.completedMissionIds.add(id);
       }
     }
+
+    let resolvedIdx =
+      data.activeMissionId !== undefined
+        ? this.missions.findIndex((m) => m.id === data.activeMissionId)
+        : Math.max(0, Math.min(data.missionIndex, this.missions.length - 1));
+
+    let resetObj = false;
+    if (resolvedIdx < 0) {
+      // Legacy save pointed to a skipped mission (e.g., mission-02) -> advance to first incomplete active mission cleanly
+      const nextActiveIdx = this.missions.findIndex((m) => !this.completedMissionIds.has(m.id));
+      resolvedIdx = nextActiveIdx >= 0 ? nextActiveIdx : this.missions.length - 1;
+      resetObj = true;
+    }
+
+    const targetMission = this.missions[resolvedIdx];
+    const maxObj = Math.max(0, targetMission.objectives.length - 1);
+    const clampedObj = resetObj ? 0 : Math.max(0, Math.min(data.objectiveIndex, maxObj));
+
     this.completedSubTargets.clear();
-    for (const sub of data.completedSubTargets) {
-      this.completedSubTargets.add(sub);
+    if (!resetObj) {
+      for (const sub of data.completedSubTargets) {
+        this.completedSubTargets.add(sub);
+      }
     }
     this.grantedRewardItemIds.clear();
     for (const rewardId of data.rewardItemIds) {
@@ -151,8 +231,9 @@ export class MissionManager {
     }
 
     this.money = Math.max(0, data.money);
-    this.missionIndex = clampedMission;
+    this.missionIndex = resolvedIdx;
     this.objectiveIndex = clampedObj;
+    this.controlRoomLockState = data.controlRoomLockState ?? 'none';
     this.status = data.status === 'idle' ? 'active' : data.status;
 
     // Ensure if save captured a completion modal open cleanly at reload, we advance or show cleanly
@@ -188,6 +269,7 @@ export class MissionManager {
     this.money = 0;
     this.missionIndex = -1;
     this.objectiveIndex = 0;
+    this.controlRoomLockState = 'none';
     this.status = 'idle';
     this.lastEmittedTailStatus = '';
     this.startCampaign(0);
@@ -230,6 +312,9 @@ export class MissionManager {
   }
 
   getCurrentMarkerPosition(): THREE.Vector3 | null {
+    if (this.status === 'active' && this.controlRoomLockState === 'required') {
+      return WORLD_ANCHORS.controlRoom.eastDoor.position.clone();
+    }
     const obj = this.getActiveObjective();
     if (!obj || obj.hideMarker) return null;
 
@@ -290,10 +375,12 @@ export class MissionManager {
       objectiveTitle:
         this.status === 'campaign_complete'
           ? i18n.t('mission.campaignComplete.obj')
-          : obj
-            ? this.localize(obj.titleKey, obj.title)
-            : '',
-      progressText,
+          : this.controlRoomLockState === 'required'
+            ? i18n.t('m1.lockDoor.obj')
+            : obj
+              ? this.localize(obj.titleKey, obj.title)
+              : '',
+      progressText: this.controlRoomLockState === 'required' ? '' : progressText,
       money: this.money,
       status: this.status,
       completedMissions: Array.from(this.completedMissionIds),
@@ -301,7 +388,7 @@ export class MissionManager {
   }
 
   update(_dt: number, playerPos: THREE.Vector3, playerFloor?: FloorState): void {
-    if (this.status !== 'active') return;
+    if (this.status !== 'active' || this.controlRoomLockState === 'required') return;
     const obj = this.getActiveObjective();
     if (!obj) return;
 
@@ -353,7 +440,7 @@ export class MissionManager {
   }
 
   notifyCameraInspected(camIndex: number): void {
-    if (this.status !== 'active') return;
+    if (this.status !== 'active' || this.controlRoomLockState === 'required') return;
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
     if (!mission || !obj) return;
@@ -433,7 +520,7 @@ export class MissionManager {
    * or M04 emergency power cut-off fuse box), preserving traditional on-foot [E] completion too.
    */
   notifyRangedTargetHit(targetId: string): void {
-    if (this.status !== 'active') return;
+    if (this.status !== 'active' || this.controlRoomLockState === 'required') return;
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
     if (!mission || !obj) return;
@@ -488,7 +575,7 @@ export class MissionManager {
   }
 
   notifyInteract(targetId: string): void {
-    if (this.status !== 'active') return;
+    if (this.status !== 'active' || this.controlRoomLockState === 'required') return;
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
     if (!mission || !obj) return;
@@ -544,7 +631,7 @@ export class MissionManager {
   }
 
   notifyNpcTalked(npcId: string): void {
-    if (this.status !== 'active') return;
+    if (this.status !== 'active' || this.controlRoomLockState === 'required') return;
     const obj = this.getActiveObjective();
     if (!obj || obj.type !== 'talk_npc' || !obj.targetIds) return;
     if (!obj.targetIds.includes(npcId) || this.completedSubTargets.has(npcId)) return;

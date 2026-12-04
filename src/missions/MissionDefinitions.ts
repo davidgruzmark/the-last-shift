@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import type { MissionDefinition } from './MissionObjectives';
 
-export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
+export const SKIPPED_MISSION_IDS: ReadonlySet<string> = new Set(['mission-02']);
+
+export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
   {
     id: 'mission-01',
     number: 1,
@@ -993,4 +995,19 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       'Security Breach resolved! You neutralized the break-in across the store, earned $1,000, and unlocked the IKEA Chief Security Badge!',
     completionMessageKey: 'm8.complete',
   },
+] as const;
+
+const MISSION_BY_ID = new Map(ALL_CAMPAIGN_MISSIONS.map((m) => [m.id, m]));
+
+/** Temporarily skipped M02 Warehouse Incident definition preserved in codebase for later redesign. */
+export const ARCHIVED_M02_MISSION: MissionDefinition = MISSION_BY_ID.get('mission-02')!;
+
+/** Active campaign progression order: M08 Security Breach immediately follows M01; M02 skipped temporarily. */
+export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
+  MISSION_BY_ID.get('mission-01')!,
+  MISSION_BY_ID.get('mission-08')!,
+  MISSION_BY_ID.get('mission-03')!,
+  MISSION_BY_ID.get('mission-04')!,
+  MISSION_BY_ID.get('mission-05')!,
+  MISSION_BY_ID.get('mission-07')!,
 ] as const;

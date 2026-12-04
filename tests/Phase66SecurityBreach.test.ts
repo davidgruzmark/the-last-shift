@@ -63,14 +63,18 @@ function setupM8Harness() {
 }
 
 describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
-  it('activates M08 seamlessly after M07 with security call, phone alert, CCTV breach sweep (CAM 04 + CAM 02), and contextual NPC warnings', () => {
+  it('activates M08 seamlessly after M01 with security call, phone alert, CCTV breach sweep (CAM 04 + CAM 02), and contextual NPC warnings', () => {
     const { mm, phone, dialogue, breach, handles } = setupM8Harness();
-    expect(CAMPAIGN_MISSIONS[6].id).toBe('mission-08');
+    expect(CAMPAIGN_MISSIONS[1].id).toBe('mission-08');
 
-    // Start from M07 completion -> continue into M08
-    mm.startCampaign(5);
-    mm.update(0.016, new THREE.Vector3(41.8, 5.8, -11.4));
-    mm.notifyInteract('m7-steak-complete');
+    // Start from M01 completion -> continue directly into M08
+    mm.startCampaign(0);
+    while (dialogue.isActive()) dialogue.advance();
+    mm.notifyCameraInspected(3);
+    mm.notifyInteract('m1-radio');
+    mm.update(0.016, new THREE.Vector3(9.2, 0, 3.6));
+    mm.update(0.016, new THREE.Vector3(21.0, 0, -16.5));
+    mm.notifyInteract('m1-warehouse-clue');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');
 
@@ -115,7 +119,7 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
   it('supports Warehouse + Floor 2 jammer interactions (ranged shot & [E]), collision-safe intruder movement, hitscan wall blocking, 3-hit surrender, loot recovery, and cleanup', () => {
     const { mm, dialogue, breach, hitscan, collision, handles, collectibles, phone } =
       setupM8Harness();
-    mm.startCampaign(6);
+    mm.startCampaign(1);
     while (dialogue.isActive()) dialogue.advance();
     mm.notifyCameraInspected(3);
     mm.notifyCameraInspected(1);
@@ -223,7 +227,7 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
 
     // Session 1: complete through M08 objective 4 with Lookout already surrendered
     const s1 = setupM8Harness();
-    s1.mm.startCampaign(6); // M07 already credited in previous completed list
+    s1.mm.startCampaign(1); // M01 already credited in previous completed list
     while (s1.dialogue.isActive()) s1.dialogue.advance();
     s1.mm.notifyCameraInspected(3);
     saveManager.save(
@@ -273,10 +277,11 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
     expect(s3.collectibles.hasCollected('security-commendation')).toBe(true);
     saveManager.save(s3.mm.exportSaveState());
 
-    // Session 4: reload completed campaign -> money stays $1000 (not $2000), reward stays intact
+    // Session 4: reload completed M08 state -> transitions cleanly into M03 active without duplicating $1000 reward
     const s4 = setupM8Harness();
     s4.mm.restoreSaveState(saveManager.load()!);
-    expect(s4.mm.getStatus()).toBe('campaign_complete');
+    expect(s4.mm.getStatus()).toBe('active');
+    expect(s4.mm.getActiveMission()?.id).toBe('mission-03');
     expect(s4.mm.getSnapshot().money).toBe(1000);
     expect(s4.collectibles.hasCollected('security-commendation')).toBe(true);
 

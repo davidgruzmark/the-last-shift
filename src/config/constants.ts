@@ -99,7 +99,7 @@ export const PHYSICS_STEP = 1 / 60;
 export const MAX_FRAME_DELTA = 0.05;
 
 export const WAREHOUSE_BALL_PICKUP_ZONE = {
-  x: 21.0,
-  z: -16.8,
+  x: 12.2,
+  z: -15.6,
   noStopRadius: 3.4,
 } as const;

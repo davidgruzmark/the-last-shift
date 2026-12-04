@@ -104,21 +104,21 @@ export const FRIEND_NPCS: NpcDefinition[] = [
     },
     lines: [
       {
+        speaker: 'KFIR',
+        speakerKey: 'speaker.KFIR',
+        text: 'Did you see the TikTok I sent you?',
+        textKey: 'ambient.david.1',
+      },
+      {
         speaker: 'DAVID',
         speakerKey: 'speaker.DAVID',
-        text: 'Kfir! We drove all the way to Rishon LeZion and your shift still has meatballs on every corner.',
-        textKey: 'ambient.david.1',
+        text: "Sorry, I didn't have time",
+        textKey: 'ambient.david.2',
       },
       {
         speaker: 'KFIR',
         speakerKey: 'speaker.KFIR',
-        text: 'Try patrolling two floors before lunch without ordering a plate.',
-        textKey: 'ambient.david.2',
-      },
-      {
-        speaker: 'DAVID',
-        speakerKey: 'speaker.DAVID',
-        text: 'Text the group when you clock out—first round of beers is on whoever lost last week.',
+        text: 'Yet you have time for soft-serve ice cream',
         textKey: 'ambient.david.3',
       },
     ],
@@ -136,8 +136,9 @@ export const FRIEND_NPCS: NpcDefinition[] = [
       beardColor: 0x1a1718, // Black beard with subtle reddish tint
       beardAccentColor: 0x6b281c,
       kippahColor: 0x141418, // Black kippah
-      buildScale: { width: 1.14, depth: 1.12, height: 1.0 },
-      shirtColor: 0x0f766e,
+      buildScale: { width: 1.21, depth: 1.17, height: 1.0 },
+      shirtColor: 0xf8fafc, // White shirt
+      jacketColor: 0x111827, // Black jacket over white shirt
       pantsColor: 0x27272a,
       casual: true,
     },

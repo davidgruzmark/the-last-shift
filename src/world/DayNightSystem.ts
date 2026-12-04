@@ -212,8 +212,8 @@ export class DayNightSystem {
       }
       if (scene.fog instanceof THREE.Fog) {
         scene.fog.color.copy(targetBg);
-        scene.fog.near = THREE.MathUtils.lerp(52, 46, this.nightFactor);
-        scene.fog.far = THREE.MathUtils.lerp(118, 114, this.nightFactor);
+        scene.fog.near = THREE.MathUtils.lerp(78, 68, this.nightFactor);
+        scene.fog.far = THREE.MathUtils.lerp(245, 235, this.nightFactor);
       }
     }
 

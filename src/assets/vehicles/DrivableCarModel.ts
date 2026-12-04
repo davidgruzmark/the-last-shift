@@ -45,7 +45,7 @@ function createWheelMesh(palette: MaterialPalette): THREE.Group {
 }
 
 /**
- * Stylized low-poly drivable hatchback/sedan matching the world's visual language.
+ * Stylized low-poly Mazda 3 hatchback/fastback matching the world's visual language.
  * Forward faces +Z; left-hand driver seat sits at +X (+0.44) inside an openable interior cabin.
  */
 export function createDrivableCarModel(
@@ -55,42 +55,67 @@ export function createDrivableCarModel(
   const root = new THREE.Group();
   root.name = 'DrivableCarRoot';
 
-  // Lower chassis, hood & trunk
-  const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.56, 4.12), bodyMat);
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xdbe4ee,
+    roughness: 0.25,
+    metalness: 0.85,
+  });
+  const blackTrimMat = new THREE.MeshStandardMaterial({
+    color: 0x0b0f17,
+    roughness: 0.65,
+    metalness: 0.2,
+  });
+
+  // Sculpted lower chassis, tapered sporty Mazda 3 hood & fastback rear hatch
+  const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.54, 4.14), bodyMat);
   lowerBody.position.set(0, 0.52, 0);
 
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.12, 1.15), bodyMat);
-  hood.position.set(0, 0.84, 1.42);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.14, 1.24), bodyMat);
+  hood.position.set(0, 0.82, 1.38);
+  hood.rotation.x = 0.065;
 
-  const trunk = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.12, 0.72), bodyMat);
-  trunk.position.set(0, 0.84, -1.62);
+  const frontNose = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.32, 0.26), bodyMat);
+  frontNose.position.set(0, 0.58, 1.98);
 
-  // Open interior cabin with pillars, roof, seats, dashboard & steering wheel
+  // Signature wide dark front grille + chrome lower wing trim
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.24, 0.08), blackTrimMat);
+  grille.position.set(0, 0.52, 2.11);
+  const signatureWing = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.045, 0.09), chromeMat);
+  signatureWing.position.set(0, 0.4, 2.115);
+
+  const trunk = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.14, 0.66), bodyMat);
+  trunk.position.set(0, 0.86, -1.66);
+
+  // Open interior cabin with sleek swept pillars & fastback roof spoiler
   const interiorFloor = new THREE.Mesh(
     new THREE.BoxGeometry(1.64, 0.08, 1.92),
     palette.metalDark,
   );
   interiorFloor.position.set(0, 0.34, -0.1);
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.09, 1.95), bodyMat);
-  roof.position.set(0, 1.49, -0.2);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.09, 1.88), bodyMat);
+  roof.position.set(0, 1.46, -0.18);
+
+  const rearSpoiler = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.07, 0.26), blackTrimMat);
+  rearSpoiler.position.set(0, 1.44, -1.2);
+  rearSpoiler.rotation.x = 0.14;
 
   // Roof pillars
   const pillarOffsets: Array<[number, number, number]> = [
-    [-0.78, 1.14, 0.72],
-    [0.78, 1.14, 0.72],
-    [-0.78, 1.14, -0.2],
-    [0.78, 1.14, -0.2],
-    [-0.78, 1.14, -1.12],
-    [0.78, 1.14, -1.12],
+    [-0.78, 1.13, 0.66],
+    [0.78, 1.13, 0.66],
+    [-0.78, 1.13, -0.18],
+    [0.78, 1.13, -0.18],
+    [-0.78, 1.13, -1.08],
+    [0.78, 1.13, -1.08],
   ];
   for (const [px, py, pz] of pillarOffsets) {
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.64, 0.12), bodyMat);
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.62, 0.14), blackTrimMat);
     pillar.position.set(px, py, pz);
     root.add(pillar);
   }
 
-  // Translucent cabin glass so Kfir and the steering wheel remain visible inside
+  // Translucent cabin glass so Kfir and steering wheel remain visible inside
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x9bd3f5,
     roughness: 0.15,
@@ -100,12 +125,12 @@ export function createDrivableCarModel(
     depthWrite: false,
   });
   const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.54, 0.05), glassMat);
-  frontGlass.position.set(0, 1.15, 0.74);
-  frontGlass.rotation.x = -0.24;
+  frontGlass.position.set(0, 1.14, 0.72);
+  frontGlass.rotation.x = -0.32;
 
-  const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.5, 0.05), glassMat);
-  rearGlass.position.set(0, 1.15, -1.12);
-  rearGlass.rotation.x = 0.24;
+  const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.56, 0.05), glassMat);
+  rearGlass.position.set(0, 1.14, -1.24);
+  rearGlass.rotation.x = 0.52;
 
   // Interior dashboard + two seats
   const dash = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.24, 0.34), palette.darkNavy);
@@ -136,36 +161,46 @@ export function createDrivableCarModel(
   );
   steeringPivot.add(wheelRim, wheelCross);
 
-  // Bumpers & license accents
-  const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.22, 0.14), palette.metalDark);
-  frontBumper.position.set(0, 0.32, 2.08);
-  const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.22, 0.14), palette.metalDark);
-  rearBumper.position.set(0, 0.32, -2.08);
+  // Bumpers, lower diffuser, dual chrome exhausts & license accents
+  const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.18, 0.16), blackTrimMat);
+  frontBumper.position.set(0, 0.3, 2.09);
+  const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.24, 0.16), blackTrimMat);
+  rearBumper.position.set(0, 0.32, -2.09);
 
-  // Emissive headlights & brake lights (cloned so each car lights independently)
+  [-0.58, 0.58].forEach((ex) => {
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8), chromeMat);
+    tip.rotation.x = Math.PI / 2;
+    tip.position.set(ex, 0.26, -2.16);
+    root.add(tip);
+  });
+
+  // Swept slim LED headlights & Mazda-style twin-ring brake taillights
   const headlightMat = new THREE.MeshStandardMaterial({
-    color: 0xfff3b0,
-    emissive: 0xffe066,
+    color: 0xf8fafc,
+    emissive: 0xffe8a3,
     emissiveIntensity: 1.0,
-    roughness: 0.25,
+    roughness: 0.2,
   });
   const brakeLightMat = new THREE.MeshStandardMaterial({
-    color: 0x991b1b,
-    emissive: 0xd64045,
-    emissiveIntensity: 0.25,
-    roughness: 0.3,
+    color: 0xb91c1c,
+    emissive: 0xef4444,
+    emissiveIntensity: 0.32,
+    roughness: 0.25,
   });
 
-  const lightGeo = new THREE.BoxGeometry(0.32, 0.14, 0.07);
-  const hlL = new THREE.Mesh(lightGeo, headlightMat);
-  hlL.position.set(0.62, 0.62, 2.07);
-  const hlR = new THREE.Mesh(lightGeo, headlightMat);
-  hlR.position.set(-0.62, 0.62, 2.07);
+  const headGeo = new THREE.BoxGeometry(0.38, 0.09, 0.08);
+  const hlL = new THREE.Mesh(headGeo, headlightMat);
+  hlL.position.set(0.68, 0.63, 2.08);
+  hlL.rotation.y = 0.16;
+  const hlR = new THREE.Mesh(headGeo, headlightMat);
+  hlR.position.set(-0.68, 0.63, 2.08);
+  hlR.rotation.y = -0.16;
 
-  const tailL = new THREE.Mesh(lightGeo, brakeLightMat);
-  tailL.position.set(0.62, 0.64, -2.07);
-  const tailR = new THREE.Mesh(lightGeo, brakeLightMat);
-  tailR.position.set(-0.62, 0.64, -2.07);
+  const tailGeo = new THREE.BoxGeometry(0.38, 0.12, 0.07);
+  const tailL = new THREE.Mesh(tailGeo, brakeLightMat);
+  tailL.position.set(0.64, 0.7, -2.08);
+  const tailR = new THREE.Mesh(tailGeo, brakeLightMat);
+  tailR.position.set(-0.64, 0.7, -2.08);
 
   // Translucent forward headlight beams
   const headlightBeams = new THREE.Group();
@@ -205,9 +240,13 @@ export function createDrivableCarModel(
   root.add(
     lowerBody,
     hood,
+    frontNose,
+    grille,
+    signatureWing,
     trunk,
     interiorFloor,
     roof,
+    rearSpoiler,
     frontGlass,
     rearGlass,
     dash,

@@ -6,7 +6,7 @@ import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { InteractionManager } from '../src/interaction/InteractionManager';
-import { CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
+import { ARCHIVED_M02_MISSION, CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
 import { MissionPropsController } from '../src/missions/MissionPropsController';
 import { DialogueManager } from '../src/npcs/DialogueManager';
@@ -99,7 +99,7 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     bindContextAwareNpcDialogues(handles.npcs, mm);
 
     david.onInteract();
-    expect(dialogue.getCurrentLine()?.text).toContain('meatballs');
+    expect(dialogue.getCurrentLine()?.text).toContain('TikTok');
     dialogue.close();
 
     // Advance campaign to index 3 (marks M01-M03 completed) -> David switches to Rolex Daytona remark
@@ -326,14 +326,20 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
 
     const hitscan = new HitscanSystem(collision);
 
-    // 1. Start at M02 -> shoot the runaway cart's brake latch from range!
-    mm.startCampaign(1);
-    expect(mm.getActiveMission()?.id).toBe('mission-02');
-    mm.update(0.016, new THREE.Vector3(17.5, 0, -18.2));
-    expect(mm.getActiveObjective()?.id).toBe('m2-follow-cart');
-    props.update(0.2);
+    // 1. Standalone archived M02 -> shoot the runaway cart's brake latch from range!
+    const m2Mm = new MissionManager([ARCHIVED_M02_MISSION], bus, dialogue, phone, handles.collectibles);
+    const m2Props = new MissionPropsController(world.palette, interactions, m2Mm, collision);
+    m2Mm.setDynamicMarkerResolver((obj) => m2Props.getDynamicMarkerPosition(obj));
+    m2Mm.setDynamicTravelGetter((key) => m2Props.getDynamicTravelDistance(key));
+    const scriptHandler = ({ eventId }: { eventId: string }) => m2Props.handleScriptEvent(eventId);
+    bus.on('mission:scriptEvent', scriptHandler);
+    m2Mm.startCampaign(0);
+    expect(m2Mm.getActiveMission()?.id).toBe('mission-02');
+    m2Mm.update(0.016, new THREE.Vector3(17.5, 0, -18.2));
+    expect(m2Mm.getActiveObjective()?.id).toBe('m2-follow-cart');
+    m2Props.update(0.2);
 
-    const cartCenter = props
+    const cartCenter = m2Props
       .getShootableTargets()
       .find((t) => t.id === 'm2-runaway-cart-latch')!
       .getWorldCenter();
@@ -343,17 +349,19 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
       new THREE.Vector3(cartCenter.x, 0.75, cartCenter.z + 5.6),
       handles.npcs,
       undefined,
-      props.getShootableTargets(),
+      m2Props.getShootableTargets(),
     );
     expect(m2Shot.hitType).toBe('target');
     expect(m2Shot.targetId).toBe('m2-runaway-cart-latch');
-    for (let i = 0; i < 40; i++) props.update(0.05);
-    expect(mm.getActiveObjective()?.id).toBe('m2-investigate-cause');
-    mm.notifyInteract('m2-cart-clipboard');
+    for (let i = 0; i < 40; i++) m2Props.update(0.05);
+    expect(m2Mm.getActiveObjective()?.id).toBe('m2-investigate-cause');
+    m2Mm.notifyInteract('m2-cart-clipboard');
     while (dialogue.isActive()) dialogue.advance();
-    mm.continueAfterCompletion();
+    m2Mm.resetCampaign();
+    m2Props.update(0.016);
 
-    // 2. M03 -> Check CAM 01 (1/2 leads) + talk to Mor on Floor 2 (2/2 leads) + David hint in Restaurant
+    // 2. Start active campaign at M03 (index 2: M01 -> M08 -> M03) -> Check CAM 01 + Mor + David hint
+    mm.startCampaign(2);
     expect(mm.getActiveMission()?.id).toBe('mission-03');
     mm.notifyCameraInspected(0); // CAM 01 Showroom & Restaurant feed!
     expect(mm.getActiveObjective()?.id).toBe('m3-gather-clues');

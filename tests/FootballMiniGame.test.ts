@@ -6,6 +6,7 @@ import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { i18n } from '../src/i18n/LocalizationManager';
 import { InteractionManager } from '../src/interaction/InteractionManager';
+import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 import {
   FOOTBALL_AI_BALANCE,
   FOOTBALL_MATCH_DURATION,
@@ -59,7 +60,7 @@ describe('Improvised Employee Football Minigame (Optional, Relocated, Goal Reset
     });
 
     // Optional warehouse pickup works without affecting campaign
-    football.update(0.016, new THREE.Vector3(21, 0, -16.8), new THREE.Vector3());
+    football.update(0.016, WORLD_ANCHORS.warehouse.ballPickup.position.clone(), new THREE.Vector3());
     expect(football.group.getObjectByName('FootballProp_m6-warehouse-ball')!.visible).toBe(true);
     expect((football as unknown as { pass?: unknown }).pass).toBeUndefined();
 

@@ -139,8 +139,8 @@ interface TippingBox {
   fallDirZ: number;
 }
 
-const M1_ACTIVITY_START = new THREE.Vector3(18.5, 0, -19.2);
-const M1_ACTIVITY_END = new THREE.Vector3(18.5, 0, -25.8);
+const M1_ACTIVITY_START = new THREE.Vector3(22.8, 0, -19.2);
+const M1_ACTIVITY_END = new THREE.Vector3(22.8, 0, -25.8);
 const CART_LOOP_SPEED = 5.6;
 const CART_BRAKE_DECEL = 7.2;
 const CART_HALF_EXTENTS = new THREE.Vector3(0.72, 0.72, 0.98);
@@ -321,6 +321,14 @@ export class MissionPropsController {
     m1Beacon.position.set(0, 1.52, 0);
     this.m1ActivityGroup.add(strayCargo, m1Beacon);
     this.group.add(this.m1ActivityGroup);
+    this.collision.addOrientedBox(
+      'm1-cart-col',
+      new THREE.Vector3(M1_ACTIVITY_START.x, 0.7, M1_ACTIVITY_START.z),
+      new THREE.Vector3(0.68, 0.7, 0.92),
+      0,
+      false,
+    );
+    this.collision.setColliderEnabled('m1-cart-col', false);
 
     // --- M02: Runaway Furniture Cart + Orange Shootable Wheel-Brake Latch + Tipping Boxes + Clipboard ---
     const cartMesh = createFlatbedCart(palette).group;
@@ -843,7 +851,9 @@ export class MissionPropsController {
       const m1 = state.activeMissionId === 'mission-01';
       this.radioProp.setVisible(m1 && state.activeObjectiveId === 'm1-pickup-radio');
       this.warehouseClueProp.setVisible(m1 && state.activeObjectiveId === 'm1-investigate-clue');
-      this.m1ActivityGroup.visible = m1 && !this.m1ActivityCleared;
+      const showM1Cart = m1 && !this.m1ActivityCleared;
+      this.m1ActivityGroup.visible = showM1Cart;
+      this.collision.setColliderEnabled('m1-cart-col', showM1Cart);
     });
 
     this.progression.registerRule('m2-props', (state: WorldProgressionState) => {
@@ -1102,10 +1112,22 @@ export class MissionPropsController {
         pos.copy(target);
         this.m1ActivityForward = !this.m1ActivityForward;
       } else {
-        pos.x += (dx / dist) * step;
-        pos.z += (dz / dist) * step;
+        const delta = new THREE.Vector3((dx / dist) * step, 0, (dz / dist) * step);
+        this.collision.setColliderEnabled('m1-cart-col', false);
+        const resolved = this.collision.resolvePlayerMovement(pos, delta, 0.72, 1.4);
+        this.collision.setColliderEnabled('m1-cart-col', true);
+        pos.set(resolved.position.x, 0, resolved.position.z);
         this.m1ActivityGroup.rotation.y = Math.atan2(dx, dz);
+        if (resolved.hitWall) {
+          this.m1ActivityForward = !this.m1ActivityForward;
+        }
       }
+      this.collision.updateOrientedBox(
+        'm1-cart-col',
+        new THREE.Vector3(pos.x, 0.7, pos.z),
+        new THREE.Vector3(0.68, 0.7, 0.92),
+        this.m1ActivityGroup.rotation.y,
+      );
       this.beaconTimer += dt * 7;
       this.m1BeaconMat.emissiveIntensity = 0.4 + Math.abs(Math.sin(this.beaconTimer)) * 1.1;
     }

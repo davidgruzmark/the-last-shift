@@ -1,4 +1,4 @@
-import type { CampaignStatus } from '../missions/MissionManager';
+import type { CampaignStatus, ControlRoomLockState } from '../missions/MissionManager';
 
 export const SAVE_STORAGE_KEY = 'kfir_last_shift_save_v1';
 export const SAVE_VERSION = 1;
@@ -6,6 +6,7 @@ export const SAVE_VERSION = 1;
 export interface CampaignSaveData {
   version: number;
   missionIndex: number;
+  activeMissionId?: string;
   objectiveIndex: number;
   status: CampaignStatus;
   money: number;
@@ -13,6 +14,7 @@ export interface CampaignSaveData {
   completedSubTargets: string[];
   rewardItemIds: string[];
   m8NeutralizedIntruders?: string[];
+  controlRoomLockState?: ControlRoomLockState;
   savedAt: number;
 }
 
@@ -75,9 +77,18 @@ export class SaveManager {
       }
       if (!Array.isArray(parsed.rewardItemIds)) return null;
 
+      const lockState: ControlRoomLockState | undefined =
+        parsed.controlRoomLockState === 'none' ||
+        parsed.controlRoomLockState === 'required' ||
+        parsed.controlRoomLockState === 'secured'
+          ? parsed.controlRoomLockState
+          : undefined;
+
       return {
         version: SAVE_VERSION,
         missionIndex: parsed.missionIndex,
+        activeMissionId:
+          typeof parsed.activeMissionId === 'string' ? parsed.activeMissionId : undefined,
         objectiveIndex: parsed.objectiveIndex,
         status: parsed.status,
         money: Math.max(0, parsed.money),
@@ -89,6 +100,7 @@ export class SaveManager {
         m8NeutralizedIntruders: Array.isArray(parsed.m8NeutralizedIntruders)
           ? parsed.m8NeutralizedIntruders.filter((v): v is string => typeof v === 'string')
           : [],
+        controlRoomLockState: lockState,
         savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : 0,
       };
     } catch {

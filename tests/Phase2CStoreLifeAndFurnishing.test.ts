@@ -20,13 +20,16 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
     const handles = world.populateInteractions(interactions, dialogue, bus);
 
     const customerAI = new CustomerAISystem(world.palette, collision);
-    expect(customerAI.getCustomerCount()).toBe(8);
-    expect(customerAI.getCartCount()).toBe(5);
+    expect(customerAI.getCustomerCount()).toBe(12);
+    expect(customerAI.getCartCount()).toBe(6);
     expect(CUSTOMER_DEFS.every((c) => c.visual.casual === true)).toBe(true);
 
     // All customers and their carts start on open floor tiles clear of walls & furniture
+    // (Seated Restaurant customers intentionally sit inside table/chair bounds.)
     for (const st of customerAI.getCustomerStates()) {
-      expect(collision.isPositionClear(st.position, 0.34, 1.75)).toBe(true);
+      if (!st.seated && st.escalatorPhase === 'none') {
+        expect(collision.isPositionClear(st.position, 0.34, 1.75)).toBe(true);
+      }
       if (st.cartPosition) {
         expect(collision.isPositionClear(st.cartPosition, 0.34, 1.0)).toBe(true);
       }
@@ -75,17 +78,19 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
     for (let i = 0; i < updated.length; i++) {
       const distMoved = updated[i].position.distanceTo(initialStates[i].position);
       if (distMoved > 0.5) movedCount += 1;
-      expect(collision.isPositionClear(updated[i].position, 0.34, 1.75)).toBe(true);
+      if (!updated[i].seated && updated[i].escalatorPhase === 'none') {
+        expect(collision.isPositionClear(updated[i].position, 0.34, 1.75)).toBe(true);
+      }
       if (updated[i].cartPosition) {
         expect(collision.isPositionClear(updated[i].cartPosition!, 0.34, 1.0)).toBe(true);
         // Cart remains tethered in front of its pushing customer
         expect(updated[i].cartPosition!.distanceTo(updated[i].position)).toBeLessThan(1.35);
       }
       // Customers never interpenetrate Kfir on the same floor
-      if (updated[i].floor === 1) {
+      if (updated[i].floor === 1 && updated[i].escalatorPhase === 'none') {
         expect(updated[i].position.distanceTo(kfirPos)).toBeGreaterThan(0.55);
       }
     }
-    expect(movedCount).toBeGreaterThanOrEqual(6);
+    expect(movedCount).toBeGreaterThanOrEqual(7);
   });
 });
