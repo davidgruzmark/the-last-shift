@@ -1,141 +1,121 @@
-# PROJECT HANDOFF — KFIR: THE LAST SHIFT (Remote Session)
+# KFIR: THE LAST SHIFT — Project Handoff (Remote Session)
 
-**Repository:** `https://github.com/davidgruzmark/the-last-shift.git`  
-**Branch:** `main` (synchronized with `origin/main`)  
-**Code HEAD at handoff:** `b0825ff` (`Polish pass: move M08 after M01, skip M02, add horizon, Mazda 3, escalator/cart/door fixes, and enhanced customers`)  
-**Specification:** [`GAME_SPEC copy.md`](./GAME_SPEC%20copy.md) (Version 2.1 — Expanded World & Gameplay Edition)
-
-> **Important State Note:** Contrary to older roadmap notes that listed Phase 6.6 (M08) as upcoming, **Phase 6.6 — M08: Security Breach (`9e5d628`) is already implemented**, and **`b0825ff` moved M08 to run immediately after M01** (`M01 → M08 → M03 → M04 → M05 → M07`), temporarily skipping `mission-02` while preserving it in `ARCHIVED_M02_MISSION`. The next unimplemented story mission in `GAME_SPEC copy.md` is **M09: The Last Shift**.
+> **Purpose:** Self-contained technical handoff for continuing development of **KFIR: THE LAST SHIFT** in a fresh Antigravity Remote session using the GitHub repository (`davidgruzmark/the-last-shift`).
 
 ---
 
 ## 1. FIRST ACTIONS FOR THE NEW REMOTE SESSION
 
-1. Verify environment and baseline:
+1. **Verify Git & Workspace State:**
    ```bash
-   git status -sb && git log -n 5 --oneline
-   npm ci
-   npm run dialogue:validate && npx tsc --noEmit && npm test && npm run build
+   git status -sb
+   git log -n 5 --oneline
    ```
-2. Decide with the user (or follow their first prompt) whether to:
-   - **Option A (Recommended first):** Fix the 3–4 outstanding Polish Pass items from `b0825ff` (Mazda 3 `E` entry prompt reach, Phone vs. Dialogue button overlap, F3 Debug vs. Objective banner overlap, and live browser verification of David's Hebrew dialogue).
-   - **Option B:** Begin **M09: The Last Shift** (final escape/driving mission to Shiran) per `GAME_SPEC copy.md` §8.
+   Confirm `main` is synchronized with `origin/main` and contains the Polish Pass (`b0825ff`) and this handoff commit.
+2. **Install & Validate Baseline:**
+   ```bash
+   npm install
+   npm run dialogue:validate
+   npx tsc --noEmit
+   npm test
+   npm run build
+   ```
+3. **Run Local Dev Server (when doing browser checks):**
+   ```bash
+   npx vite --port 5174
+   ```
+   QA query helpers supported in `src/game/GameEngine.ts`: `?qa=1&qaMission=1` (or `1..8`).
+4. **Decide Immediate Priority with User / Roadmap:**
+   - **Option A (Recommended first):** Fix the 3 outstanding Polish Pass UX/interaction items (Mazda 3 `E` entry prompt reachability, Phone vs. Dialogue UI overlap, M08 banner vs. F3 Debug Overlay overlap) and verify David's Hebrew dialogue + Mazda 3 driving live in-browser.
+   - **Option B (Next Story Milestone):** Proceed to **M09: The Last Shift** (the finale specified in `GAME_SPEC copy.md`, since **Phase 6.6 — M08: Security Breach** is already implemented at `9e5d628`).
 
 ---
 
-## 2. ACTUAL PROJECT STATE
+## 2. ACTUAL REPOSITORY STATE & DISCREPANCIES
 
-### Implemented & Verified (Automated + Live Browser QA)
-- **World & Multi-Floor Store (`src/world/`):**
-  - Floor 1 (Control Room, Showroom/Market Hall, Checkout, Self-Serve Warehouse, Entrance/Bistro, Parking Lot, Employee Yard with optional 1v1 Football Pitch).
-  - Floor 2 (Showroom F2 with single `MALM` display, `HEMNES`/`BESTÅ`/`LACK`/`ALEX`/`PAX`/`MARKUS` displays & placards, IKEA Restaurant with seating, F2 Exterior Balcony).
-  - **Phase 2D (`8e790bf`, `dc07eef`, `7cef5d8`):** 3-floor exterior galvanized-steel emergency stairwell, Floor 2 ascending-only monologue trigger, keycard-locked Floor 3 Service Corridor, and interactive **Secret Beer Fridge** (`Frostvault Reserve`).
-  - **Escalators (`830bc89`, `b0825ff`):** Animated Up/Down escalators with Green (`▲ UP`) and Red (`▼ DOWN`) signage/plates and walkable clearance underneath the elevated north half (`x ~ 23.0, z ~ 3.5`).
-  - **Distant Urban Horizon (`b0825ff`):** `DistantHorizonBuilder.ts` instanced skyline ring + day/night fog blend.
-- **Missions & Progression (`src/missions/`):**
-  - Active campaign order: `mission-01` → `mission-08` → `mission-03` → `mission-04` → `mission-05` → `mission-07` (`CAMPAIGN_MISSIONS` in `src/missions/MissionDefinitions.ts`).
-  - `mission-02` is skipped in active progression but preserved intact in `ALL_CAMPAIGN_MISSIONS` and `ARCHIVED_M02_MISSION`; legacy `mission-02` saves migrate cleanly to `mission-08`.
-  - **M01 Control Room Door Lock (`b0825ff`):** Leaving the Control Room east door unlocked during M01 triggers a Shift Supervisor call and blocks M01 progression until locked; locking before leaving suppresses the call.
-  - **M01 Yellow Cart & Warehouse Football (`b0825ff`):** M01 pallet cart (`m1-cart-col`) runs clear of Yossi; Warehouse football is stowed in the SW corner `(12.2, 0, -15.6)`.
-  - **M06 Football (`e9e5dfc`, `540e2cb`):** Optional 1v1 match in the Employee Yard; never blocks campaign progression.
-  - **M07 Steak Emergency (`2f097df`):** Interactive 3D steak cooking mini-game in Floor 2 Kitchen.
-  - **M08 Security Breach (`9e5d628`):** CCTV sweep (`CAM 04` + `CAM 02`), Warehouse junction box & F2 jammer (shootable or `[E]`), 2 intruders in Parking Lot, duffel recovery, and `SaveManager` persistence.
-- **Characters, NPCs & Customers (`src/npcs/`, `src/assets/characters/`):**
-  - Kfir, Control Room guard Avi, employees (Yossi, Danny, Maya), and friends (**David, Mor, Lior**) with reactive bilingual dialogue.
-  - **Mor (`b0825ff`):** Broader build (`width: 1.21, depth: 1.17`), white shirt (`0xf8fafc`), open black jacket (`0x111827`), black kippah, and beard.
-  - **Casual Customers (`src/npcs/CustomerAI.ts`, `b0825ff`):** 12 customers (6 with shopping carts), Restaurant seating, and smooth Up/Down escalator riding.
-- **Collectibles, Firearm, Vehicles, Phone & i18n:**
-  - 4 Perfumes, 4 Watches (`Gold Rolex Daytona` in M03), 4 real-world Beers + 1 Secret Beer (`Frostvault Reserve`), `Personal Football`, `Golden Steak`, `Security Commendation`.
-  - Modular arcade pistol (`1` draw/holster, `V`/RMB aim, `F`/LMB shoot, `R` reload, hitscan).
-  - Drivable **Mazda 3** (`car-kfir`, deep metallic blue `0x0f2b5b`) in Parking Lot + `DynamicPropSystem` vehicle-object physics.
-  - Bilingual **English (LTR) / Hebrew (RTL)** via `content/dialogue.csv` (535 keys, UTF-8 BOM).
+- **Branch:** `main`
+- **Codebase State:**
+  - `b0825ff` (`origin/main` before this handoff): **Polish Pass** (reordered campaign `M01 → M08 → M03 → M04 → M05 → M07`, skipped `mission-02` while preserving `ARCHIVED_M02_MISSION`, added `DistantHorizonBuilder`, Mazda 3 styling, escalator clearance & green/red signage, M01 yellow cart collision fix, Warehouse football relocation, Control Room mandatory door lock on M01, 12 casual customers / 6 carts with Restaurant seating & escalator riding, authentic IKEA placards, David's Hebrew dialogue, and Mor's updated build/outfit).
+  - `9e5d628`: **Phase 6.6 — M08: Security Breach** (`BreachIntruderSystem`, CAM 04 + CAM 02 sweep, Warehouse junction box & F2 jammer, Parking Lot intruder confrontation, duffel recovery, `SaveManager` v1).
+- **Important Discrepancy Note:**
+  - Historical handoff notes sometimes referred to **Phase 6.6 (M08: Security Breach)** as "not started / next stage". **The repository wins:** M08 is already implemented (`9e5d628`) and moved to immediately follow M01 (`b0825ff`). The next unimplemented story mission in `GAME_SPEC copy.md` is **Mission 9 — The Last Shift**.
 
-### Implemented & Automated-Test-Verified Only (Not Verified Live in Browser)
-- **David's updated Hebrew 3-line dialogue (`b0825ff`):**
-  1. `ראית את הטיקטוק ששלחתי לך?`
-  2. `סורי לא היה לי זמן`
-  3. `אבל זמן לגלידה אמריקאית יש לך`
-  *(Verified in `tests/PolishPassVerification.test.ts`; live browser QA timed out at Step 288 before switching to Hebrew and talking to David.)*
-- **Mazda 3 driving & exit in `b0825ff`:** Visually confirmed parked in the west Parking Lot, but entering/driving was not verified in browser QA.
-
-### Known Bugs / Outstanding Issues (Observed in `b0825ff` Browser QA)
-1. **Mazda 3 Entry Prompt Reach:** Standing on the east, north, and rear sides of `car-kfir` near `(10, 35)` did not trigger an `[E]` enter-vehicle prompt (west/driver door was not tested due to Step 288 browser script timeout).
-2. **Phone vs. Dialogue UI Overlap:** When an incoming Smartphone call is active, the right-side phone panel occludes the `Next`/`Close` buttons of the NPC Dialogue box.
-3. **Objective Banner vs. F3 Debug Overlay:** The M08 objective banner overlaps the top of the F3 Debug Overlay panel.
-
-### Planned / Not Implemented
-- **Mission 9 — The Last Shift** (`GAME_SPEC copy.md` §8: drive home to Shiran, traffic/road navigation, cinematic ending).
-- **Achievements System** (`GAME_SPEC copy.md` §16).
-- **Mobile Touch Controls** (`GAME_SPEC copy.md` §6).
+### Implementation Status Matrix
+- **Implemented & Automated-Test Verified (`95/95` Vitest tests across 24 files, `tsc --noEmit` 0 errors, `dialogue:validate` 535 keys, `vite build` clean):**
+  - Core engine, 3D low-poly world, multi-floor navigation (F1, F2, F3 Service Corridor, Parking Lot, Employee Yard).
+  - Control Room, CCTV (`SurveillanceCameraSystem`, CAM 01–04), Door lock/unlock & M01 mandatory door-lock reminder (`MissionManager` + `SaveManager`).
+  - Missions: **M01**, **M03**, **M04**, **M05**, **M07** (Steak Emergency), **M08** (Security Breach), plus **M02** preserved in `ARCHIVED_M02_MISSION` (skipped in active progression via `SKIPPED_MISSION_IDS`).
+  - Optional **M06 Football** (`FootballMiniGame`) in Employee Yard, relocated Warehouse pickup `(12.2, 0, -15.6)`.
+  - Collectibles: Perfumes, Watches, 4 Real-World Beers, and Secret Beer Fridge (`Frostvault Reserve`) in F3 Service Corridor.
+  - Modular arcade firearm (`WeaponController`, `HitscanSystem`, `WeaponModel`, `WeaponHUD`).
+  - Bilingual EN/HE RTL/LTR localization & CSV pipeline (`535` keys).
+  - 12 casual civilian customers (`CustomerAISystem`), 6 with carts, Restaurant seating, and smooth Up/Down escalator riding.
+  - Distant urban horizon (`DistantHorizonBuilder`), authentic IKEA product placards (`HEMNES`, `BESTÅ`, `LACK`, `ALEX`, `PAX`, `MARKUS`, `BILLY`, `KALLAX`, `POÄNG`, `MALM`).
+- **Implemented & Partially Browser-Verified (QA timed out at Step 288 in `eef8e4e5-8a22-4feb-b95d-75fdeeb48e22`):**
+  - **Dark Blue Mazda 3 (`car-kfir`):** Visually verified in Parking Lot; entering/driving/exiting was **not** verified (no `E` prompt appeared from east/north/rear sides; west-side check hit Step 288 timeout).
+  - **David's 3-line Hebrew dialogue:** Verified in `tests/PolishPassVerification.test.ts` (`ambient.david.1/2/3`), **not** verified live in-browser due to Step 288 timeout.
+- **Known Outstanding Issues:**
+  1. **Mazda 3 Entry Prompt:** No `E` enter-vehicle prompt triggered from east/north/rear sides of `car-kfir` near `(10, 35)`.
+  2. **Phone vs. Dialogue UI Overlap:** Active incoming Smartphone call panel on the right occludes the Dialogue box `Next`/`Close` buttons.
+  3. **Objective Banner vs. F3 Debug Overlay:** M08 objective banner overlaps the top of the F3 Debug Overlay.
+- **Planned / Not Implemented:**
+  - **Mission 9 — The Last Shift** (final story mission in `GAME_SPEC copy.md`).
 
 ---
 
-## 3. ARCHITECTURE & KEY DIRECTORIES
+## 3. PROJECT OVERVIEW & ARCHITECTURE
 
-- **Tech Stack:** TypeScript (`^5.8.2`), Three.js (`^0.174.0`), Vite (`^6.2.0`), Vitest (`^3.0.8`). Zero external UI/physics frameworks.
-- **Important Directories:**
-  - `src/game/GameEngine.ts` — Main loop, orchestrator, input bindings, DEV `?qa=1&qaMission=N` helpers, `window.__KFIR_GAME__`.
-  - `src/world/` — `WorldManager`, `EnvironmentBuilder`, `ShowroomFloor2Builder`, `ControlRoomBuilder`, `EmergencyStairwellBuilder`, `DistantHorizonBuilder`, `CollisionManager`, `WorldAnchors`, `DayNightSystem`.
-  - `src/missions/` — `MissionDefinitions.ts`, `MissionManager.ts`, `MissionPropsController.ts`, `BreachIntruderSystem.ts`.
-  - `src/npcs/` — `NPCInteraction.ts`, `DialogueManager.ts`, `CustomerAI.ts`.
-  - `src/player/` — `PlayerController.ts`, `PlayerAnimation.ts`.
-  - `src/vehicles/` — `VehicleManager.ts`, `DynamicPropSystem.ts`.
-  - `src/weapons/` — `WeaponController.ts`, `WeaponModel.ts`, `HitscanSystem.ts`, `WeaponHUD.ts`.
-  - `src/minigames/` — `FootballMiniGame.ts`, `SteakMiniGame.ts`.
-  - `src/ui/` — `HUD`, `PhoneManager.ts`, `PauseMenu`, `Settings`, `CollectionModal`.
-  - `src/i18n/` & `content/dialogue.csv` — Bilingual localization & CSV pipeline.
-  - `tests/` — 24 Vitest test files (95 tests total at `b0825ff`).
+- **Concept & Genre:** Stylized low-poly 3D third-person security-shift adventure set in **IKEA Rishon LeZion** ("KFIR: THE LAST SHIFT").
+- **Tech Stack:** TypeScript (`~5.8.2`), Three.js (`^0.174.0`), Vite (`^6.2.0`), Vitest (`^3.0.8`), Node CSV dialogue pipeline (`scripts/dialogue-csv.mjs`).
+- **Key Directories (`src/`):**
+  - `src/game/`: `GameEngine.ts` (main loop, QA query `?qa=1&qaMission=N`, wiring), `GameState.ts`, `TimeScaleController.ts`.
+  - `src/world/`: `WorldManager.ts`, `EnvironmentBuilder.ts` (F1, escalators, Warehouse, Parking Lot), `ShowroomFloor2Builder.ts`, `ControlRoomBuilder.ts`, `EmergencyStairwellBuilder.ts`, `EmergencyStairFloor2Trigger.ts`, `DistantHorizonBuilder.ts`, `CollisionManager.ts`, `DayNightSystem.ts`, `WorldAnchors.ts`, `WorldProgressionManager.ts`, `NavGraph.ts`.
+  - `src/missions/`: `MissionDefinitions.ts` (`CAMPAIGN_MISSIONS`, `ALL_CAMPAIGN_MISSIONS`, `ARCHIVED_M02_MISSION`, `SKIPPED_MISSION_IDS`), `MissionManager.ts`, `MissionPropsController.ts`, `BreachIntruderSystem.ts`, `MissionObjectives.ts`, `ObjectiveMarker.ts`.
+  - `src/npcs/`: `CustomerAI.ts` (12 customers, 6 carts, seating, escalators), `ControlRoomStaffingSystem.ts`, `DialogueManager.ts`, `NPCInteraction.ts`.
+  - `src/player/` & `src/camera/`: `PlayerController.ts`, `PlayerAnimation.ts`, `ThirdPersonCamera.ts`, `SurveillanceCameraSystem.ts`.
+  - `src/weapons/`: `WeaponController.ts`, `HitscanSystem.ts`, `WeaponModel.ts`, `WeaponHUD.ts`.
+  - `src/vehicles/`: `VehicleManager.ts`, `VehicleController.ts`, `DynamicPropSystem.ts`.
+  - `src/collectibles/` & `src/minigames/`: `CollectibleManager.ts`, `BeerCollection.ts`, `SecretBeerFridge.ts`, `PerfumeCollection.ts`, `WatchCollection.ts`, `FootballMiniGame.ts`, `SteakMiniGame.ts`.
+  - `src/i18n/` & `content/`: `LocalizationManager.ts`, `translations.ts`, `content/dialogue.csv` (UTF-8 BOM).
+  - `src/core/`: `EventBus.ts`, `InputManager.ts`, `AssetManager.ts`, `SaveManager.ts`.
+  - `src/ui/`: `PrototypeHUD.ts`, `PhoneManager.ts`, `MissionUI.ts`, `InteractionUI.ts`, `CollectionUI.ts`, `SettingsUI.ts`, `FootballUI.ts`, `SteakUI.ts`.
 
 ---
 
 ## 4. DEVELOPMENT HISTORY (KEY COMMITS)
 
-| Commit | Milestone / Summary |
-| :--- | :--- |
-| `b0825ff` | **Polish Pass:** Moved M08 after M01, skipped M02 (`ARCHIVED_M02_MISSION`), M01 Control Room door lock, `DistantHorizonBuilder`, Mazda 3 styling, escalator under-clearance & red/green signs, M01 yellow cart fix, Warehouse football SW corner, 12 customers / 6 carts + seating + escalators, IKEA placards, Mor outfit/build, David dialogue. |
-| `9e5d628` | **Phase 6.6:** M08 Security Breach, `BreachIntruderSystem`, versioned `SaveManager`. |
-| `4edda8c` | **Phase 2C:** Spec v2.1, civilian customers & carts, furnishing, 4 real beer brands, F2 monologue. |
-| `7cef5d8` | **Phase 2D.2:** Secret Beer Fridge & `Frostvault Reserve` in F3 Service Corridor. |
-| `dc07eef` | **Phase 2D.1:** Galvanized steel stairwell, solid collision, F3 corridor Z-fighting fix. |
-| `2f097df` | **Phase 6.5:** M07 Steak Emergency 3D cooking mini-game & Beer Collection. |
-| `8e790bf` | **Phase 2D:** 3-floor exterior emergency stairwell, keycard door, F3 Service Corridor. |
-| `3df2251` | **Phase 6.4B:** Modular arcade firearm system, hitscan, over-the-shoulder aim, SFX, HUD. |
-| `16662f6` | **Phase 6.4A:** David, Mor, and Lior casual NPCs with reactive bilingual dialogue. |
-| `24e3cb2` | **Stage W3:** Outdoor Day/Night sky toggle & `DynamicPropSystem`. |
-| `830bc89` | **Stage W2:** Moving escalator steps, open atrium, single F2 MALM display. |
-| `e9e5dfc` | **Stage W1:** Optional employee yard football pitch & post-goal resets. |
+- `3df2251` — **Phase 6.4B:** Modular arcade firearm system, hitscan, over-the-shoulder aim, SFX, HUD.
+- `a4b5da2` — **Phase 6.4.1:** Low-ready pose & laptop `V`/`F` aim & shoot controls.
+- `0eca0f2` — **Phase 6.4.2:** M01–M04 upgrades (M03 CAM 01 & Friends leads, M02/M04 shootable targets).
+- `f8b896f` — **Phase 6.4.3:** M05 Perfume Heist with live discreet suspect tail, Lior lead, warning-shot surrender.
+- `32c9182` — **Phase 6.5.1:** Updated 3D character models for Mor, David, and Lior.
+- `8e790bf` — **Phase 2D:** 3-floor exterior emergency stairwell, Floor 2 trigger, keycard door, Floor 3 Service Corridor.
+- `2f097df` — **Phase 6.5:** M07 Steak Emergency 3D cooking mini-game, Beer Collection, Shiran `m7-complete`.
+- `517a3e3` — **Phase 6.5.4:** DEV QA spawn snap helpers & LTR collection progress pill.
+- `dc07eef` — **Phase 2D.1:** Galvanized steel stairwell, solid collision, F3 corridor Z-fighting fix, David beard.
+- `7cef5d8` — **Phase 2D.2:** Secret Beer Fridge & `Frostvault Reserve` collectible in F3 Service Corridor.
+- `4edda8c` — **Phase 2C:** Spec v2.1, civilian customers & carts, furnishing enrichment, 4 real beer brands, F2 monologue.
+- `9e5d628` — **Phase 6.6:** M08 Security Breach, `BreachIntruderSystem`, versioned `SaveManager`.
+- `b0825ff` — **Polish Pass:** M08 moved after M01, M02 skipped/archived, `DistantHorizonBuilder`, Mazda 3, escalator clearance & green/red signs, M01 cart collision & football corner, Control Room door lock, 12 customers, David/Mor updates.
 
 ---
 
-## 5. NON-NEGOTIABLE CONSTRAINTS & WORKING PREFERENCES
+## 5. NON-NEGOTIABLE DESIGN CONSTRAINTS
 
-### Design Constraints
-- Preserve the stylized low-poly 3D visual identity and authentic IKEA branding/products/layouts.
-- Maintain both **Hebrew (RTL)** and **English (LTR)**; edit/validate all dialogue through `content/dialogue.csv` (`npm run dialogue:export` / `import` / `validate`).
-- Preserve `SaveManager` backward compatibility.
-- Reuse existing systems (`InteractionManager`, `CollisionManager`, `MissionManager`, `PhoneManager`, `DialogueManager`) rather than building parallel ones.
-- Keep `mission-02` preserved in `ALL_CAMPAIGN_MISSIONS` / `ARCHIVED_M02_MISSION` even though it is skipped in active progression.
-- Keep M06 Football optional and do not rebalance it unless explicitly asked.
-- Preserve established character appearances, emergency stairwell keycard access, and one-time ascending-only F2 monologue.
-
-### Working Preferences
-- Inspect before editing; be autonomous within the requested scope.
-- Ask for approval only for major architectural decisions, destructive changes, data loss, or genuine blockers.
-- Avoid excessive QA loops: run focused tests, then one meaningful browser verification pass when appropriate.
-- Commit meaningful completed work, **but do NOT push to GitHub unless explicitly instructed**.
-- Report only what was actually implemented and verified.
+- **Visual & Brand Identity:** Preserve stylized low-poly 3D aesthetic and authentic IKEA Rishon LeZion signage/products (`HEMNES`, `BESTÅ`, `LACK`, `ALEX`, `PAX`, `MARKUS`, `BILLY`, `KALLAX`, `POÄNG`, `MALM`).
+- **Bilingual & CSV Pipeline:** Maintain Hebrew RTL and English LTR parity. Always edit `content/dialogue.csv` / `src/i18n/translations.ts` via `npm run dialogue:export` / `import` / `validate`.
+- **Save Compatibility:** Preserve `SaveManager` backward compatibility (including legacy `mission-02` save migration).
+- **Preserved Systems:**
+  - Keep `mission-02` intact in `ALL_CAMPAIGN_MISSIONS` / `ARCHIVED_M02_MISSION` (do not delete).
+  - Keep **M06 Football** optional (must never block campaign progression) and do not rebalance it unprompted.
+  - Keep Emergency Stairwell keycard access and one-time ascending-only Floor 2 monologue.
+  - Reuse existing systems (`EventBus`, `InteractionManager`, `CollisionManager`, `MissionManager`, `DialogueManager`, `PhoneManager`) rather than building parallel ones.
 
 ---
 
-## 6. COMMANDS
+## 6. WORKING PREFERENCES
 
-```bash
-npm install                  # Install dependencies
-npm run dev                  # Start Vite dev server (use --port 5174 if needed)
-npm run typecheck            # npx tsc --noEmit
-npm test                     # vitest run (24 files, 95 tests)
-npm run build                # tsc --noEmit && vite build
-npm run dialogue:validate    # Validate content/dialogue.csv (535 keys, UTF-8 BOM)
-npm run dialogue:export      # Export translations.ts -> content/dialogue.csv
-npm run dialogue:import      # Import content/dialogue.csv -> translations.ts
-```
+- Be autonomous within the requested scope; inspect before editing; ask approval only for major architectural changes, destructive actions, or genuine blockers.
+- Avoid repetitive browser QA loops: run focused automated tests (`npm run dialogue:validate && npx tsc --noEmit && npm test && npm run build`) and **one** focused browser verification pass when appropriate.
+- Commit meaningful completed work locally; **do not push to GitHub unless explicitly instructed**.
+- Report only verified facts, exact file paths, symbol names, and observed command/test results.
