@@ -5,7 +5,12 @@ import { CollectibleManager } from '../src/collectibles/CollectibleManager';
 import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { InteractionManager } from '../src/interaction/InteractionManager';
-import { ARCHIVED_M02_MISSION, CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
+import {
+  ARCHIVED_M01_MISSION,
+  ARCHIVED_M02_MISSION,
+  ARCHIVED_M04_MISSION,
+  CAMPAIGN_MISSIONS,
+} from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
 import { MissionPropsController } from '../src/missions/MissionPropsController';
 import { DialogueManager } from '../src/npcs/DialogueManager';
@@ -14,8 +19,8 @@ import { PhoneManager } from '../src/ui/PhoneManager';
 import { CollisionManager } from '../src/world/CollisionManager';
 import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 
-describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => {
-  function setupCampaign() {
+describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 & Archived M01/M02/M04)', () => {
+  function setupCampaign(missions = CAMPAIGN_MISSIONS) {
     const bus = new EventBus<GameEvents>();
     const dialogue = new DialogueManager(bus);
     const phone = new PhoneManager(bus, false);
@@ -50,7 +55,7 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
       [new THREE.Vector3(18.2, 0, -19.0), new THREE.Vector3(18.6, 0, -24.5)],
     );
 
-    const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, collectibles);
+    const mm = new MissionManager(missions, bus, dialogue, phone, collectibles);
     mm.registerNpcs([danny, maya, yossi]);
 
     const props = new MissionPropsController(palette, interactions, mm, collision);
@@ -61,13 +66,13 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
     return { bus, dialogue, phone, collectibles, collision, interactions, mm, props, danny, maya, yossi };
   }
 
-  it('prevents out-of-order completion and progresses sequentially through Missions 01–04 with dynamic tracking and hidden search markers', () => {
+  it('starts on M03, prevents out-of-order completion, and progresses cleanly through M03 -> M08 -> M05 -> M07', () => {
     const { dialogue, collectibles, mm, props, danny, maya, yossi } = setupCampaign();
 
     mm.startCampaign();
     expect(mm.getStatus()).toBe('active');
-    expect(mm.getActiveMission()?.id).toBe('mission-01');
-    expect(mm.getActiveObjective()?.id).toBe('m1-check-cam04');
+    expect(mm.getActiveMission()?.id).toBe('mission-03');
+    expect(mm.getActiveObjective()?.id).toBe('m3-reach-showroom');
     while (dialogue.isActive()) dialogue.advance();
 
     // Verify Yossi patrols cleanly when idle
@@ -76,57 +81,13 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
     expect(yossi.getWorldPosition().distanceTo(yossiStart)).toBeGreaterThan(0.5);
 
     // Out-of-order checks
-    mm.notifyCameraInspected(0);
+    mm.notifyCameraInspected(3);
     mm.notifyInteract('m2-runaway-cart');
     mm.notifyInteract('m5-jpg-le-male-bottle');
-    expect(mm.getActiveObjective()?.id).toBe('m1-check-cam04');
+    expect(mm.getActiveObjective()?.id).toBe('m3-reach-showroom');
     expect(collectibles.hasCollected('perfume-jpg-le-male')).toBe(false);
 
-    // --- MISSION 01 ---
-    mm.notifyCameraInspected(3);
-    expect(mm.getActiveObjective()?.id).toBe('m1-pickup-radio');
-    mm.notifyInteract('m1-radio');
-    expect(mm.getActiveObjective()?.id).toBe('m1-leave-control');
-    mm.update(0.016, new THREE.Vector3(9.2, 0, 3.6));
-    expect(mm.getActiveObjective()?.id).toBe('m1-reach-warehouse');
-    mm.update(0.016, new THREE.Vector3(21.0, 0, -16.5));
-    expect(mm.getActiveObjective()?.id).toBe('m1-investigate-clue');
-    mm.notifyInteract('m1-warehouse-clue');
-    expect(dialogue.isActive()).toBe(true);
-    while (dialogue.isActive()) dialogue.advance();
-
-    expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(150);
-    mm.notifyInteract('m1-warehouse-clue');
-    expect(mm.getSnapshot().money).toBe(150);
-
-    // --- MISSION 08 (Security Breach right after M01; M02 temporarily skipped) ---
-    mm.continueAfterCompletion();
-    expect(mm.getActiveMission()?.id).toBe('mission-08');
-    while (dialogue.isActive()) dialogue.advance();
-    mm.notifyCameraInspected(3);
-    mm.notifyCameraInspected(1);
-    while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getActiveObjective()?.id).toBe('m8-warehouse-breach');
-    mm.notifyInteract('m8-wh-junction');
-    while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getActiveObjective()?.id).toBe('m8-f2-trace');
-    mm.notifyInteract('m8-f2-jammer');
-    while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getActiveObjective()?.id).toBe('m8-confront-intruders');
-    mm.notifyInteract('m8-intruders-neutralized');
-    while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getActiveObjective()?.id).toBe('m8-secure-loot');
-    mm.notifyInteract('m8-stolen-duffel');
-    while (dialogue.isActive()) dialogue.advance();
-
-    expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(1150);
-    expect(collectibles.hasCollected('security-commendation')).toBe(true);
-
-    // --- MISSION 03 (2-of-3 clue gathering + hidden spoiler markers) ---
-    mm.continueAfterCompletion();
-    expect(mm.getActiveMission()?.id).toBe('mission-03');
+    // --- MISSION 03 (Opening Mission, 2-of-3 clue gathering + hidden spoiler markers) ---
     mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
       committedFloor: 2,
       onTransition: false,
@@ -168,30 +129,37 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
     while (dialogue.isActive()) dialogue.advance();
 
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(1500);
+    expect(mm.getSnapshot().money).toBe(350);
     expect(collectibles.hasCollected('watch-rolex-daytona')).toBe(true);
+    // Duplicate interact cannot grant extra money
+    mm.notifyInteract('m3-missing-watch');
+    expect(mm.getSnapshot().money).toBe(350);
 
-    // --- MISSION 04 (Dynamic forklift chase + maxPlayerZ guard) ---
+    // --- MISSION 08 (Security Breach right after M03) ---
     mm.continueAfterCompletion();
-    expect(mm.getActiveMission()?.id).toBe('mission-04');
-    mm.update(0.016, new THREE.Vector3(21.0, 0, -17.5));
-    expect(mm.getActiveObjective()?.id).toBe('m4-follow-forklift');
-
-    for (let i = 0; i < 60; i++) props.update(0.05);
-    const liveForkliftPos = mm.getCurrentMarkerPosition()!.clone();
-    mm.update(0.016, new THREE.Vector3(liveForkliftPos.x, 0, Math.min(-24, liveForkliftPos.z)));
-    expect(mm.getActiveObjective()?.id).toBe('m4-pull-emergency-switch');
-
-    mm.notifyInteract('m4-emergency-switch');
-    expect(mm.getActiveObjective()?.id).toBe('m4-confirm-stopped');
-    mm.notifyInteract('m4-forklift-inspect');
+    expect(mm.getActiveMission()?.id).toBe('mission-08');
+    while (dialogue.isActive()) dialogue.advance();
+    mm.notifyCameraInspected(3);
+    mm.notifyCameraInspected(1);
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-warehouse-breach');
+    mm.notifyInteract('m8-wh-junction');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-f2-trace');
+    mm.notifyInteract('m8-f2-jammer');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-confront-intruders');
+    mm.notifyInteract('m8-intruders-neutralized');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-secure-loot');
+    mm.notifyInteract('m8-stolen-duffel');
     while (dialogue.isActive()) dialogue.advance();
 
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(2000);
-    expect(collectibles.hasCollected('warehouse-hero-badge')).toBe(true);
+    expect(mm.getSnapshot().money).toBe(1350);
+    expect(collectibles.hasCollected('security-commendation')).toBe(true);
 
-    // --- MISSION 05 (The Perfume Heist & Midnight Noir collection) ---
+    // --- MISSION 05 (The Perfume Heist & Midnight Noir collection directly after M08; M04 removed) ---
     mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('active');
     expect(mm.getActiveMission()?.id).toBe('mission-05');
@@ -244,12 +212,12 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
     while (dialogue.isActive()) dialogue.advance();
 
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(2600);
+    expect(mm.getSnapshot().money).toBe(1950);
     expect(collectibles.hasCollected('perfume-jpg-le-male')).toBe(true);
 
     // Duplicate notify cannot grant extra money
     mm.notifyInteract('m5-jpg-le-male-bottle');
-    expect(mm.getSnapshot().money).toBe(2600);
+    expect(mm.getSnapshot().money).toBe(1950);
 
     mm.continueAfterCompletion();
     // M07 Steak Emergency starts seamlessly after M05 and finishes the active campaign
@@ -266,16 +234,14 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
     mm.notifyInteract('m7-steak-complete');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(3300);
+    expect(mm.getSnapshot().money).toBe(2650);
 
     mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('campaign_complete');
-    expect(mm.getSnapshot().money).toBe(3300);
+    expect(mm.getSnapshot().money).toBe(2650);
     expect(mm.getSnapshot().completedMissions).toEqual([
-      'mission-01',
-      'mission-08',
       'mission-03',
-      'mission-04',
+      'mission-08',
       'mission-05',
       'mission-07',
     ]);
@@ -283,34 +249,40 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
     expect(collectibles.hasCollected('personal-football')).toBe(false);
   });
 
-  it('supports Mission 03 early physical clue discovery, archived M02 cart physics, and M04 forklift deceleration without teleporting', () => {
-    const { dialogue, collision, bus, phone, collectibles, mm, props, danny } = setupCampaign();
+  it('supports Mission 03 early physical clue discovery and archived M01/M02/M04 physics without teleporting', () => {
+    // 1. Verify archived M01 completes cleanly end-to-end when invoked standalone
+    const m1Harness = setupCampaign([ARCHIVED_M01_MISSION]);
+    m1Harness.mm.startCampaign(0);
+    expect(m1Harness.mm.getActiveMission()?.id).toBe('mission-01');
+    while (m1Harness.dialogue.isActive()) m1Harness.dialogue.advance();
+    m1Harness.mm.notifyCameraInspected(3);
+    m1Harness.mm.notifyInteract('m1-radio');
+    m1Harness.mm.update(0.016, new THREE.Vector3(9.2, 0, 3.6));
+    m1Harness.mm.update(0.016, WORLD_ANCHORS.warehouse.entrance.position.clone());
+    m1Harness.mm.notifyInteract('m1-warehouse-clue');
+    while (m1Harness.dialogue.isActive()) m1Harness.dialogue.advance();
+    expect(m1Harness.mm.getStatus()).toBe('completed_screen');
+    expect(m1Harness.mm.getSnapshot().money).toBe(150);
 
-    // Verify archived M02 cart loops continuously, pushes player collider, and brakes dynamically on interact
-    const m2Only = new MissionManager([ARCHIVED_M02_MISSION], bus, dialogue, phone, collectibles);
-    const m2Props = new MissionPropsController(
-      createPalette(new AssetManager()),
-      new InteractionManager(bus, collision),
-      m2Only,
-      collision,
-    );
-    m2Only.setDynamicMarkerResolver((obj) => m2Props.getDynamicMarkerPosition(obj));
-    m2Only.setDynamicTravelGetter((key) => m2Props.getDynamicTravelDistance(key));
-    bus.on('mission:scriptEvent', ({ eventId }) => m2Props.handleScriptEvent(eventId));
-    m2Only.startCampaign(0);
-    m2Only.update(0.016, new THREE.Vector3(16.2, 0, -19.5));
-    for (let i = 0; i < 120; i++) m2Props.update(0.05);
-    const cartObj = { id: 'm2-follow-cart', type: 'reach_location' as const, title: '', dynamicTargetKey: 'm2_cart' as const };
-    const posAfter6s = m2Props.getDynamicMarkerPosition(cartObj)!.clone();
-    m2Props.update(0.2);
-    const posAfter6_2s = m2Props.getDynamicMarkerPosition(cartObj)!;
-    // Still moving (never auto-stops)
+    // 2. Verify archived M02 cart loops continuously, pushes player collider, and brakes dynamically
+    const m2Harness = setupCampaign([ARCHIVED_M02_MISSION]);
+    m2Harness.mm.startCampaign(0);
+    m2Harness.mm.update(0.016, new THREE.Vector3(16.2, 0, -19.5));
+    for (let i = 0; i < 120; i++) m2Harness.props.update(0.05);
+    const cartObj = {
+      id: 'm2-follow-cart',
+      type: 'reach_location' as const,
+      title: '',
+      dynamicTargetKey: 'm2_cart' as const,
+    };
+    const posAfter6s = m2Harness.props.getDynamicMarkerPosition(cartObj)!.clone();
+    m2Harness.props.update(0.2);
+    const posAfter6_2s = m2Harness.props.getDynamicMarkerPosition(cartObj)!;
     expect(posAfter6_2s.distanceTo(posAfter6s)).toBeGreaterThan(0.5);
 
-    // Cart collider is enabled and separates overlapping player
-    const cartCol = collision.getColliders().find((c) => c.id === 'm2-cart-col');
+    const cartCol = m2Harness.collision.getColliders().find((c) => c.id === 'm2-cart-col');
     expect(cartCol?.enabled).toBe(true);
-    const colTest = collision.resolvePlayerMovement(
+    const colTest = m2Harness.collision.resolvePlayerMovement(
       new THREE.Vector3(posAfter6_2s.x, 0, posAfter6_2s.z),
       new THREE.Vector3(0, -0.01, 0),
       0.38,
@@ -318,42 +290,18 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
     );
     expect(colTest.hitWall).toBe(true);
 
-    m2Only.update(0.016, posAfter6_2s);
-    expect(m2Only.getActiveObjective()?.id).toBe('m2-stop-cart');
-    m2Only.notifyInteract('m2-runaway-cart');
-    expect(m2Only.getActiveObjective()?.id).toBe('m2-investigate-cause');
-    m2Only.notifyInteract('m2-cart-clipboard');
-    while (dialogue.isActive()) dialogue.advance();
-    // Cleanly disable M02 cart collider before testing M01->M08->M03->M04
-    m2Only.resetCampaign();
-    m2Props.update(0.016);
+    m2Harness.mm.update(0.016, posAfter6_2s);
+    expect(m2Harness.mm.getActiveObjective()?.id).toBe('m2-stop-cart');
+    m2Harness.mm.notifyInteract('m2-runaway-cart');
+    expect(m2Harness.mm.getActiveObjective()?.id).toBe('m2-investigate-cause');
+    m2Harness.mm.notifyInteract('m2-cart-clipboard');
+    while (m2Harness.dialogue.isActive()) m2Harness.dialogue.advance();
+    m2Harness.mm.resetCampaign();
+    m2Harness.props.update(0.016);
 
-    mm.startCampaign();
-    while (dialogue.isActive()) dialogue.advance();
-    mm.notifyCameraInspected(3);
-    mm.notifyInteract('m1-radio');
-    mm.update(0.016, new THREE.Vector3(9.2, 0, 3.6));
-    mm.update(0.016, WORLD_ANCHORS.warehouse.entrance.position.clone());
-    mm.notifyInteract('m1-warehouse-clue');
-    while (dialogue.isActive()) dialogue.advance();
-    mm.continueAfterCompletion();
-
-    // Complete M08 right after M01 to reach M03
-    while (dialogue.isActive()) dialogue.advance();
-    mm.notifyCameraInspected(3);
-    mm.notifyCameraInspected(1);
-    while (dialogue.isActive()) dialogue.advance();
-    mm.notifyInteract('m8-wh-junction');
-    while (dialogue.isActive()) dialogue.advance();
-    mm.notifyInteract('m8-f2-jammer');
-    while (dialogue.isActive()) dialogue.advance();
-    mm.notifyInteract('m8-intruders-neutralized');
-    while (dialogue.isActive()) dialogue.advance();
-    mm.notifyInteract('m8-stolen-duffel');
-    while (dialogue.isActive()) dialogue.advance();
-
-    // M03: verify finding watch box early after 1 clue advances cleanly & clears Danny override
-    mm.continueAfterCompletion();
+    // 3. M03: verify finding watch box early after 1 clue advances cleanly & clears Danny override
+    const { dialogue, mm, danny } = setupCampaign();
+    mm.startCampaign(0);
     mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
       committedFloor: 2,
       onTransition: false,
@@ -371,25 +319,29 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (Missions 01–04)', () => 
     mm.notifyInteract('m3-missing-watch');
     danny.onInteract();
     while (dialogue.isActive()) dialogue.advance();
-    mm.continueAfterCompletion();
 
-    // M04: verify Emergency Stop decelerates forklift smoothly without teleporting
-    mm.update(0.016, new THREE.Vector3(21.0, 0, -17.5));
-    for (let i = 0; i < 40; i++) props.update(0.05);
-    const fkObj = { id: 'm4-follow-forklift', type: 'reach_location' as const, title: '', dynamicTargetKey: 'm4_forklift' as const };
-    const fkBeforeStop = props.getDynamicMarkerPosition(fkObj)!.clone();
-    mm.update(0.016, new THREE.Vector3(fkBeforeStop.x, 0, Math.min(-24, fkBeforeStop.z)));
-    expect(mm.getActiveObjective()?.id).toBe('m4-pull-emergency-switch');
-    mm.notifyInteract('m4-emergency-switch');
-    // Immediately after hitting switch, forklift has NOT teleported to (16.2, 0, -31.5)
-    props.update(0.05);
-    const fkRightAfterSwitch = props.getDynamicMarkerPosition(fkObj)!.clone();
+    // 4. Archived M04: verify Emergency Stop decelerates forklift smoothly without teleporting
+    const m4Harness = setupCampaign([ARCHIVED_M04_MISSION]);
+    m4Harness.mm.startCampaign(0);
+    m4Harness.mm.update(0.016, new THREE.Vector3(21.0, 0, -17.5));
+    for (let i = 0; i < 40; i++) m4Harness.props.update(0.05);
+    const fkObj = {
+      id: 'm4-follow-forklift',
+      type: 'reach_location' as const,
+      title: '',
+      dynamicTargetKey: 'm4_forklift' as const,
+    };
+    const fkBeforeStop = m4Harness.props.getDynamicMarkerPosition(fkObj)!.clone();
+    m4Harness.mm.update(0.016, new THREE.Vector3(fkBeforeStop.x, 0, Math.min(-24, fkBeforeStop.z)));
+    expect(m4Harness.mm.getActiveObjective()?.id).toBe('m4-pull-emergency-switch');
+    m4Harness.mm.notifyInteract('m4-emergency-switch');
+    m4Harness.props.update(0.05);
+    const fkRightAfterSwitch = m4Harness.props.getDynamicMarkerPosition(fkObj)!.clone();
     expect(fkRightAfterSwitch.distanceTo(fkBeforeStop)).toBeLessThan(1.0);
-    // Decelerate to full stop
-    for (let i = 0; i < 40; i++) props.update(0.05);
-    const fkStopped1 = props.getDynamicMarkerPosition(fkObj)!.clone();
-    props.update(0.2);
-    const fkStopped2 = props.getDynamicMarkerPosition(fkObj)!;
+    for (let i = 0; i < 40; i++) m4Harness.props.update(0.05);
+    const fkStopped1 = m4Harness.props.getDynamicMarkerPosition(fkObj)!.clone();
+    m4Harness.props.update(0.2);
+    const fkStopped2 = m4Harness.props.getDynamicMarkerPosition(fkObj)!;
     expect(fkStopped2.distanceTo(fkStopped1)).toBeLessThan(0.001);
   });
 });

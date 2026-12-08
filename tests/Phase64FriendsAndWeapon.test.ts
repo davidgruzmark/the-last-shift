@@ -6,7 +6,11 @@ import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { InteractionManager } from '../src/interaction/InteractionManager';
-import { ARCHIVED_M02_MISSION, CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
+import {
+  ARCHIVED_M02_MISSION,
+  ARCHIVED_M04_MISSION,
+  CAMPAIGN_MISSIONS,
+} from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
 import { MissionPropsController } from '../src/missions/MissionPropsController';
 import { DialogueManager } from '../src/npcs/DialogueManager';
@@ -102,8 +106,8 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     expect(dialogue.getCurrentLine()?.text).toContain('TikTok');
     dialogue.close();
 
-    // Advance campaign to index 3 (marks M01-M03 completed) -> David switches to Rolex Daytona remark
-    mm.startCampaign(3);
+    // Advance campaign to index 1 (marks M03 completed) -> David switches to Rolex Daytona remark
+    mm.startCampaign(1);
     david.onInteract();
     expect(dialogue.getCurrentLine()?.text).toContain('Rolex Daytona');
     dialogue.close();
@@ -360,8 +364,8 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     m2Mm.resetCampaign();
     m2Props.update(0.016);
 
-    // 2. Start active campaign at M03 (index 2: M01 -> M08 -> M03) -> Check CAM 01 + Mor + David hint
-    mm.startCampaign(2);
+    // 2. Start active campaign at M03 (index 0: M03 -> M08 -> M05 -> M07) -> Check CAM 01 + Mor + David hint
+    mm.startCampaign(0);
     expect(mm.getActiveMission()?.id).toBe('mission-03');
     mm.notifyCameraInspected(0); // CAM 01 Showroom & Restaurant feed!
     expect(mm.getActiveObjective()?.id).toBe('m3-gather-clues');
@@ -385,11 +389,18 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     danny.onInteract();
     while (dialogue.isActive()) dialogue.advance();
     mm.continueAfterCompletion();
+    expect(mm.getActiveMission()?.id).toBe('mission-08');
 
-    // 3. M04 -> Shoot North Wall red emergency fuse box from across aisle!
-    expect(mm.getActiveMission()?.id).toBe('mission-04');
-    mm.update(0.016, new THREE.Vector3(21.0, 0, -17.5));
-    props.update(0.2);
+    // 3. Standalone archived M04 -> Shoot North Wall red emergency fuse box from across aisle!
+    const m4Mm = new MissionManager([ARCHIVED_M04_MISSION], bus, dialogue, phone, handles.collectibles);
+    const m4Props = new MissionPropsController(world.palette, interactions, m4Mm, collision);
+    m4Mm.setDynamicMarkerResolver((obj) => m4Props.getDynamicMarkerPosition(obj));
+    m4Mm.setDynamicTravelGetter((key) => m4Props.getDynamicTravelDistance(key));
+    bus.on('mission:scriptEvent', ({ eventId }) => m4Props.handleScriptEvent(eventId));
+    m4Mm.startCampaign(0);
+    expect(m4Mm.getActiveMission()?.id).toBe('mission-04');
+    m4Mm.update(0.016, new THREE.Vector3(21.0, 0, -17.5));
+    m4Props.update(0.2);
     const swPos = WORLD_ANCHORS.warehouse.m4EmergencySwitch.position;
     const m4Shot = hitscan.fireShot(
       new THREE.Vector3(swPos.x, 1.0, swPos.z + 9.0),
@@ -397,17 +408,20 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
       new THREE.Vector3(swPos.x, 1.0, swPos.z + 8.5),
       handles.npcs,
       undefined,
-      props.getShootableTargets(),
+      m4Props.getShootableTargets(),
     );
     expect(m4Shot.hitType).toBe('target');
     expect(m4Shot.targetId).toBe('m4-emergency-cutoff');
-    expect(mm.getActiveObjective()?.id).toBe('m4-confirm-stopped');
-    for (let i = 0; i < 45; i++) props.update(0.05);
-    mm.notifyInteract('m4-forklift-inspect');
+    expect(m4Mm.getActiveObjective()?.id).toBe('m4-confirm-stopped');
+    for (let i = 0; i < 45; i++) m4Props.update(0.05);
+    m4Mm.notifyInteract('m4-forklift-inspect');
     while (dialogue.isActive()) dialogue.advance();
-    mm.continueAfterCompletion();
+    m4Mm.resetCampaign();
+    m4Props.update(0.016);
 
-    // 4. M05 -> Question Lior + Maya -> discreet live tail (too-close pause + sweet-spot progress) -> firearm warning surrender!
+    // 4. Advance active campaign to M05 (index 2: M03 -> M08 -> M05) -> Question Lior + Maya -> discreet live tail -> surrender!
+    mm.resetCampaign();
+    mm.startTestMission(CAMPAIGN_MISSIONS[2]);
     expect(mm.getActiveMission()?.id).toBe('mission-05');
     phone.declineCall();
     mm.update(0.016, WORLD_ANCHORS.showroom.m5Reach.position.clone(), {

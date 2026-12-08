@@ -625,6 +625,35 @@ export class DoorInteraction implements Interactable {
     return this.isLocked;
   }
 
+  resetToDefaultSecurityState(locked = Boolean(this.security?.lockedByDefault)): void {
+    if (this.mode !== 'manual') return;
+    this.isOpen = false;
+    this.pendingRelock = false;
+    this.unlockTimer = -1;
+    this.unlockTurnNotified = false;
+    this.npcHoldTimer = 0;
+    this.npcRelockOnClose = false;
+    this.isLocked = locked;
+    if (this.keyPropGroup) {
+      this.keyPropGroup.visible = false;
+    }
+    if (this.lockLedMat) {
+      const hex = this.isLocked ? 0xef4444 : 0x22c55e;
+      this.lockLedMat.color.setHex(hex);
+      this.lockLedMat.emissive.setHex(hex);
+    }
+    for (const leaf of this.leaves) {
+      leaf.currentAngle = 0;
+      leaf.pivot.rotation.y = 0;
+      this.collision.updateOrientedBox(
+        leaf.colliderId,
+        DoorInteraction.computeLeafWorldCenter(leaf, 0),
+        leaf.halfExtents,
+        0,
+      );
+    }
+  }
+
   isUnlocking(): boolean {
     return this.unlockTimer >= 0;
   }

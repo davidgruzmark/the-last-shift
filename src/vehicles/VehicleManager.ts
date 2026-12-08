@@ -117,6 +117,24 @@ export class VehicleManager {
     return true;
   }
 
+  forceExitToPosition(pos: THREE.Vector3, yaw: number): void {
+    if (!this.activeVehicle && this.mode === 'on_foot') return;
+    this.resetKfirPose();
+    if (this.activeVehicle) {
+      this.activeVehicle.setOccupied(false);
+    }
+    this.activeVehicle = null;
+    this.mode = 'on_foot';
+    this.transitionTimer = 0;
+    this.statusToast = undefined;
+    this.playerController.position.copy(pos);
+    this.playerController.velocity.set(0, 0, 0);
+    this.playerController.facingYaw = yaw;
+    this.kfirRig.root.position.copy(pos);
+    this.kfirRig.root.rotation.y = yaw;
+    this.emitState();
+  }
+
   toggleHeadlights(): boolean {
     if (!this.activeVehicle || this.mode !== 'driving') return false;
     const on = this.activeVehicle.toggleHeadlights();

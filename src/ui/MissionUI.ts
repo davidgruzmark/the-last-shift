@@ -21,6 +21,7 @@ export class MissionUI {
 
   private trackerEl!: HTMLElement;
   private missionBadgeEl!: HTMLElement;
+  private missionTestPillEl!: HTMLElement;
   private missionTitleEl!: HTMLElement;
   private objectiveTextEl!: HTMLElement;
   private moneyBadgeEl!: HTMLElement;
@@ -76,8 +77,9 @@ export class MissionUI {
       <div class="mission-top-stack" id="mission-top-stack">
         <div class="hud-panel mission-tracker" id="mission-tracker">
           <div class="mission-tracker-top">
-            <span class="mission-num-badge" id="mission-num-badge">M01</span>
-            <span class="mission-tracker-title" id="mission-tracker-title">ANOTHER DAY AT IKEA</span>
+            <span class="mission-num-badge" id="mission-num-badge">M03</span>
+            <span class="mission-test-pill hidden" id="mission-test-pill">TEST</span>
+            <span class="mission-tracker-title" id="mission-tracker-title">THE MISSING WATCH</span>
             <span class="mission-money-badge" id="mission-money-badge">$0</span>
           </div>
           <div class="mission-objective-line" id="mission-objective-line">Loading shift...</div>
@@ -106,6 +108,7 @@ export class MissionUI {
 
     this.trackerEl = this.container.querySelector('#mission-tracker')!;
     this.missionBadgeEl = this.container.querySelector('#mission-num-badge')!;
+    this.missionTestPillEl = this.container.querySelector('#mission-test-pill')!;
     this.missionTitleEl = this.container.querySelector('#mission-tracker-title')!;
     this.objectiveTextEl = this.container.querySelector('#mission-objective-line')!;
     this.moneyBadgeEl = this.container.querySelector('#mission-money-badge')!;
@@ -124,9 +127,12 @@ export class MissionUI {
   private bindEvents(): void {
     this.unsubscribers.push(
       this.eventBus.on('mission:stateChanged', (snap) => {
-        this.trackerEl.classList.toggle('hidden', snap.status === 'idle');
+        const showTestingActivity = snap.testingMode && Boolean(snap.testingActivityId);
+        this.trackerEl.classList.toggle('hidden', snap.status === 'idle' && !showTestingActivity);
         this.missionBadgeEl.textContent =
           snap.status === 'campaign_complete' ? i18n.t('mission.badge.done') : `M0${snap.missionNumber}`;
+        this.missionTestPillEl.textContent = i18n.t('mission.badge.test');
+        this.missionTestPillEl.classList.toggle('hidden', !snap.testingMode);
         this.missionTitleEl.textContent = snap.title;
         this.moneyBadgeEl.textContent = `$${snap.money}`;
         const suffix = snap.progressText ? ` (${snap.progressText})` : '';
@@ -173,6 +179,8 @@ export class MissionUI {
         const snap = this.missions.getSnapshot();
         this.missionBadgeEl.textContent =
           snap.status === 'campaign_complete' ? i18n.t('mission.badge.done') : `M0${snap.missionNumber}`;
+        this.missionTestPillEl.textContent = i18n.t('mission.badge.test');
+        this.missionTestPillEl.classList.toggle('hidden', !snap.testingMode);
         this.missionTitleEl.textContent = snap.title;
         const suffix = snap.progressText ? ` (${snap.progressText})` : '';
         this.objectiveTextEl.textContent = `${snap.objectiveTitle}${suffix}`;

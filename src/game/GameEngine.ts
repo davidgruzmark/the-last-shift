@@ -26,7 +26,12 @@ import { InteractionManager } from '../interaction/InteractionManager';
 import { DialogueManager } from '../npcs/DialogueManager';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
 import { BreachIntruderSystem } from '../missions/BreachIntruderSystem';
-import { CAMPAIGN_MISSIONS } from '../missions/MissionDefinitions';
+import {
+  CAMPAIGN_MISSIONS,
+  getMissionById,
+  MISSION_TEST_CATALOG,
+  resolveNextSkipMissionId,
+} from '../missions/MissionDefinitions';
 import { MissionManager } from '../missions/MissionManager';
 import { MissionPropsController } from '../missions/MissionPropsController';
 import { ObjectiveMarker } from '../missions/ObjectiveMarker';
@@ -41,7 +46,7 @@ import { FootballUI } from '../ui/FootballUI';
 import { SteakUI } from '../ui/SteakUI';
 import { InteractionUI } from '../ui/InteractionUI';
 import { MissionUI } from '../ui/MissionUI';
-import { PhoneManager } from '../ui/PhoneManager';
+import { PhoneManager, type PhoneSnapshot } from '../ui/PhoneManager';
 import { PrototypeHUD } from '../ui/PrototypeHUD';
 import { SettingsUI } from '../ui/SettingsUI';
 import { DynamicPropSystem } from '../vehicles/DynamicPropSystem';
@@ -133,6 +138,16 @@ export class GameEngine {
   private disposed = false;
   private isQaSession = false;
   private controlRoomUnlockedOutsideTimer = 0;
+  private preTestWorldSnapshot: {
+    playerPosition: THREE.Vector3;
+    playerFacingYaw: number;
+    collectedIds: Set<string>;
+    m8NeutralizedIntruders: string[];
+    phoneSnapshot: PhoneSnapshot;
+    footballFirstWinGranted: boolean;
+    stairF2Triggered: boolean;
+    controlRoomDoorLocked: boolean;
+  } | null = null;
 
   constructor(container: HTMLElement, hudRoot: HTMLElement) {
     this.container = container;
@@ -440,7 +455,12 @@ export class GameEngine {
     const startIdx = resolveQaIndex();
 
     if (this.isQaSession) {
-      this.missionManager.startCampaign(startIdx);
+      if (qaMissionRaw === 1 || qaMissionRaw === 2) {
+        this.missionManager.startCampaign(0);
+        this.launchTestMissionById(`mission-0${qaMissionRaw}`);
+      } else {
+        this.missionManager.startCampaign(startIdx);
+      }
     } else {
       const saved = this.saveManager.load();
       if (saved && this.missionManager.restoreSaveState(saved)) {
@@ -533,15 +553,42 @@ export class GameEngine {
     });
 
     this.eventBus.on('save:reset', () => {
+      this.preTestWorldSnapshot = null;
+      this.beerCollection.setPersistenceEnabled(true);
+      this.stairFloor2Trigger.setPersistenceEnabled(true);
+      if (this.steakMiniGame.isActive()) this.steakMiniGame.leave();
+      if (this.footballMiniGame.isMatchActive() || this.footballMiniGame.isMatchEnded()) {
+        this.footballMiniGame.leaveMatch();
+      }
       this.saveManager.clear();
       this.breachSystem.reset();
       this.controlRoomUnlockedOutsideTimer = 0;
       this.missionManager.resetCampaign();
+      this.missionProps.resetRuntimeState();
       this.hud.showVehicleNotice(i18n.t('settings.saveResetNotice'));
     });
 
     this.eventBus.on('debug:toggled', () => {
       this.state.debugVisible = !this.state.debugVisible;
+      if (this.state.debugVisible) {
+        this.input.releasePointerLock();
+      }
+    });
+
+    this.eventBus.on('debug:startMission', ({ missionId }) => {
+      this.launchTestMissionById(missionId);
+    });
+
+    this.eventBus.on('debug:skipMission', () => {
+      this.skipCurrentMissionForTesting();
+    });
+
+    this.eventBus.on('debug:restartMission', () => {
+      this.restartCurrentMissionForTesting();
+    });
+
+    this.eventBus.on('debug:exitTestingMode', () => {
+      this.exitMissionTestingMode();
     });
 
     this.eventBus.on('pointerlock:changed', ({ locked }) => {
@@ -584,8 +631,12 @@ export class GameEngine {
     this.eventBus.on('language:changed', () => {
       this.dialogue.refreshLocale();
       const snap = this.missionManager.getSnapshot();
+      this.state.activeMissionId = snap.missionId;
+      this.state.activeMissionNumber = snap.missionNumber;
       this.state.activeMissionTitle = snap.title;
       this.state.activeObjectiveTitle = snap.objectiveTitle;
+      this.state.missionTestingMode = snap.testingMode;
+      this.state.activeTestActivityId = snap.testingActivityId;
     });
 
     this.eventBus.on('mission:scriptEvent', ({ eventId }) => {
@@ -594,9 +645,13 @@ export class GameEngine {
 
     this.eventBus.on('mission:stateChanged', (snap) => {
       this.state.money = snap.money;
+      this.state.activeMissionId = snap.missionId;
+      this.state.activeMissionNumber = snap.missionNumber;
       this.state.activeMissionTitle = snap.title;
       this.state.activeObjectiveTitle = snap.objectiveTitle;
       this.state.completedMissions = snap.completedMissions;
+      this.state.missionTestingMode = snap.testingMode;
+      this.state.activeTestActivityId = snap.testingActivityId;
       this.objectiveMarker.setTarget(this.missionManager.getCurrentMarkerPosition());
       this.syncOverlayState();
     });
@@ -1176,8 +1231,199 @@ export class GameEngine {
     this.hud.update(this.state);
   }
 
+  private capturePreTestWorldSnapshotIfNeeded(): void {
+    if (this.preTestWorldSnapshot) return;
+    this.preTestWorldSnapshot = {
+      playerPosition: this.playerController.position.clone(),
+      playerFacingYaw: this.playerController.facingYaw,
+      collectedIds: new Set(this.collectibles.getCollectedIds()),
+      m8NeutralizedIntruders: this.breachSystem.getNeutralizedIds(),
+      phoneSnapshot: this.phone.exportSnapshot(),
+      footballFirstWinGranted: this.footballMiniGame.getFirstWinRewardGranted(),
+      stairF2Triggered: this.stairFloor2Trigger.hasTriggered(),
+      controlRoomDoorLocked: this.controlRoomDoor.getIsLocked(),
+    };
+    this.beerCollection.setPersistenceEnabled(false);
+    this.stairFloor2Trigger.setPersistenceEnabled(false);
+  }
+
+  private resetWorldForMissionTransition(spawnPos: THREE.Vector3, spawnYaw: number): void {
+    this.dialogue.close();
+    this.computer.close();
+    this.phone.closePhone();
+    this.collectionUI.close();
+    this.settingsUI.close();
+    if (this.steakMiniGame.isActive()) {
+      this.steakMiniGame.leave();
+    }
+    if (this.footballMiniGame.isMatchActive() || this.footballMiniGame.isMatchEnded()) {
+      this.footballMiniGame.leaveMatch();
+    }
+    this.weaponController.forceHolster();
+    this.input.clearKeys();
+
+    if (this.vehicleManager.isInVehicle()) {
+      this.vehicleManager.forceExitToPosition(spawnPos, spawnYaw);
+    }
+
+    this.controlRoomUnlockedOutsideTimer = 0;
+    this.breachSystem.reset();
+    this.missionProps.resetRuntimeState();
+
+    if (this.preTestWorldSnapshot) {
+      this.collectibles.restoreCollectedIds(this.preTestWorldSnapshot.collectedIds);
+      this.collectionProps.syncWithCollectibles(this.collectibles);
+      this.footballMiniGame.setFirstWinRewardGranted(this.preTestWorldSnapshot.footballFirstWinGranted);
+      this.state.collectedItems = this.collectibles.getCollectedIds();
+      this.syncCollectionProgress();
+      this.eventBus.emit('collection:changed', {
+        collected:
+          this.state.perfumesCollected + this.state.watchesCollected + this.state.beersCollected,
+        total: this.state.perfumesTotal + this.state.watchesTotal + this.state.beersTotal,
+      });
+    }
+
+    this.playerController.position.copy(spawnPos);
+    this.playerController.velocity.set(0, 0, 0);
+    this.playerController.facingYaw = spawnYaw;
+    this.playerController.update(0.016, IDLE_INPUT, this.thirdPersonCamera.getYaw());
+    this.thirdPersonCamera.update(10, this.playerController.position, IDLE_INPUT);
+    this.syncVisuals(0);
+  }
+
+  private launchTestMissionById(missionId: string): boolean {
+    const entry = MISSION_TEST_CATALOG.find((e) => e.id === missionId);
+    if (!entry || !entry.playable || entry.launchKind === 'none') {
+      this.hud.showVehicleNotice(i18n.t('debug.test.unplayableNotice'));
+      return false;
+    }
+
+    this.capturePreTestWorldSnapshotIfNeeded();
+
+    if (entry.launchKind === 'football') {
+      const spawnPos =
+        entry.spawn?.position.clone() ??
+        new THREE.Vector3(FOOTBALL_PITCH_BOUNDS.minX - 0.9, 0, FOOTBALL_PITCH_BOUNDS.centerZ);
+      const spawnYaw = entry.spawn?.facingYaw ?? Math.PI / 2;
+      this.resetWorldForMissionTransition(spawnPos, spawnYaw);
+      this.missionManager.startTestActivity('mission-06');
+      this.footballMiniGame.startMatch();
+      this.playerController.update(0.016, IDLE_INPUT, this.thirdPersonCamera.getYaw());
+      this.thirdPersonCamera.update(10, this.playerController.position, IDLE_INPUT);
+      this.syncOverlayState();
+      this.syncVisuals(0);
+      return true;
+    }
+
+    const def = getMissionById(missionId);
+    if (!def) return false;
+
+    const spawnPos = entry.spawn?.position.clone() ?? WORLD_ANCHORS.controlRoom.spawn.position.clone();
+    const spawnYaw = entry.spawn?.facingYaw ?? WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI;
+    this.resetWorldForMissionTransition(spawnPos, spawnYaw);
+
+    if (missionId === 'mission-01') {
+      this.controlRoomDoor.resetToDefaultSecurityState(true);
+    }
+
+    const started = this.missionManager.startTestMission(def);
+    if (!started) return false;
+
+    this.missionProps.update(0.016, this.playerController.position);
+    this.breachSystem.update(0.016, this.playerController.position);
+    this.playerController.update(0.016, IDLE_INPUT, this.thirdPersonCamera.getYaw());
+    this.thirdPersonCamera.update(10, this.playerController.position, IDLE_INPUT);
+    this.syncOverlayState();
+    this.syncVisuals(0);
+    return true;
+  }
+
+  private skipCurrentMissionForTesting(): void {
+    const currentId =
+      this.missionManager.getTestingActivityId() ??
+      this.missionManager.getActiveMission()?.id ??
+      this.state.activeMissionId;
+    const nextId = resolveNextSkipMissionId(currentId);
+    this.launchTestMissionById(nextId);
+  }
+
+  private restartCurrentMissionForTesting(): void {
+    const currentId =
+      this.missionManager.getTestingActivityId() ??
+      this.missionManager.getActiveMission()?.id ??
+      this.state.activeMissionId ??
+      CAMPAIGN_MISSIONS[0]?.id ??
+      'mission-03';
+    this.launchTestMissionById(currentId);
+  }
+
+  private exitMissionTestingMode(): void {
+    if (!this.missionManager.isTestingMode()) return;
+
+    const snap = this.preTestWorldSnapshot;
+    this.preTestWorldSnapshot = null;
+    this.beerCollection.setPersistenceEnabled(true);
+    this.stairFloor2Trigger.setPersistenceEnabled(true);
+
+    const fallbackPos = snap?.playerPosition ?? WORLD_ANCHORS.controlRoom.spawn.position;
+    const fallbackYaw = snap?.playerFacingYaw ?? WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI;
+
+    this.dialogue.close();
+    this.computer.close();
+    this.phone.closePhone();
+    this.collectionUI.close();
+    this.settingsUI.close();
+    if (this.steakMiniGame.isActive()) {
+      this.steakMiniGame.leave();
+    }
+    if (this.footballMiniGame.isMatchActive() || this.footballMiniGame.isMatchEnded()) {
+      this.footballMiniGame.leaveMatch();
+    }
+    this.weaponController.forceHolster();
+    this.input.clearKeys();
+    if (this.vehicleManager.isInVehicle()) {
+      this.vehicleManager.forceExitToPosition(fallbackPos, fallbackYaw);
+    }
+
+    this.controlRoomUnlockedOutsideTimer = 0;
+    this.breachSystem.reset();
+    this.missionProps.resetRuntimeState();
+
+    if (snap) {
+      this.collectibles.restoreCollectedIds(snap.collectedIds);
+      this.collectionProps.syncWithCollectibles(this.collectibles);
+      this.footballMiniGame.setFirstWinRewardGranted(snap.footballFirstWinGranted);
+      this.stairFloor2Trigger.restoreTriggeredState(snap.stairF2Triggered);
+      this.controlRoomDoor.resetToDefaultSecurityState(snap.controlRoomDoorLocked);
+      this.phone.restoreSnapshot(snap.phoneSnapshot);
+    }
+
+    this.missionManager.exitTestingMode();
+    if (snap) {
+      this.breachSystem.restoreNeutralizedIds(snap.m8NeutralizedIntruders);
+      this.playerController.position.copy(snap.playerPosition);
+      this.playerController.velocity.set(0, 0, 0);
+      this.playerController.facingYaw = snap.playerFacingYaw;
+    }
+
+    this.state.collectedItems = this.collectibles.getCollectedIds();
+    this.syncCollectionProgress();
+    this.eventBus.emit('collection:changed', {
+      collected:
+        this.state.perfumesCollected + this.state.watchesCollected + this.state.beersCollected,
+      total: this.state.perfumesTotal + this.state.watchesTotal + this.state.beersTotal,
+    });
+
+    this.missionProps.update(0.016, this.playerController.position);
+    this.breachSystem.update(0.016, this.playerController.position);
+    this.playerController.update(0.016, IDLE_INPUT, this.thirdPersonCamera.getYaw());
+    this.thirdPersonCamera.update(10, this.playerController.position, IDLE_INPUT);
+    this.syncOverlayState();
+    this.syncVisuals(0);
+  }
+
   private persistCampaignState(): void {
-    if (this.isQaSession) return;
+    if (this.isQaSession || this.missionManager.isTestingMode()) return;
     this.saveManager.save(
       this.missionManager.exportSaveState({
         m8NeutralizedIntruders: this.breachSystem.getNeutralizedIds(),

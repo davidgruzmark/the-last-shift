@@ -42,6 +42,7 @@ export class EmergencyStairFloor2Trigger {
   private lastNonLandingOrigin: StairApproachOrigin = 'none';
   private readonly persistKey: string | null;
   private readonly storage: TriggerStorage | null;
+  private persistenceEnabled = true;
 
   constructor(
     persistKey: string | null = STAIR_FLOOR2_STORAGE_KEY,
@@ -52,8 +53,18 @@ export class EmergencyStairFloor2Trigger {
     this.triggered = this.loadPersisted();
   }
 
+  setPersistenceEnabled(enabled: boolean): void {
+    this.persistenceEnabled = enabled;
+  }
+
   hasTriggered(): boolean {
     return this.triggered;
+  }
+
+  restoreTriggeredState(triggered: boolean): void {
+    this.triggered = triggered;
+    this.lastBand = 'other';
+    this.lastNonLandingOrigin = 'none';
   }
 
   reset(clearStorage = true): void {
@@ -143,7 +154,7 @@ export class EmergencyStairFloor2Trigger {
   }
 
   private savePersisted(): void {
-    if (!this.persistKey || !this.storage) {
+    if (!this.persistenceEnabled || !this.persistKey || !this.storage) {
       return;
     }
     try {

@@ -119,6 +119,11 @@ class CollectibleItem implements Interactable {
     return this.collected;
   }
 
+  setCollected(collected: boolean): void {
+    this.collected = collected;
+    this.meshGroup.visible = !collected;
+  }
+
   getWorldPosition(): THREE.Vector3 {
     return this.worldPos;
   }
@@ -207,5 +212,15 @@ export class CollectibleManager {
 
   revokeRewardItem(id: string): void {
     this.collectedIds.delete(id);
+  }
+
+  restoreCollectedIds(ids: ReadonlySet<string> | readonly string[]): void {
+    this.collectedIds.clear();
+    for (const id of ids) {
+      this.collectedIds.add(id);
+    }
+    for (const item of this.items) {
+      item.setCollected(this.collectedIds.has(item.id));
+    }
   }
 }

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CollectibleManager } from '../src/collectibles/CollectibleManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { i18n } from '../src/i18n/LocalizationManager';
-import { CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
+import { ARCHIVED_M04_MISSION, CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
 import { DialogueManager } from '../src/npcs/DialogueManager';
 import { CALL_SCENARIOS, PhoneManager } from '../src/ui/PhoneManager';
@@ -39,7 +39,7 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     expect(phone.getMessages('shiran').some((m) => m.sender === 'SHIFT MANAGER')).toBe(false);
   });
 
-  it('triggers M02/M04/M05 Shiran milestones and M05 Incoming Call via MissionManager while keeping M07/M09 dormant', () => {
+  it('triggers M08/M05 Shiran milestones, archived M04 milestone, and M05 Incoming Call via MissionManager while keeping M07/M09 dormant', () => {
     const bus = new EventBus<GameEvents>();
     const dialogue = new DialogueManager(bus);
     const phone = new PhoneManager(bus, true);
@@ -49,17 +49,23 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     manager.startCampaign();
     dialogue.close();
 
-    // Complete M01
-    manager.notifyCameraInspected(3);
-    manager.notifyInteract('m1-radio');
-    manager.update(0.1, CAMPAIGN_MISSIONS[0].objectives[2].targetPos!);
-    manager.update(0.1, CAMPAIGN_MISSIONS[0].objectives[3].targetPos!);
-    manager.notifyInteract('m1-warehouse-clue');
+    // Complete M03 (index 0) -> no extra Shiran milestone on M03
+    expect(manager.getActiveMission()?.id).toBe('mission-03');
+    manager.update(0.1, CAMPAIGN_MISSIONS[0].objectives[0].targetPos!, {
+      committedFloor: 2,
+      onTransition: false,
+      lastGroundedPos: CAMPAIGN_MISSIONS[0].objectives[0].targetPos!,
+      lastGroundedFloor: 2,
+      supportingSurfaceId: 'f2-slab-west',
+    });
+    manager.notifyInteract('m3-watch-box-clue');
     dialogue.close();
-    expect(phone.hasMilestoneSent('m2-complete')).toBe(false);
+    manager.notifyInteract('m3-missing-watch');
+    manager.notifyNpcTalked('employee-danny');
+    expect(phone.hasMilestoneSent('m4-complete')).toBe(false);
     expect(phone.getActiveCall()).toBeNull();
 
-    // Complete M08 right after M01 -> delivers Shiran m8-complete & opens M03
+    // Complete M08 right after M03 -> delivers Shiran m8-complete & opens M05
     manager.continueAfterCompletion();
     expect(manager.getActiveMission()?.id).toBe('mission-08');
     dialogue.close();
@@ -76,32 +82,21 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     dialogue.close();
     expect(phone.hasMilestoneSent('m8-complete')).toBe(true);
 
-    // Complete M03 -> no extra Shiran milestone on M03
+    // Start M05 (index 2) -> triggers Incoming Call from Shift Manager
     manager.continueAfterCompletion();
-    manager.update(0.1, CAMPAIGN_MISSIONS[2].objectives[0].targetPos!);
-    manager.notifyInteract('m3-watch-box-clue');
-    dialogue.close();
-    manager.notifyInteract('m3-missing-watch');
-    manager.notifyNpcTalked('employee-danny');
-    expect(phone.hasMilestoneSent('m4-complete')).toBe(false);
-
-    // Complete M04 -> delivers Shiran m4-complete
-    manager.continueAfterCompletion();
-    manager.update(0.1, CAMPAIGN_MISSIONS[3].objectives[0].targetPos!);
-    manager.update(0.1, CAMPAIGN_MISSIONS[3].objectives[1].targetPos!);
-    manager.notifyInteract('m4-emergency-switch');
-    manager.notifyInteract('m4-forklift-inspect');
-    dialogue.close();
-    expect(phone.hasMilestoneSent('m4-complete')).toBe(true);
-
-    // Start M05 -> triggers Incoming Call from Shift Manager
-    manager.continueAfterCompletion();
+    expect(manager.getActiveMission()?.id).toBe('mission-05');
     expect(phone.getActiveCall()?.status).toBe('ringing');
     expect(phone.getActiveCall()?.callerName).toBe('Shift Manager');
 
     // Complete M05 -> delivers Shiran m5-complete, keeps M07/M09 hooks dormant
     phone.declineCall();
-    manager.update(0.1, CAMPAIGN_MISSIONS[4].objectives[0].targetPos!);
+    manager.update(0.1, CAMPAIGN_MISSIONS[2].objectives[0].targetPos!, {
+      committedFloor: 2,
+      onTransition: false,
+      lastGroundedPos: CAMPAIGN_MISSIONS[2].objectives[0].targetPos!,
+      lastGroundedFloor: 2,
+      supportingSurfaceId: 'f2-slab-west',
+    });
     manager.notifyInteract('m5-empty-display');
     dialogue.close();
     manager.notifyNpcTalked('employee-danny');
@@ -116,6 +111,16 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     expect(phone.hasMilestoneSent('m7-complete')).toBe(false);
     expect(phone.hasMilestoneSent('m9-trigger')).toBe(false);
     expect(phone.getMessages('shiran').some((m) => m.sender === 'SHIFT MANAGER')).toBe(false);
+
+    // Verify archived M04 milestone trigger remains intact when executed standalone
+    const m4Manager = new MissionManager([ARCHIVED_M04_MISSION], bus, dialogue, phone, collectibles);
+    m4Manager.startCampaign(0);
+    m4Manager.update(0.1, ARCHIVED_M04_MISSION.objectives[0].targetPos!);
+    m4Manager.update(0.1, ARCHIVED_M04_MISSION.objectives[1].targetPos!);
+    m4Manager.notifyInteract('m4-emergency-switch');
+    m4Manager.notifyInteract('m4-forklift-inspect');
+    dialogue.close();
+    expect(phone.hasMilestoneSent('m4-complete')).toBe(true);
   });
 
   it('supports Answer, Decline, and Hang Up incoming calls completely separate from chat history', () => {

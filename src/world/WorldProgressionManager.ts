@@ -39,6 +39,11 @@ export class WorldProgressionManager {
     return this.flags.has(flag);
   }
 
+  clearFlags(): void {
+    this.flags.clear();
+    this.evaluate();
+  }
+
   sync(
     activeMissionId: string | null,
     activeObjectiveId: string | null,

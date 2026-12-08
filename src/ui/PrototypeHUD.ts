@@ -1,6 +1,15 @@
 import type { EventBus, GameEvents } from '../core/EventBus';
 import type { GameState } from '../game/GameState';
 import { i18n } from '../i18n/LocalizationManager';
+import { MISSION_TEST_CATALOG } from '../missions/MissionDefinitions';
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 /**
  * Main HUD bar:
@@ -8,7 +17,7 @@ import { i18n } from '../i18n/LocalizationManager';
  * - Controls legend (foot / driving + Legendary Slow-Mo hint when unlocked)
  * - Slow-Mo ability status pill
  * - Working Collection, Phone, and Settings toggle buttons
- * - Toggleable F3 Debug Overlay
+ * - Toggleable F3 Debug Overlay with integrated Developer Mission Testing tools
  */
 export class PrototypeHUD {
   private readonly container: HTMLElement;
@@ -32,6 +41,15 @@ export class PrototypeHUD {
   private vehicleNoticeTimer = 0;
   private debugPanel!: HTMLElement;
   private debugContent!: HTMLElement;
+  private debugModePill!: HTMLElement;
+  private debugActiveMissionEl!: HTMLElement;
+  private missionSelect!: HTMLSelectElement;
+  private startMissionBtn!: HTMLButtonElement;
+  private skipMissionBtn!: HTMLButtonElement;
+  private restartMissionBtn!: HTMLButtonElement;
+  private exitTestBtn!: HTMLButtonElement;
+  private selectedTestMissionId = 'mission-03';
+  private lastSyncedActiveMissionId: string | null = null;
   private lastControlsKey = '';
   private lastState?: GameState;
   private unsubLang?: () => void;
@@ -129,6 +147,8 @@ export class PrototypeHUD {
     }
 
     if (state.debugVisible) {
+      this.updateMissionTestingStatus(state);
+
       const p = state.playerPosition;
       const v = state.playerVelocity;
       const modeText = state.inVehicle
@@ -163,6 +183,42 @@ export class PrototypeHUD {
     }
   }
 
+  private updateMissionTestingStatus(state: GameState): void {
+    const testingM6 = state.missionTestingMode && state.activeTestActivityId === 'mission-06';
+    const currentActiveId = state.activeTestActivityId ?? state.activeMissionId;
+    const focused =
+      typeof document !== 'undefined' ? document.activeElement === this.missionSelect : false;
+
+    if (
+      currentActiveId &&
+      currentActiveId !== this.lastSyncedActiveMissionId &&
+      !focused &&
+      MISSION_TEST_CATALOG.some((e) => e.id === currentActiveId && e.playable)
+    ) {
+      this.lastSyncedActiveMissionId = currentActiveId;
+      this.selectedTestMissionId = currentActiveId;
+      this.missionSelect.value = currentActiveId;
+    }
+
+    this.debugModePill.textContent = state.missionTestingMode
+      ? i18n.t('debug.test.modeTesting')
+      : i18n.t('debug.test.modeCampaign');
+    this.debugModePill.classList.toggle('is-testing', state.missionTestingMode);
+
+    let activeText = i18n.t('debug.test.none');
+    if (testingM6) {
+      activeText = `M06 — ${i18n.t('debug.test.m6Title')}`;
+    } else if (state.activeMissionId && state.activeMissionNumber > 0) {
+      activeText = `M0${state.activeMissionNumber} — ${state.activeMissionTitle ?? state.activeMissionId}`;
+    }
+    this.debugActiveMissionEl.textContent = `${i18n.t('debug.test.activeLabel')}: ${activeText}`;
+
+    const selectedEntry = MISSION_TEST_CATALOG.find((e) => e.id === this.selectedTestMissionId);
+    this.startMissionBtn.disabled = !selectedEntry || !selectedEntry.playable;
+    this.restartMissionBtn.disabled = !state.activeMissionId && !testingM6;
+    this.exitTestBtn.disabled = !state.missionTestingMode;
+  }
+
   showVehicleNotice(message: string): void {
     window.clearTimeout(this.vehicleNoticeTimer);
     this.vehicleNoticeEl.textContent = message;
@@ -176,6 +232,18 @@ export class PrototypeHUD {
     window.clearTimeout(this.vehicleNoticeTimer);
     this.unsubLang?.();
     this.container.remove();
+  }
+
+  private renderMissionOptionsHtml(): string {
+    return MISSION_TEST_CATALOG.map((entry) => {
+      const rawTitle = i18n.t(entry.titleKey);
+      const title = rawTitle === entry.titleKey ? entry.fallbackTitle : rawTitle;
+      const statusLabel = i18n.t(`debug.test.status.${entry.status}`);
+      const selectedAttr = entry.id === this.selectedTestMissionId ? ' selected' : '';
+      const disabledAttr = entry.playable ? '' : ' disabled';
+      const label = `M0${entry.number} — ${title} [${statusLabel}]`;
+      return `<option value="${escapeHtml(entry.id)}"${selectedAttr}${disabledAttr}>${escapeHtml(label)}</option>`;
+    }).join('');
   }
 
   private render(): void {
@@ -202,6 +270,23 @@ export class PrototypeHUD {
 
         <div class="hud-panel hud-debug hidden" id="debug-panel">
           <div class="hud-debug-title">${i18n.t('hud.debugTitle')}</div>
+          <div class="debug-mission-testing" id="debug-mission-testing">
+            <div class="debug-test-header">
+              <span class="debug-test-title">${escapeHtml(i18n.t('debug.test.header'))}</span>
+              <span class="debug-mode-pill" id="debug-test-mode-pill">${escapeHtml(i18n.t('debug.test.modeCampaign'))}</span>
+            </div>
+            <div class="debug-test-active" id="debug-test-active-mission">${escapeHtml(i18n.t('debug.test.activeLabel'))}: M03</div>
+            <label class="debug-test-select-label" for="debug-mission-select">${escapeHtml(i18n.t('debug.test.selectLabel'))}</label>
+            <select class="debug-mission-select" id="debug-mission-select">
+              ${this.renderMissionOptionsHtml()}
+            </select>
+            <div class="debug-test-actions">
+              <button type="button" class="debug-test-btn debug-test-btn-primary" id="btn-debug-start-mission">${escapeHtml(i18n.t('debug.test.btnStart'))}</button>
+              <button type="button" class="debug-test-btn" id="btn-debug-skip-mission">${escapeHtml(i18n.t('debug.test.btnSkip'))}</button>
+              <button type="button" class="debug-test-btn" id="btn-debug-restart-mission">${escapeHtml(i18n.t('debug.test.btnRestart'))}</button>
+              <button type="button" class="debug-test-btn debug-test-btn-exit" id="btn-debug-exit-test" disabled>${escapeHtml(i18n.t('debug.test.btnExit'))}</button>
+            </div>
+          </div>
           <div id="debug-content"></div>
         </div>
       </div>
@@ -265,5 +350,49 @@ export class PrototypeHUD {
     this.vehicleNoticeEl = this.container.querySelector<HTMLElement>('#vehicle-notice')!;
     this.debugPanel = this.container.querySelector<HTMLElement>('#debug-panel')!;
     this.debugContent = this.container.querySelector<HTMLElement>('#debug-content')!;
+    this.debugModePill = this.container.querySelector<HTMLElement>('#debug-test-mode-pill')!;
+    this.debugActiveMissionEl = this.container.querySelector<HTMLElement>('#debug-test-active-mission')!;
+    this.missionSelect = this.container.querySelector<HTMLSelectElement>('#debug-mission-select')!;
+    this.startMissionBtn = this.container.querySelector<HTMLButtonElement>('#btn-debug-start-mission')!;
+    this.skipMissionBtn = this.container.querySelector<HTMLButtonElement>('#btn-debug-skip-mission')!;
+    this.restartMissionBtn = this.container.querySelector<HTMLButtonElement>('#btn-debug-restart-mission')!;
+    this.exitTestBtn = this.container.querySelector<HTMLButtonElement>('#btn-debug-exit-test')!;
+
+    this.missionSelect.value = this.selectedTestMissionId;
+
+    this.debugPanel.addEventListener('mousedown', (e) => e.stopPropagation());
+    this.debugPanel.addEventListener('click', (e) => e.stopPropagation());
+    this.debugPanel.addEventListener('keydown', (e) => {
+      if (e.code !== 'F3' && e.code !== 'Escape') e.stopPropagation();
+    });
+    this.debugPanel.addEventListener('keyup', (e) => {
+      if (e.code !== 'F3' && e.code !== 'Escape') e.stopPropagation();
+    });
+
+    this.missionSelect.addEventListener('change', () => {
+      this.selectedTestMissionId = this.missionSelect.value;
+      const entry = MISSION_TEST_CATALOG.find((item) => item.id === this.selectedTestMissionId);
+      this.startMissionBtn.disabled = !entry || !entry.playable;
+    });
+
+    this.startMissionBtn.addEventListener('click', (e) => {
+      this.eventBus.emit('debug:startMission', { missionId: this.missionSelect.value });
+      (e.currentTarget as HTMLButtonElement).blur?.();
+    });
+
+    this.skipMissionBtn.addEventListener('click', (e) => {
+      this.eventBus.emit('debug:skipMission', {});
+      (e.currentTarget as HTMLButtonElement).blur?.();
+    });
+
+    this.restartMissionBtn.addEventListener('click', (e) => {
+      this.eventBus.emit('debug:restartMission', {});
+      (e.currentTarget as HTMLButtonElement).blur?.();
+    });
+
+    this.exitTestBtn.addEventListener('click', (e) => {
+      this.eventBus.emit('debug:exitTestingMode', {});
+      (e.currentTarget as HTMLButtonElement).blur?.();
+    });
   }
 }

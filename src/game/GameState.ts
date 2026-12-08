@@ -30,9 +30,13 @@ export interface GameState {
   activeOverlay: ActiveOverlay;
   unreadMessages: number;
   money: number;
+  activeMissionId: string | null;
+  activeMissionNumber: number;
   activeMissionTitle: string | null;
   activeObjectiveTitle: string | null;
   completedMissions: string[];
+  missionTestingMode: boolean;
+  activeTestActivityId: string | null;
   hasControlRoomKey: boolean;
   perfumesCollected: number;
   perfumesTotal: number;
@@ -69,9 +73,13 @@ export function createInitialGameState(): GameState {
     activeOverlay: 'none',
     unreadMessages: 0,
     money: 0,
+    activeMissionId: null,
+    activeMissionNumber: 0,
     activeMissionTitle: null,
     activeObjectiveTitle: null,
     completedMissions: [],
+    missionTestingMode: false,
+    activeTestActivityId: null,
     hasControlRoomKey: true,
     perfumesCollected: 0,
     perfumesTotal: 4,

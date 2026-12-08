@@ -2,7 +2,13 @@ import * as THREE from 'three';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import type { MissionDefinition } from './MissionObjectives';
 
-export const SKIPPED_MISSION_IDS: ReadonlySet<string> = new Set(['mission-02']);
+export const SKIPPED_MISSION_IDS: ReadonlySet<string> = new Set([
+  'mission-01',
+  'mission-02',
+  'mission-04',
+]);
+
+export const REMOVED_MISSION_IDS: ReadonlySet<string> = new Set(['mission-04']);
 
 export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
   {
@@ -999,15 +1005,192 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
 
 const MISSION_BY_ID = new Map(ALL_CAMPAIGN_MISSIONS.map((m) => [m.id, m]));
 
-/** Temporarily skipped M02 Warehouse Incident definition preserved in codebase for later redesign. */
+/** Preserved archived M01 definition (removed from active campaign flow; available in F3 Mission Testing). */
+export const ARCHIVED_M01_MISSION: MissionDefinition = MISSION_BY_ID.get('mission-01')!;
+
+/** Preserved skipped M02 Warehouse Incident definition (available in F3 Mission Testing). */
 export const ARCHIVED_M02_MISSION: MissionDefinition = MISSION_BY_ID.get('mission-02')!;
 
-/** Active campaign progression order: M08 Security Breach immediately follows M01; M02 skipped temporarily. */
+/** Preserved removed M04 Forklift Chase definition for legacy save migration & unit tests (non-playable in active design). */
+export const ARCHIVED_M04_MISSION: MissionDefinition = MISSION_BY_ID.get('mission-04')!;
+
+export function getMissionById(id: string): MissionDefinition | undefined {
+  return MISSION_BY_ID.get(id);
+}
+
+/**
+ * Active campaign progression order:
+ * M03 The Missing Watch opens the shift, M08 Security Breach follows second, then M05 and M07.
+ * M01 (Cart Incident) & M02 (Warehouse Incident) remain preserved/excluded; M04 remains removed; M06 remains optional.
+ */
 export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
-  MISSION_BY_ID.get('mission-01')!,
-  MISSION_BY_ID.get('mission-08')!,
   MISSION_BY_ID.get('mission-03')!,
-  MISSION_BY_ID.get('mission-04')!,
+  MISSION_BY_ID.get('mission-08')!,
   MISSION_BY_ID.get('mission-05')!,
   MISSION_BY_ID.get('mission-07')!,
 ] as const;
+
+export type MissionTestStatus =
+  | 'campaign'
+  | 'excluded'
+  | 'skipped'
+  | 'removed'
+  | 'optional'
+  | 'unimplemented';
+
+export interface MissionTestSpawn {
+  readonly position: THREE.Vector3;
+  readonly floor: 1 | 2 | 3;
+  readonly facingYaw: number;
+}
+
+export interface MissionTestCatalogEntry {
+  readonly id: string;
+  readonly number: number;
+  readonly titleKey: string;
+  readonly fallbackTitle: string;
+  readonly status: MissionTestStatus;
+  readonly playable: boolean;
+  readonly launchKind: 'story' | 'football' | 'none';
+  readonly spawn?: MissionTestSpawn;
+}
+
+/**
+ * Complete catalog of missions M01–M09 exposed in the F3 Developer Mission Testing selector.
+ * Removed (M04) and unimplemented (M09) entries are intentionally flagged `playable: false`.
+ */
+export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
+  {
+    id: 'mission-01',
+    number: 1,
+    titleKey: 'm1.title',
+    fallbackTitle: 'ANOTHER DAY AT IKEA',
+    status: 'excluded',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
+      floor: 1,
+      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
+    },
+  },
+  {
+    id: 'mission-02',
+    number: 2,
+    titleKey: 'm2.title',
+    fallbackTitle: 'WAREHOUSE INCIDENT',
+    status: 'skipped',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: WORLD_ANCHORS.warehouse.entrance.position.clone(),
+      floor: 1,
+      facingYaw: Math.PI,
+    },
+  },
+  {
+    id: 'mission-03',
+    number: 3,
+    titleKey: 'm3.title',
+    fallbackTitle: 'THE MISSING WATCH',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
+      floor: 1,
+      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
+    },
+  },
+  {
+    id: 'mission-04',
+    number: 4,
+    titleKey: 'm4.title',
+    fallbackTitle: 'THE FORKLIFT CHASE',
+    status: 'removed',
+    playable: false,
+    launchKind: 'none',
+  },
+  {
+    id: 'mission-05',
+    number: 5,
+    titleKey: 'm5.title',
+    fallbackTitle: 'THE PERFUME HEIST',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: new THREE.Vector3(21.0, 5.8, 0.4),
+      floor: 2,
+      facingYaw: -Math.PI / 2,
+    },
+  },
+  {
+    id: 'mission-06',
+    number: 6,
+    titleKey: 'debug.test.m6Title',
+    fallbackTitle: 'FIFA AT IKEA',
+    status: 'optional',
+    playable: true,
+    launchKind: 'football',
+    spawn: {
+      position: new THREE.Vector3(58.5, 0, 46.0),
+      floor: 1,
+      facingYaw: Math.PI / 2,
+    },
+  },
+  {
+    id: 'mission-07',
+    number: 7,
+    titleKey: 'm7.title',
+    fallbackTitle: 'STEAK EMERGENCY',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: WORLD_ANCHORS.restaurantF2.diningCenter.position.clone(),
+      floor: 2,
+      facingYaw: Math.PI * 0.78,
+    },
+  },
+  {
+    id: 'mission-08',
+    number: 8,
+    titleKey: 'm8.title',
+    fallbackTitle: 'SECURITY BREACH',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
+      floor: 1,
+      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
+    },
+  },
+  {
+    id: 'mission-09',
+    number: 9,
+    titleKey: 'debug.test.m9Title',
+    fallbackTitle: 'THE LAST SHIFT',
+    status: 'unimplemented',
+    playable: false,
+    launchKind: 'none',
+  },
+] as const;
+
+/** Resolves the deterministic next playable mission ID for the F3 "Skip Current" testing control. */
+export function resolveNextSkipMissionId(currentMissionId: string | null): string {
+  const activeOrder = CAMPAIGN_MISSIONS.map((m) => m.id);
+  if (activeOrder.length === 0) return 'mission-03';
+  if (!currentMissionId || currentMissionId === 'mission-01' || currentMissionId === 'mission-02') {
+    return activeOrder[0];
+  }
+  if (currentMissionId === 'mission-06') {
+    return activeOrder.includes('mission-07') ? 'mission-07' : activeOrder[0];
+  }
+  const idx = activeOrder.indexOf(currentMissionId);
+  if (idx >= 0) {
+    return activeOrder[(idx + 1) % activeOrder.length];
+  }
+  return activeOrder[0];
+}

@@ -6,7 +6,7 @@ import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { i18n } from '../src/i18n/LocalizationManager';
 import { InteractionManager } from '../src/interaction/InteractionManager';
 import { FootballMiniGame } from '../src/minigames/FootballMiniGame';
-import { CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
+import { ARCHIVED_M04_MISSION, CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
 import { MissionPropsController } from '../src/missions/MissionPropsController';
 import { DialogueManager } from '../src/npcs/DialogueManager';
@@ -15,7 +15,7 @@ import { CollisionManager } from '../src/world/CollisionManager';
 import { WorldManager } from '../src/world/WorldManager';
 import { WorldProgressionManager } from '../src/world/WorldProgressionManager';
 
-function buildFullWarehouseScenario(startMissionIndex = 3) {
+function buildFullWarehouseScenario(m4Completed = false) {
   const assets = new AssetManager();
   const bus = new EventBus<GameEvents>();
   const collision = new CollisionManager();
@@ -26,7 +26,13 @@ function buildFullWarehouseScenario(startMissionIndex = 3) {
   const handles = world.populateInteractions(interactions, dialogue, bus);
   const progression = new WorldProgressionManager();
 
-  const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, handles.collectibles);
+  const mm = new MissionManager(
+    [ARCHIVED_M04_MISSION, CAMPAIGN_MISSIONS[2]],
+    bus,
+    dialogue,
+    phone,
+    handles.collectibles,
+  );
   mm.registerNpcs(handles.npcs);
 
   const props = new MissionPropsController(world.palette, interactions, mm, collision, progression);
@@ -36,7 +42,7 @@ function buildFullWarehouseScenario(startMissionIndex = 3) {
   mm.setDynamicTravelGetter((key) => props.getDynamicTravelDistance(key));
   bus.on('mission:scriptEvent', ({ eventId }) => props.handleScriptEvent(eventId));
 
-  mm.startCampaign(startMissionIndex);
+  mm.startCampaign(m4Completed ? 1 : 0);
   props.update(0.016);
   football.update(0.016, new THREE.Vector3(21, 0, -15), new THREE.Vector3());
 
@@ -49,10 +55,10 @@ describe('Urgent Hotfix — Forklift Cannot Block M06 Warehouse Ball Pickup', ()
   });
 
   it('never stops Forklift #2 inside the reserved Warehouse ball pickup zone even when Emergency Stop fires directly on top of it', () => {
-    const s = buildFullWarehouseScenario(3); // Mission 04
+    const s = buildFullWarehouseScenario(); // Archived M04
 
     // Start Forklift #2 running in M04
-    s.mm.update(0.016, CAMPAIGN_MISSIONS[3].objectives[0].targetPos!);
+    s.mm.update(0.016, ARCHIVED_M04_MISSION.objectives[0].targetPos!);
     expect(s.props.getForkliftState()).toBe('running');
 
     // Chase the forklift until m4-follow-forklift completes (chaseDistance <= 5.5, player z <= -22)
@@ -103,8 +109,8 @@ describe('Urgent Hotfix — Forklift Cannot Block M06 Warehouse Ball Pickup', ()
   });
 
   it('recovers smoothly if a stopped forklift ever overlaps the reserved ball zone and preserves solid collision', () => {
-    const s = buildFullWarehouseScenario(3);
-    s.mm.update(0.016, CAMPAIGN_MISSIONS[3].objectives[0].targetPos!);
+    const s = buildFullWarehouseScenario();
+    s.mm.update(0.016, ARCHIVED_M04_MISSION.objectives[0].targetPos!);
     for (let i = 0; i < 200 && s.mm.getActiveObjective()?.id === 'm4-follow-forklift'; i++) {
       s.props.update(0.05);
       const fp = s.props.getForkliftPosition();
@@ -142,7 +148,7 @@ describe('Urgent Hotfix — Forklift Cannot Block M06 Warehouse Ball Pickup', ()
   });
 
   it('guarantees optional Warehouse ball never spawns inside an occupied forklift collider and remains collectable nearby', () => {
-    const s = buildFullWarehouseScenario(4); // M04 already completed, forklift visible & solid
+    const s = buildFullWarehouseScenario(true); // M04 already completed, forklift visible & solid
 
     // Scenario A: Forklift is parked cleanly outside reserved zone -> primary ball spot is clear & collectable
     const primaryBallPos = s.football.getWarehouseBallPosition();
@@ -156,7 +162,7 @@ describe('Urgent Hotfix — Forklift Cannot Block M06 Warehouse Ball Pickup', ()
     expect(s.football.hasFoundWarehouseBall()).toBe(true);
 
     // Scenario B: Fresh instance where m4-forklift-col forcibly occupies (21.0, 0, -16.8) -> ball safely relocates to unobstructed fallback!
-    const s2 = buildFullWarehouseScenario(4);
+    const s2 = buildFullWarehouseScenario(true);
     s2.collision.updateOrientedBox(
       'm4-forklift-col',
       new THREE.Vector3(WAREHOUSE_BALL_PICKUP_ZONE.x, 1.05, WAREHOUSE_BALL_PICKUP_ZONE.z),

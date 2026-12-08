@@ -846,6 +846,82 @@ export class MissionPropsController {
     return this.progression;
   }
 
+  /** Resets all mutable prop/actor/collider states so direct test launches or restarts never carry stale state. */
+  resetRuntimeState(): void {
+    this.m1ActivityForward = true;
+    this.m1ActivityHalted = false;
+    this.m1ActivityCleared = false;
+    this.m1ActivityGroup.position.copy(M1_ACTIVITY_START);
+    this.m1ActivityGroup.rotation.set(0, 0, 0);
+    this.m1BeaconMat.color.setHex(0xffaa00);
+    this.m1BeaconMat.emissive.setHex(0xff8800);
+    this.m1BeaconMat.emissiveIntensity = 1.1;
+    this.collision.setColliderEnabled('m1-cart-col', false);
+    this.warehouseClueProp.setPosition(WORLD_ANCHORS.warehouse.m1Clue.position);
+
+    this.cartState = 'idle';
+    this.cartSpeed = 0;
+    this.cartWaypointIdx = 1;
+    this.cartTravelDist = 0;
+    this.cartHeading.set(0, 0, -1);
+    this.runawayCartProp.setPosition(this.cartWaypoints[0]);
+    this.runawayCartProp.meshGroup.rotation.set(0, 0, 0);
+    this.collision.setColliderEnabled('m2-cart-col', false);
+    for (const tb of this.tippingBoxes) {
+      tb.tipped = false;
+      tb.animProgress = 0;
+      tb.mesh.position.set(tb.triggerX, 0.375, tb.triggerZ);
+      tb.mesh.rotation.set(0, 0, 0);
+      tb.mesh.visible = false;
+      this.collision.setColliderEnabled(tb.colliderId, false);
+    }
+
+    this.forkliftState = 'idle';
+    this.forkliftSpeed = 0;
+    this.forkliftWpIdx = 1;
+    this.forkliftTravelDist = 0;
+    this.forkliftHeading.set(0, 0, -1);
+    this.forkliftGroup.position.copy(this.forkliftLoop[0]);
+    this.forkliftGroup.rotation.set(0, 0, 0);
+    this.forkliftGroup.visible = false;
+    this.forkliftBeaconMat.color.setHex(0xff3b30);
+    this.forkliftBeaconMat.emissive.setHex(0xff3b30);
+    this.forkliftBeaconMat.emissiveIntensity = 1.2;
+    this.collision.setColliderEnabled('m4-forklift-col', false);
+    for (const c of this.m4Cones) {
+      c.tipped = false;
+      c.tilt = 0;
+      c.mesh.position.copy(c.basePos);
+      c.mesh.rotation.set(0, 0, 0);
+      c.mesh.visible = false;
+    }
+
+    this.m5SuspectState = 'hidden';
+    this.m5SuspectWpIdx = 1;
+    this.m5SuspectTravelDist = 0;
+    this.m5SuspectTooClose = false;
+    this.m5SuspectWalkPhase = 0;
+    this.m5BagDropped = false;
+    this.m5BottleCollected = false;
+    this.m5PickupAnim = -1;
+    this.m5SuspectBag.visible = true;
+    this.m5SuspectConfrontProp.setPosition(this.m5SuspectWaypoints[0]);
+    this.m5SuspectRig.root.rotation.set(0, 0, 0);
+    this.m5SuspectRig.hips.position.y = 0.78;
+    this.m5SuspectRig.leftArm.rotation.set(0, 0, 0);
+    this.m5SuspectRig.rightArm.rotation.set(0, 0, 0);
+    this.m5SuspectRig.leftLeg.rotation.set(0, 0, 0);
+    this.m5SuspectRig.rightLeg.rotation.set(0, 0, 0);
+    this.m5SuspectRig.headGroup.rotation.set(0, 0, 0);
+    this.m5BottleRig.group.position.set(0, 0.52, 0);
+    this.m5BottleRig.group.rotation.set(0, 0, 0);
+    this.m5BottleRig.group.scale.setScalar(1.25);
+
+    this.lastProgressionSig = '';
+    this.progression.clearFlags();
+    this.update(0);
+  }
+
   private registerProgressionRules(): void {
     this.progression.registerRule('m1-props', (state: WorldProgressionState) => {
       const m1 = state.activeMissionId === 'mission-01';

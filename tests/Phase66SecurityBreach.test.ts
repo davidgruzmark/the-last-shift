@@ -63,18 +63,25 @@ function setupM8Harness() {
 }
 
 describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
-  it('activates M08 seamlessly after M01 with security call, phone alert, CCTV breach sweep (CAM 04 + CAM 02), and contextual NPC warnings', () => {
+  it('activates M08 seamlessly after M03 with security call, phone alert, CCTV breach sweep (CAM 04 + CAM 02), and contextual NPC warnings', () => {
     const { mm, phone, dialogue, breach, handles } = setupM8Harness();
     expect(CAMPAIGN_MISSIONS[1].id).toBe('mission-08');
 
-    // Start from M01 completion -> continue directly into M08
+    // Start from M03 completion -> continue directly into M08
     mm.startCampaign(0);
+    expect(mm.getActiveMission()?.id).toBe('mission-03');
     while (dialogue.isActive()) dialogue.advance();
-    mm.notifyCameraInspected(3);
-    mm.notifyInteract('m1-radio');
-    mm.update(0.016, new THREE.Vector3(9.2, 0, 3.6));
-    mm.update(0.016, new THREE.Vector3(21.0, 0, -16.5));
-    mm.notifyInteract('m1-warehouse-clue');
+    mm.update(0.016, CAMPAIGN_MISSIONS[0].objectives[0].targetPos!, {
+      committedFloor: 2,
+      onTransition: false,
+      lastGroundedPos: CAMPAIGN_MISSIONS[0].objectives[0].targetPos!,
+      lastGroundedFloor: 2,
+      supportingSurfaceId: 'f2-slab-west',
+    });
+    mm.notifyInteract('m3-watch-box-clue');
+    while (dialogue.isActive()) dialogue.advance();
+    mm.notifyInteract('m3-missing-watch');
+    mm.notifyNpcTalked('employee-danny');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');
 
@@ -277,11 +284,11 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
     expect(s3.collectibles.hasCollected('security-commendation')).toBe(true);
     saveManager.save(s3.mm.exportSaveState());
 
-    // Session 4: reload completed M08 state -> transitions cleanly into M03 active without duplicating $1000 reward
+    // Session 4: reload completed M08 state -> transitions cleanly into M05 active without duplicating $1000 reward
     const s4 = setupM8Harness();
     s4.mm.restoreSaveState(saveManager.load()!);
     expect(s4.mm.getStatus()).toBe('active');
-    expect(s4.mm.getActiveMission()?.id).toBe('mission-03');
+    expect(s4.mm.getActiveMission()?.id).toBe('mission-05');
     expect(s4.mm.getSnapshot().money).toBe(1000);
     expect(s4.collectibles.hasCollected('security-commendation')).toBe(true);
 
@@ -291,7 +298,7 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
 
     saveManager.clear();
     s4.mm.resetCampaign();
-    expect(s4.mm.getActiveMission()?.id).toBe('mission-01');
+    expect(s4.mm.getActiveMission()?.id).toBe('mission-03');
     expect(s4.mm.getSnapshot().money).toBe(0);
     expect(s4.collectibles.hasCollected('security-commendation')).toBe(false);
   });

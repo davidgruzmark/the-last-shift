@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { sfx } from '../audio/SoundEffects';
 import type { CollectibleManager } from '../collectibles/CollectibleManager';
 import type { EventBus, GameEvents } from '../core/EventBus';
-import type { CampaignSaveData } from '../core/SaveManager';
+import { SAVE_VERSION, type CampaignSaveData } from '../core/SaveManager';
 import { i18n } from '../i18n/LocalizationManager';
 import type { DialogueManager } from '../npcs/DialogueManager';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
 import type { FloorState } from '../player/PlayerController';
 import { CALL_SCENARIOS, type PhoneManager } from '../ui/PhoneManager';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
+import { ALL_CAMPAIGN_MISSIONS, REMOVED_MISSION_IDS } from './MissionDefinitions';
 import type {
   InvestigationState,
   MissionDefinition,
@@ -27,11 +28,13 @@ export interface MissionSnapshot {
   money: number;
   status: CampaignStatus;
   completedMissions: string[];
+  testingMode: boolean;
+  testingActivityId: string | null;
 }
 
 /**
- * Centralized, data-driven Mission Manager executing campaign missions sequentially.
- * Completely decoupled from mission data so Missions 5-9 can be appended without core rewrites.
+ * Centralized, data-driven Mission Manager executing campaign missions sequentially
+ * and providing isolated Developer Mission Testing launches without mutating saved campaign progress.
  */
 export class MissionManager {
   private readonly missions: readonly MissionDefinition[];
@@ -55,6 +58,11 @@ export class MissionManager {
   private dynamicStatusTextGetter?: (key: string) => string | null;
   private onStatePersist?: () => void;
   private lastEmittedTailStatus = '';
+
+  private testingMode = false;
+  private testingMission: MissionDefinition | null = null;
+  private testingActivityId: string | null = null;
+  private savedCampaignBeforeTest: CampaignSaveData | null = null;
 
   constructor(
     missions: readonly MissionDefinition[],
@@ -99,6 +107,14 @@ export class MissionManager {
 
   refreshObjectiveHud(): void {
     this.emitState();
+  }
+
+  isTestingMode(): boolean {
+    return this.testingMode;
+  }
+
+  getTestingActivityId(): string | null {
+    return this.testingActivityId;
   }
 
   getControlRoomLockState(): ControlRoomLockState {
@@ -172,6 +188,10 @@ export class MissionManager {
   }
 
   exportSaveState(extra?: { m8NeutralizedIntruders?: string[] }): Omit<CampaignSaveData, 'version' | 'savedAt'> {
+    if (this.testingMode && this.savedCampaignBeforeTest) {
+      const { version: _v, savedAt: _s, ...preserved } = this.savedCampaignBeforeTest;
+      return preserved;
+    }
     return {
       missionIndex: this.missionIndex,
       activeMissionId: this.getActiveMission()?.id,
@@ -189,7 +209,12 @@ export class MissionManager {
   restoreSaveState(data: CampaignSaveData): boolean {
     if (this.missions.length === 0) return false;
 
+    this.testingMode = false;
+    this.testingMission = null;
+    this.testingActivityId = null;
+    this.savedCampaignBeforeTest = null;
     this.deferredAction = null;
+    this.lastEmittedTailStatus = '';
     this.completedMissionIds.clear();
     for (const id of data.completedMissions) {
       if (this.missions.some((m) => m.id === id)) {
@@ -203,10 +228,16 @@ export class MissionManager {
         : Math.max(0, Math.min(data.missionIndex, this.missions.length - 1));
 
     let resetObj = false;
+    let allActiveCompleted = false;
     if (resolvedIdx < 0) {
-      // Legacy save pointed to a skipped mission (e.g., mission-02) -> advance to first incomplete active mission cleanly
+      // Legacy save pointed to an excluded/removed mission (e.g., M01, M02, M04) -> advance cleanly to first incomplete active mission
       const nextActiveIdx = this.missions.findIndex((m) => !this.completedMissionIds.has(m.id));
-      resolvedIdx = nextActiveIdx >= 0 ? nextActiveIdx : this.missions.length - 1;
+      if (nextActiveIdx >= 0) {
+        resolvedIdx = nextActiveIdx;
+      } else {
+        resolvedIdx = this.missions.length - 1;
+        allActiveCompleted = true;
+      }
       resetObj = true;
     }
 
@@ -223,7 +254,7 @@ export class MissionManager {
     this.grantedRewardItemIds.clear();
     for (const rewardId of data.rewardItemIds) {
       this.grantedRewardItemIds.add(rewardId);
-      const rewardMission = this.missions.find((m) => m.reward.itemId === rewardId);
+      const rewardMission = ALL_CAMPAIGN_MISSIONS.find((m) => m.reward.itemId === rewardId);
       const itemName = rewardMission?.reward.itemNameKey
         ? i18n.t(rewardMission.reward.itemNameKey)
         : rewardMission?.reward.itemName ?? rewardId;
@@ -233,8 +264,13 @@ export class MissionManager {
     this.money = Math.max(0, data.money);
     this.missionIndex = resolvedIdx;
     this.objectiveIndex = clampedObj;
-    this.controlRoomLockState = data.controlRoomLockState ?? 'none';
-    this.status = data.status === 'idle' ? 'active' : data.status;
+    this.controlRoomLockState =
+      targetMission.id === 'mission-01' ? (data.controlRoomLockState ?? 'none') : 'none';
+    this.status = allActiveCompleted
+      ? 'campaign_complete'
+      : data.status === 'idle'
+        ? 'active'
+        : data.status;
 
     // Ensure if save captured a completion modal open cleanly at reload, we advance or show cleanly
     if (this.status === 'completed_screen') {
@@ -259,6 +295,10 @@ export class MissionManager {
 
   resetCampaign(): void {
     this.deferredAction = null;
+    this.testingMode = false;
+    this.testingMission = null;
+    this.testingActivityId = null;
+    this.savedCampaignBeforeTest = null;
     for (const rewardId of this.grantedRewardItemIds) {
       this.collectibles?.revokeRewardItem(rewardId);
     }
@@ -273,6 +313,119 @@ export class MissionManager {
     this.status = 'idle';
     this.lastEmittedTailStatus = '';
     this.startCampaign(0);
+  }
+
+  private captureCampaignSnapshotForTest(): void {
+    if (this.testingMode) return;
+    this.savedCampaignBeforeTest = {
+      version: SAVE_VERSION,
+      savedAt: Date.now(),
+      ...this.exportSaveState(),
+    };
+    this.testingMode = true;
+  }
+
+  private revokeTemporaryTestRewards(): void {
+    const campaignRewards = new Set(this.savedCampaignBeforeTest?.rewardItemIds ?? []);
+    for (const rewardId of this.grantedRewardItemIds) {
+      if (!campaignRewards.has(rewardId)) {
+        this.collectibles?.revokeRewardItem(rewardId);
+      }
+    }
+    this.grantedRewardItemIds.clear();
+  }
+
+  /**
+   * Launches any playable mission cleanly in isolated developer Mission Testing Mode
+   * without marking prior missions completed or overwriting normal campaign saves.
+   */
+  startTestMission(mission: MissionDefinition): boolean {
+    if (REMOVED_MISSION_IDS.has(mission.id)) return false;
+
+    this.captureCampaignSnapshotForTest();
+    this.dialogue.close();
+    this.dismissCompletionModal();
+    this.deferredAction = null;
+    this.revokeTemporaryTestRewards();
+
+    this.testingActivityId = null;
+    this.testingMission = mission;
+    this.objectiveIndex = 0;
+    this.status = 'active';
+    this.money = 0;
+    this.controlRoomLockState = 'none';
+    this.lastEmittedTailStatus = '';
+    this.completedMissionIds.clear();
+    this.completedSubTargets.clear();
+    this.clearAllNpcOverrides();
+
+    this.runMissionStartHooks(mission);
+    this.setupObjectiveHooks();
+    this.emitState(false);
+    return true;
+  }
+
+  /** Launches a non-campaign optional activity (such as M06 Football) inside isolated Testing Mode. */
+  startTestActivity(activityId: string): boolean {
+    this.captureCampaignSnapshotForTest();
+    this.dialogue.close();
+    this.dismissCompletionModal();
+    this.deferredAction = null;
+    this.revokeTemporaryTestRewards();
+
+    this.testingMission = null;
+    this.testingActivityId = activityId;
+    this.objectiveIndex = 0;
+    this.status = 'idle';
+    this.money = 0;
+    this.controlRoomLockState = 'none';
+    this.lastEmittedTailStatus = '';
+    this.completedMissionIds.clear();
+    this.completedSubTargets.clear();
+    this.clearAllNpcOverrides();
+
+    this.emitState(false);
+    return true;
+  }
+
+  /** Restarts the active mission safely inside isolated Testing Mode. */
+  restartCurrentMission(): boolean {
+    const mission = this.testingMode ? this.testingMission : this.getActiveMission();
+    if (!mission) return false;
+    return this.startTestMission(mission);
+  }
+
+  /** Exits Mission Testing Mode and restores the exact normal campaign snapshot prior to testing. */
+  exitTestingMode(): CampaignSaveData | null {
+    if (!this.testingMode) return null;
+
+    this.dialogue.close();
+    this.dismissCompletionModal();
+    this.deferredAction = null;
+    this.revokeTemporaryTestRewards();
+
+    const saved = this.savedCampaignBeforeTest;
+    this.testingMode = false;
+    this.testingMission = null;
+    this.testingActivityId = null;
+    this.savedCampaignBeforeTest = null;
+
+    if (saved) {
+      this.restoreSaveState(saved);
+    } else {
+      this.emitState(false);
+    }
+    return saved;
+  }
+
+  private dismissCompletionModal(): void {
+    this.eventBus.emit('mission:completionModal', {
+      open: false,
+      title: '',
+      message: '',
+      moneyReward: 0,
+      isCampaignEnd: false,
+    });
   }
 
   startCampaign(startIndex = 0): void {
@@ -301,6 +454,9 @@ export class MissionManager {
   }
 
   getActiveMission(): MissionDefinition | null {
+    if (this.testingMode) {
+      return this.testingMission;
+    }
     if (this.missionIndex < 0 || this.missionIndex >= this.missions.length) return null;
     return this.missions[this.missionIndex];
   }
@@ -363,15 +519,19 @@ export class MissionManager {
       }
     }
 
+    const testingM6 = this.testingMode && this.testingActivityId === 'mission-06';
+
     return {
-      missionId: mission?.id ?? null,
-      missionNumber: mission?.number ?? 0,
+      missionId: mission?.id ?? (this.testingMode ? this.testingActivityId : null),
+      missionNumber: mission?.number ?? (testingM6 ? 6 : 0),
       title:
         this.status === 'campaign_complete'
           ? i18n.t('mission.campaignComplete.title')
           : mission
             ? this.localize(mission.titleKey, mission.title)
-            : i18n.t('mission.noActive'),
+            : testingM6
+              ? i18n.t('debug.test.m6Title')
+              : i18n.t('mission.noActive'),
       objectiveTitle:
         this.status === 'campaign_complete'
           ? i18n.t('mission.campaignComplete.obj')
@@ -384,6 +544,8 @@ export class MissionManager {
       money: this.money,
       status: this.status,
       completedMissions: Array.from(this.completedMissionIds),
+      testingMode: this.testingMode,
+      testingActivityId: this.testingActivityId,
     };
   }
 
@@ -658,13 +820,14 @@ export class MissionManager {
 
   continueAfterCompletion(): void {
     if (this.status !== 'completed_screen') return;
-    this.eventBus.emit('mission:completionModal', {
-      open: false,
-      title: '',
-      message: '',
-      moneyReward: 0,
-      isCampaignEnd: false,
-    });
+    this.dismissCompletionModal();
+
+    if (this.testingMode) {
+      this.status = 'idle';
+      this.clearAllNpcOverrides();
+      this.emitState(false);
+      return;
+    }
 
     const nextIndex = this.missionIndex + 1;
     if (nextIndex < this.missions.length) {
@@ -686,6 +849,12 @@ export class MissionManager {
     this.completedSubTargets.clear();
     this.clearAllNpcOverrides();
 
+    this.runMissionStartHooks(mission);
+    this.setupObjectiveHooks();
+    this.emitState();
+  }
+
+  private runMissionStartHooks(mission: MissionDefinition): void {
     if (mission.openingPhoneMessage) {
       this.phone.receiveMessage(
         this.localize(mission.openingPhoneMessage.senderKey, mission.openingPhoneMessage.sender),
@@ -727,9 +896,6 @@ export class MissionManager {
       title: i18n.t('mission.banner.started', { num: mission.number }),
       subtitle: this.localize(mission.titleKey, mission.title),
     });
-
-    this.setupObjectiveHooks();
-    this.emitState();
   }
 
   private setupObjectiveHooks(): void {
@@ -912,7 +1078,7 @@ export class MissionManager {
       this.phone.deliverFriendsMilestone('m8-complete');
     }
 
-    const isCampaignEnd = this.missionIndex + 1 >= this.missions.length;
+    const isCampaignEnd = this.testingMode || this.missionIndex + 1 >= this.missions.length;
     this.status = 'completed_screen';
 
     this.eventBus.emit('mission:notification', {
@@ -941,7 +1107,7 @@ export class MissionManager {
 
   private emitState(persist = true): void {
     this.eventBus.emit('mission:stateChanged', this.getSnapshot());
-    if (persist) {
+    if (persist && !this.testingMode) {
       this.onStatePersist?.();
     }
   }

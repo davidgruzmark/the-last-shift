@@ -94,6 +94,7 @@ export class BeerCollection {
   private readonly eventBus?: EventBus<GameEvents>;
   private readonly persistKey: string | null;
   private readonly storage: BeerStorage | null;
+  private persistenceEnabled = true;
 
   constructor(
     collectibles: CollectibleManager,
@@ -106,6 +107,10 @@ export class BeerCollection {
     this.persistKey = persistKey;
     this.storage = storage;
     this.restorePersistedBeers();
+  }
+
+  setPersistenceEnabled(enabled: boolean): void {
+    this.persistenceEnabled = enabled;
   }
 
   getEntries(): BeerEntry[] {
@@ -175,7 +180,7 @@ export class BeerCollection {
   }
 
   private savePersistedBeers(): void {
-    if (!this.persistKey || !this.storage) return;
+    if (!this.persistenceEnabled || !this.persistKey || !this.storage) return;
     try {
       const collectedIds = BEER_CATALOG.filter((b) => this.collectibles.hasCollected(b.id)).map(
         (b) => b.id,

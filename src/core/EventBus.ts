@@ -93,7 +93,13 @@ export interface GameEvents {
     money: number;
     status: 'idle' | 'active' | 'completed_screen' | 'campaign_complete';
     completedMissions: string[];
+    testingMode: boolean;
+    testingActivityId: string | null;
   };
+  'debug:startMission': { missionId: string };
+  'debug:skipMission': Record<string, never>;
+  'debug:restartMission': Record<string, never>;
+  'debug:exitTestingMode': Record<string, never>;
   'mission:notification': {
     kind: 'started' | 'objective_done' | 'new_objective' | 'completed' | 'failed';
     title: string;

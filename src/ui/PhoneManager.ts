@@ -107,6 +107,15 @@ const FRIENDS_BURST_SCRIPTS: Record<
   ],
 };
 
+export interface PhoneSnapshot {
+  messages: PhoneMessage[];
+  activeThread: PhoneThreadId;
+  msgCounter: number;
+  sentMilestones: string[];
+  sentGroupEvents: string[];
+  pendingGroupQueue: Array<{ remainingSec: number; memberId: FriendMemberId; textKey: string }>;
+}
+
 /**
  * In-game smartphone message manager supporting separated personal ('shiran'),
  * Friends Group Chat ('friends'), and work ('work') threads, milestone-paced bursts,
@@ -410,6 +419,34 @@ export class PhoneManager {
     const hh = String(now.getHours()).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
     return `${hh}:${mm}`;
+  }
+
+  exportSnapshot(): PhoneSnapshot {
+    return {
+      messages: this.messages.map((m) => ({ ...m })),
+      activeThread: this.activeThread,
+      msgCounter: this.msgCounter,
+      sentMilestones: Array.from(this.sentMilestones),
+      sentGroupEvents: Array.from(this.sentGroupEvents),
+      pendingGroupQueue: this.pendingGroupQueue.map((q) => ({ ...q })),
+    };
+  }
+
+  restoreSnapshot(snap: PhoneSnapshot): void {
+    this.messages = snap.messages.map((m) => ({ ...m }));
+    this.activeThread = snap.activeThread;
+    this.msgCounter = snap.msgCounter;
+    this.sentMilestones.clear();
+    for (const id of snap.sentMilestones) this.sentMilestones.add(id);
+    this.sentGroupEvents.clear();
+    for (const id of snap.sentGroupEvents) this.sentGroupEvents.add(id);
+    this.pendingGroupQueue.length = 0;
+    for (const q of snap.pendingGroupQueue) this.pendingGroupQueue.push({ ...q });
+    this.activeCallOptions = null;
+    this.callStatus = null;
+    this.open = false;
+    this.emitCallChanged();
+    this.emitState(null);
   }
 
   private emitCallChanged(): void {

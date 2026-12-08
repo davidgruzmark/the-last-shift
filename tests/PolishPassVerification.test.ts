@@ -11,7 +11,9 @@ import { i18n } from '../src/i18n/LocalizationManager';
 import { InteractionManager } from '../src/interaction/InteractionManager';
 import { ComputerInteraction } from '../src/interaction/ComputerInteraction';
 import {
+  ARCHIVED_M01_MISSION,
   ARCHIVED_M02_MISSION,
+  ARCHIVED_M04_MISSION,
   CAMPAIGN_MISSIONS,
   SKIPPED_MISSION_IDS,
 } from '../src/missions/MissionDefinitions';
@@ -44,25 +46,27 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     i18n.setLanguage('en');
   });
 
-  it('places M08 directly after M01, skips M02 without deleting ARCHIVED_M02_MISSION, and migrates legacy M02 saves', () => {
+  it('starts campaign with M03 -> M08 -> M05 -> M07, preserves M01/M02/M04 archived definitions, and migrates legacy saves', () => {
     expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
-      'mission-01',
-      'mission-08',
       'mission-03',
-      'mission-04',
+      'mission-08',
       'mission-05',
       'mission-07',
     ]);
+    expect(SKIPPED_MISSION_IDS.has('mission-01')).toBe(true);
     expect(SKIPPED_MISSION_IDS.has('mission-02')).toBe(true);
+    expect(SKIPPED_MISSION_IDS.has('mission-04')).toBe(true);
+    expect(ARCHIVED_M01_MISSION.id).toBe('mission-01');
     expect(ARCHIVED_M02_MISSION.id).toBe('mission-02');
     expect(ARCHIVED_M02_MISSION.objectives.length).toBeGreaterThan(0);
+    expect(ARCHIVED_M04_MISSION.id).toBe('mission-04');
 
     const bus = new EventBus<GameEvents>();
     const dialogue = new DialogueManager(bus);
     const phone = new PhoneManager(bus, false);
     const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
 
-    // Legacy save pointing at skipped mission-02 transitions cleanly onto next incomplete mission (M08)
+    // Legacy save pointing at skipped mission-02 transitions cleanly onto first incomplete active mission (M03)
     const restored = mm.restoreSaveState({
       version: SAVE_VERSION,
       missionIndex: 1,
@@ -76,17 +80,17 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
       savedAt: Date.now(),
     });
     expect(restored).toBe(true);
-    expect(mm.getActiveMission()?.id).toBe('mission-08');
+    expect(mm.getActiveMission()?.id).toBe('mission-03');
     expect(mm.getSnapshot().money).toBe(150);
   });
 
-  it('enforces Control Room door locking on M01 when left unlocked, clears on lock, suppresses call if locked first, and persists', () => {
+  it('enforces Control Room door locking on archived M01 when left unlocked, clears on lock, suppresses call if locked first, and persists', () => {
     const storage = createMemoryStorage();
     const saveManager = new SaveManager(storage);
     const bus = new EventBus<GameEvents>();
     const dialogue = new DialogueManager(bus);
     const phone = new PhoneManager(bus, false);
-    const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
+    const mm = new MissionManager([ARCHIVED_M01_MISSION], bus, dialogue, phone);
     mm.startCampaign(0);
     while (dialogue.isActive()) dialogue.advance();
 
@@ -111,7 +115,7 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     // Save & reload while lock is required
     saveManager.save(mm.exportSaveState());
     const mmReloaded = new MissionManager(
-      CAMPAIGN_MISSIONS,
+      [ARCHIVED_M01_MISSION],
       bus,
       dialogue,
       new PhoneManager(bus, false),
@@ -126,7 +130,7 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
 
     // Separate scenario: locking BEFORE leaving suppresses reminder call completely
     const phoneClean = new PhoneManager(bus, false);
-    const mmClean = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phoneClean);
+    const mmClean = new MissionManager([ARCHIVED_M01_MISSION], bus, dialogue, phoneClean);
     mmClean.startCampaign(0);
     while (dialogue.isActive()) dialogue.advance();
     mmClean.markControlRoomDoorLocked();
@@ -165,7 +169,7 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     expect(world.root.getObjectByName('DistantUrbanHorizon')).toBeDefined();
   });
 
-  it('fixes M01 yellow cart collision (clear of Yossi and solid to player) and moves Warehouse football to SW corner', () => {
+  it('fixes archived M01 yellow cart collision (clear of Yossi and solid to player) and moves Warehouse football to SW corner', () => {
     const assets = new AssetManager();
     const collision = new CollisionManager();
     const bus = new EventBus<GameEvents>();
@@ -175,7 +179,7 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     const world = new WorldManager(assets, collision, []);
     const handles = world.populateInteractions(interactions, dialogue, bus);
 
-    const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
+    const mm = new MissionManager([ARCHIVED_M01_MISSION], bus, dialogue, phone);
     const props = new MissionPropsController(world.palette, interactions, mm, collision);
     mm.startCampaign(0);
     while (dialogue.isActive()) dialogue.advance();

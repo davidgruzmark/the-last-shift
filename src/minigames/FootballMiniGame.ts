@@ -234,6 +234,14 @@ export class FootballMiniGame {
     return this.warehouseBallCollected;
   }
 
+  getFirstWinRewardGranted(): boolean {
+    return this.firstWinRewardGranted;
+  }
+
+  setFirstWinRewardGranted(granted: boolean): void {
+    this.firstWinRewardGranted = granted;
+  }
+
   constructor(
     palette: MaterialPalette,
     interactions: InteractionManager,

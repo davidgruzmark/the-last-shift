@@ -12,7 +12,12 @@ import { i18n } from '../src/i18n/LocalizationManager';
 import { DoorInteraction } from '../src/interaction/DoorInteraction';
 import type { Interactable } from '../src/interaction/Interactable';
 import { InteractionManager } from '../src/interaction/InteractionManager';
-import { ARCHIVED_M02_MISSION, CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
+import {
+  ARCHIVED_M01_MISSION,
+  ARCHIVED_M02_MISSION,
+  ARCHIVED_M04_MISSION,
+  CAMPAIGN_MISSIONS,
+} from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
 import { MissionPropsController } from '../src/missions/MissionPropsController';
 import { DialogueManager } from '../src/npcs/DialogueManager';
@@ -23,7 +28,7 @@ import { CollisionManager } from '../src/world/CollisionManager';
 import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 import { WorldProgressionManager } from '../src/world/WorldProgressionManager';
 
-function buildScenario() {
+function buildScenario(missions = CAMPAIGN_MISSIONS) {
   const assets = new AssetManager();
   const palette = createPalette(assets);
   const bus = new EventBus<GameEvents>();
@@ -37,7 +42,7 @@ function buildScenario() {
   const npcs = EMPLOYEE_NPCS.map(
     (def) => new NPCInteraction(def, palette, collision, dialogue),
   );
-  const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, collectibles);
+  const mm = new MissionManager(missions, bus, dialogue, phone, collectibles);
   mm.registerNpcs(npcs);
   bindContextAwareNpcDialogues(npcs, mm);
 
@@ -87,19 +92,8 @@ function completeMission04(s: ReturnType<typeof buildScenario>): void {
 
 function advanceToMission03Clues(s: ReturnType<typeof buildScenario>): void {
   s.mm.startCampaign();
+  expect(s.mm.getActiveMission()?.id).toBe('mission-03');
   while (s.dialogue.isActive()) s.dialogue.advance();
-
-  // Complete M01
-  s.mm.notifyCameraInspected(3);
-  s.mm.notifyInteract('m1-radio');
-  s.mm.update(0.016, new THREE.Vector3(9.2, 0, 3.6));
-  s.mm.update(0.016, new THREE.Vector3(21.0, 0, -16.5));
-  s.mm.notifyInteract('m1-warehouse-clue');
-  while (s.dialogue.isActive()) s.dialogue.advance();
-  s.mm.continueAfterCompletion();
-
-  // Complete M08 (now follows M01 directly; M02 skipped)
-  completeMission08(s);
 
   // Enter M03 showroom clues objective on Floor 2
   s.mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
@@ -135,7 +129,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     while (sA.dialogue.isActive()) sA.dialogue.advance();
     expect(sA.mm.getActiveObjective()?.id).toBe('m3-inspect-watch-box');
 
-    // Path B: M03 Danny -> Maya -> complete M03 -> M04 -> M05 Maya -> Danny
+    // Path B: M03 Danny -> Maya -> complete M03 -> M08 -> M05 Maya -> Danny
     const sB = buildScenario();
     advanceToMission03Clues(sB);
     sB.danny.onInteract();
@@ -146,7 +140,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     while (sB.dialogue.isActive()) sB.dialogue.advance();
     expect(sB.mm.getActiveObjective()?.id).toBe('m3-inspect-watch-box');
 
-    // Finish M03 & M04 to reach M05 witness interviews
+    // Finish M03 -> M08 to reach M05 witness interviews
     sB.mm.notifyInteract('m3-watch-box-clue');
     while (sB.dialogue.isActive()) sB.dialogue.advance();
     sB.mm.notifyInteract('m3-missing-watch');
@@ -154,7 +148,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     while (sB.dialogue.isActive()) sB.dialogue.advance();
     sB.mm.continueAfterCompletion();
 
-    completeMission04(sB);
+    completeMission08(sB);
 
     sB.phone.declineCall();
     sB.mm.update(0.016, WORLD_ANCHORS.showroom.m5Reach.position.clone(), {
@@ -183,6 +177,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
   });
 
   it('2. hides future mission props during early missions and persists completed world changes cleanly', () => {
+    // Active campaign starts on M03 -> future M05 props stay hidden until M05
     const s = buildScenario();
     s.mm.startCampaign();
     while (s.dialogue.isActive()) s.dialogue.advance();
@@ -190,25 +185,12 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
 
     const byName = (name: string) => s.props.group.getObjectByName(name)!;
 
-    // During M01, M03–M05 props must all be hidden
-    expect(byName('MissionProp_m3-watch-box-clue').visible).toBe(false);
-    expect(byName('MissionProp_m3-missing-watch').visible).toBe(false);
-    expect(byName('MissionProp_m4-emergency-switch').visible).toBe(false);
     expect(byName('MissionProp_m5-empty-display').visible).toBe(false);
     expect(byName('MissionProp_m5-clue-bag').visible).toBe(false);
     expect(byName('MissionProp_m5-jpg-le-male-bottle').visible).toBe(false);
+    expect(byName('MissionProp_m4-emergency-switch').visible).toBe(false);
 
-    // Advance cleanly through M04
-    s.mm.notifyCameraInspected(3);
-    s.mm.notifyInteract('m1-radio');
-    s.mm.update(0.016, new THREE.Vector3(9.2, 0, 3.6));
-    s.mm.update(0.016, new THREE.Vector3(21.0, 0, -16.5));
-    s.mm.notifyInteract('m1-warehouse-clue');
-    while (s.dialogue.isActive()) s.dialogue.advance();
-    s.mm.continueAfterCompletion();
-
-    completeMission08(s);
-
+    // Complete M03 & M08 -> M05 activates cleanly
     s.mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
       committedFloor: 2,
       onTransition: false,
@@ -218,7 +200,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     });
     s.props.update(0.05);
     expect(byName('MissionProp_m3-watch-box-clue').visible).toBe(true);
-    expect(byName('MissionProp_m4-emergency-switch').visible).toBe(false);
+    expect(byName('MissionProp_m5-empty-display').visible).toBe(false);
 
     s.mm.notifyInteract('m3-watch-box-clue');
     while (s.dialogue.isActive()) s.dialogue.advance();
@@ -227,16 +209,9 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     while (s.dialogue.isActive()) s.dialogue.advance();
     s.mm.continueAfterCompletion();
 
-    // M04 active -> emergency switch appears; complete M04 -> switch & parked forklift remain in world
-    s.props.update(0.05);
-    expect(byName('MissionProp_m4-emergency-switch').visible).toBe(true);
-    expect(byName('MissionProp_m5-empty-display').visible).toBe(false);
-    completeMission04(s);
+    completeMission08(s);
     s.props.update(0.05);
 
-    // During M05, M04 emergency switch remains permanently installed while M05 display appears
-    // and bag/bottle stay hidden until their witness/clue steps
-    expect(byName('MissionProp_m4-emergency-switch').visible).toBe(true);
     expect(byName('MissionProp_m5-empty-display').visible).toBe(true);
     expect(byName('MissionProp_m5-clue-bag').visible).toBe(false);
     expect(byName('MissionProp_m5-jpg-le-male-bottle').visible).toBe(false);
@@ -270,6 +245,26 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     while (s.dialogue.isActive()) s.dialogue.advance();
     s.props.update(0.05);
     expect(byName('MissionProp_m5-jpg-le-male-bottle').visible).toBe(true);
+
+    // Also verify archived M01 -> M04 prop visibility & post-M04 persistence
+    const arch = buildScenario([ARCHIVED_M01_MISSION, ARCHIVED_M04_MISSION]);
+    arch.mm.startCampaign(0);
+    while (arch.dialogue.isActive()) arch.dialogue.advance();
+    arch.props.update(0.05);
+    const archByName = (name: string) => arch.props.group.getObjectByName(name)!;
+    expect(archByName('MissionProp_m4-emergency-switch').visible).toBe(false);
+    arch.mm.notifyCameraInspected(3);
+    arch.mm.notifyInteract('m1-radio');
+    arch.mm.update(0.016, new THREE.Vector3(9.2, 0, 3.6));
+    arch.mm.update(0.016, new THREE.Vector3(21.0, 0, -16.5));
+    arch.mm.notifyInteract('m1-warehouse-clue');
+    while (arch.dialogue.isActive()) arch.dialogue.advance();
+    arch.mm.continueAfterCompletion();
+    arch.props.update(0.05);
+    expect(archByName('MissionProp_m4-emergency-switch').visible).toBe(true);
+    completeMission04(arch);
+    arch.props.update(0.05);
+    expect(archByName('MissionProp_m4-emergency-switch').visible).toBe(true);
   });
 
   it('3. builds Maya with a distinct female IKEA employee model while leaving Danny and Yossi unchanged', () => {
@@ -296,27 +291,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     s.mm.startCampaign();
     while (s.dialogue.isActive()) s.dialogue.advance();
 
-    // Before M04: Yossi mentions Forklift #2 acting up
-    s.yossi.onInteract();
-    expect(s.dialogue.getCurrentLine()?.text).toContain('acting up');
-    s.dialogue.close();
-
-    // Complete M01–M04
-    s.mm.notifyCameraInspected(3);
-    s.mm.notifyInteract('m1-radio');
-    s.mm.update(0.016, new THREE.Vector3(9.2, 0, 3.6));
-    s.mm.update(0.016, new THREE.Vector3(21.0, 0, -16.5));
-    s.mm.notifyInteract('m1-warehouse-clue');
-    while (s.dialogue.isActive()) s.dialogue.advance();
-    s.mm.continueAfterCompletion();
-
-    completeMission08(s);
-
-    // Post-M08 before M04: Yossi reports Forklift #2 acting up (and later acknowledges shutdown post-M04)
-    s.yossi.onInteract();
-    expect(s.dialogue.getCurrentLine()?.text).toContain('acting up');
-    s.dialogue.close();
-
+    // Complete M03 -> Danny reflects on watch near Swedish meatballs
     s.mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
       committedFloor: 2,
       onTransition: false,
@@ -331,23 +306,34 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     while (s.dialogue.isActive()) s.dialogue.advance();
     s.mm.continueAfterCompletion();
 
-    completeMission04(s);
-
-    // After M04: Yossi acknowledges Forklift #2 is shut down and tagged for maintenance
-    s.yossi.onInteract();
-    expect(s.dialogue.getCurrentLine()?.text).toContain('shut down');
+    // During M08 Danny locks register; after M08 resolves, he reflects on M03 watch near meatballs
+    s.danny.onInteract();
+    expect(s.dialogue.getCurrentLine()?.text).toContain('locked the Showroom register');
     s.dialogue.close();
 
-    // After M03 (before M05 done): Danny reflects on watch near meatballs
+    completeMission08(s);
+
     s.danny.onInteract();
     expect(s.dialogue.getCurrentLine()?.text).toContain('Swedish meatballs');
     s.dialogue.close();
 
-    // Hebrew localization works dynamically too
+    // Verify archived M04 Yossi reactivity (acting up -> shut down, EN & HE)
+    const s4 = buildScenario([ARCHIVED_M04_MISSION]);
+    s4.mm.startCampaign();
+    s4.yossi.onInteract();
+    expect(s4.dialogue.getCurrentLine()?.text).toContain('acting up');
+    s4.dialogue.close();
+
+    completeMission04(s4);
+
+    s4.yossi.onInteract();
+    expect(s4.dialogue.getCurrentLine()?.text).toContain('shut down');
+    s4.dialogue.close();
+
     i18n.setLanguage('he');
-    s.yossi.onInteract();
-    expect(s.dialogue.getCurrentLine()?.text).toContain('כבויה');
-    s.dialogue.close();
+    s4.yossi.onInteract();
+    expect(s4.dialogue.getCurrentLine()?.text).toContain('כבויה');
+    s4.dialogue.close();
   });
 
   it('5. locks Control Room by default, plays physical key-turn animation, unlocks/relocks cleanly, and blocks unauthorized NPCs', () => {

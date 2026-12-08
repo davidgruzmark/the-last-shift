@@ -402,4 +402,18 @@ export class WorldCollectionProps {
   getPropCount(): number {
     return this.props.length;
   }
+
+  syncWithCollectibles(collectibles: CollectibleManager): void {
+    for (const prop of this.props) {
+      const collected = collectibles.hasCollected(prop.id);
+      prop.state.collected = collected;
+      prop.state.animTimer = -1;
+      prop.state.meshGroup.visible = !collected;
+      prop.state.visualPivot.position.y = 0.55;
+      prop.state.visualPivot.scale.setScalar(1);
+    }
+    if (this.vipLockerDoor) {
+      this.vipLockerDoor.visible = !collectibles.hasCollected('perfume-armani-code');
+    }
+  }
 }

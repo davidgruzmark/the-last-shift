@@ -135,6 +135,14 @@ export class InputManager {
   }
 
   private handleKeyDown = (event: KeyboardEvent): void => {
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest('#debug-panel') &&
+      event.code !== 'F3' &&
+      event.code !== 'Escape'
+    ) {
+      return;
+    }
     if (event.code === 'Space' && !event.repeat) {
       this.jumpQueued = true;
       this.eventBus.emit('input:steakKey', { code: event.code });
