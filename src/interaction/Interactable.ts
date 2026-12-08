@@ -18,6 +18,7 @@ export interface Interactable {
   readonly floor?: FloorId;
   readonly colliderIds?: readonly string[];
   getWorldPosition(): THREE.Vector3;
+  getInteractionPointFor?(playerPos: THREE.Vector3): THREE.Vector3;
   getPromptText(): string;
   getPriority?(): number;
   canInteract(): boolean;

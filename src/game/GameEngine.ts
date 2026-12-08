@@ -415,6 +415,7 @@ export class GameEngine {
     const qaSteak = qaMode === 'steak';
     const qaF3 = qaMode === 'f3';
     const qaM8 = qaMode === 'm8';
+    const qaCar = qaMode === 'car';
     const qaKey = params?.get('qaKey') === '1';
     const qaMissionParam = params?.get('qaMission') ?? null;
     const qaMissionRaw = qaMissionParam !== null && qaMissionParam !== '' ? Number(qaMissionParam) : NaN;
@@ -476,8 +477,11 @@ export class GameEngine {
     } else if (qaF3) {
       this.playerController.position.copy(WORLD_ANCHORS.emergencyStair.landing3.position);
       this.playerController.facingYaw = WORLD_ANCHORS.emergencyStair.landing3.facingYaw ?? -Math.PI / 2;
+    } else if (qaCar) {
+      this.playerController.position.set(14.0, 0, 36.4);
+      this.playerController.facingYaw = Math.PI;
     }
-    if (qaM6 || qaStair || qaMor || qaDavid || qaLior || qaSteak || qaF3) {
+    if (qaM6 || qaStair || qaMor || qaDavid || qaLior || qaSteak || qaF3 || qaCar) {
       this.playerController.update(0.016, IDLE_INPUT, this.thirdPersonCamera.getYaw());
       this.thirdPersonCamera.update(10, this.playerController.position, IDLE_INPUT);
       this.syncVisuals(0);

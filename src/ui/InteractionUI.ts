@@ -269,6 +269,7 @@ export class InteractionUI {
     this.updateComputerSelection(0);
     this.renderPhoneMessages();
     this.renderCallOverlay();
+    this.syncDialoguePhoneLayout();
   }
 
   getSurveillanceCanvases(): {
@@ -287,6 +288,10 @@ export class InteractionUI {
     const mm = String(now.getMinutes()).padStart(2, '0');
     const ss = String(now.getSeconds()).padStart(2, '0');
     this.cctvTimestampEl.textContent = `${hh}:${mm}:${ss}`;
+  }
+
+  private syncDialoguePhoneLayout(): void {
+    this.dialogueEl.classList.toggle('phone-open-shift', this.phone.isOpen());
   }
 
   private syncStaticLabels(): void {
@@ -310,6 +315,7 @@ export class InteractionUI {
       }),
       this.eventBus.on('dialogue:changed', (payload) => {
         this.dialogueEl.classList.toggle('hidden', !payload.active);
+        this.syncDialoguePhoneLayout();
         if (payload.active) {
           this.dialogueSpeakerEl.textContent = payload.speaker;
           this.dialogueTextEl.textContent = payload.text;
@@ -332,6 +338,7 @@ export class InteractionUI {
       }),
       this.eventBus.on('phone:changed', ({ open, latestNotification }) => {
         this.phoneEl.classList.toggle('hidden', !open);
+        this.syncDialoguePhoneLayout();
         this.updateStatusClock();
         this.renderPhoneMessages();
         this.renderCallOverlay();
@@ -345,6 +352,7 @@ export class InteractionUI {
       }),
       this.eventBus.on('phone:callChanged', () => {
         this.phoneEl.classList.toggle('hidden', !this.phone.isOpen());
+        this.syncDialoguePhoneLayout();
         this.renderCallOverlay();
       }),
       this.eventBus.on('collectible:collected', ({ name, collectedCount, totalCount }) => {

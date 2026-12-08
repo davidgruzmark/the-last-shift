@@ -9,6 +9,7 @@ import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { SAVE_VERSION, SaveManager, type SaveStorage } from '../src/core/SaveManager';
 import { i18n } from '../src/i18n/LocalizationManager';
 import { InteractionManager } from '../src/interaction/InteractionManager';
+import { ComputerInteraction } from '../src/interaction/ComputerInteraction';
 import {
   ARCHIVED_M02_MISSION,
   CAMPAIGN_MISSIONS,
@@ -18,7 +19,9 @@ import { MissionManager } from '../src/missions/MissionManager';
 import { MissionPropsController } from '../src/missions/MissionPropsController';
 import { CustomerAISystem } from '../src/npcs/CustomerAI';
 import { DialogueManager } from '../src/npcs/DialogueManager';
-import { PhoneManager } from '../src/ui/PhoneManager';
+import { InteractionUI } from '../src/ui/InteractionUI';
+import { MissionUI } from '../src/ui/MissionUI';
+import { CALL_SCENARIOS, PhoneManager } from '../src/ui/PhoneManager';
 import { CollisionManager } from '../src/world/CollisionManager';
 import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 import { WorldManager } from '../src/world/WorldManager';
@@ -276,5 +279,120 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     expect(sawEscalatorDown).toBe(true);
     // Escalator ride changes Y smoothly (< 0.2m per 50ms tick, zero teleportation)
     expect(maxStepYJump).toBeLessThan(0.2);
+  });
+
+  it('toggles dialogue phone-open-shift with PhoneManager and wraps tracker + banner inside #mission-top-stack', () => {
+    const createMockEl = () => {
+      const classes = new Set<string>();
+      let cls = '';
+      const children = new Map<string, ReturnType<typeof createMockEl>>();
+      const el = {
+        id: '',
+        innerHTML: '',
+        textContent: '',
+        value: '',
+        placeholder: '',
+        scrollTop: 0,
+        scrollHeight: 0,
+        style: {
+          setProperty: () => {},
+        } as unknown as CSSStyleDeclaration,
+        classList: {
+          add: (c: string) => classes.add(c),
+          remove: (c: string) => classes.delete(c),
+          toggle: (c: string, force?: boolean) => {
+            if (force === undefined ? !classes.has(c) : force) classes.add(c);
+            else classes.delete(c);
+          },
+          contains: (c: string) => classes.has(c),
+        },
+        set className(val: string) {
+          cls = val;
+          classes.clear();
+          val.split(/\s+/).filter(Boolean).forEach((c) => classes.add(c));
+        },
+        get className() {
+          return cls;
+        },
+        setAttribute: () => {},
+        appendChild: () => {},
+        addEventListener: () => {},
+        remove: () => {},
+        querySelector: (selector: string) => {
+          if (!children.has(selector)) children.set(selector, createMockEl());
+          return children.get(selector)!;
+        },
+        querySelectorAll: () => [],
+      };
+      return el;
+    };
+
+    const prevDoc = (globalThis as Record<string, unknown>).document;
+    const prevWin = (globalThis as Record<string, unknown>).window;
+    const hudRoot = createMockEl();
+    (globalThis as Record<string, unknown>).document = {
+      createElement: () => createMockEl(),
+      documentElement: { lang: 'en', dir: 'ltr' },
+    };
+    (globalThis as Record<string, unknown>).window = {
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+    };
+
+    try {
+      const bus = new EventBus<GameEvents>();
+      const dialogue = new DialogueManager(bus);
+      const computer = new ComputerInteraction(new THREE.Vector3(0, 0, 0), bus);
+      const phone = new PhoneManager(bus, false);
+      const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
+
+      const interactionUI = new InteractionUI(
+        hudRoot as unknown as HTMLElement,
+        bus,
+        dialogue,
+        computer,
+        phone,
+        mm,
+      );
+      const missionUI = new MissionUI(hudRoot as unknown as HTMLElement, bus, mm);
+
+      const dialogueEl = (
+        interactionUI as unknown as { dialogueEl: ReturnType<typeof createMockEl> }
+      ).dialogueEl;
+      const missionContainer = (
+        missionUI as unknown as { container: { innerHTML: string } }
+      ).container;
+
+      expect(dialogueEl.classList.contains('phone-open-shift')).toBe(false);
+
+      // Opening incoming call while dialogue starts shifts dialogue panel clear of smartphone
+      phone.triggerIncomingCall({ ...CALL_SCENARIOS.ikea_security });
+      dialogue.start('SHIFT MANAGER', [{ speaker: 'SHIFT MANAGER', text: 'Lock the door.' }]);
+      expect(dialogueEl.classList.contains('phone-open-shift')).toBe(true);
+
+      // Closing phone restores centered dialogue layout
+      phone.closePhone();
+      expect(dialogueEl.classList.contains('phone-open-shift')).toBe(false);
+
+      // Re-opening phone directly also applies phone-open-shift
+      phone.openPhone();
+      expect(dialogueEl.classList.contains('phone-open-shift')).toBe(true);
+      phone.closePhone();
+
+      // MissionUI wraps both #mission-tracker and #mission-banner inside #mission-top-stack
+      expect(missionContainer.innerHTML).toContain('id="mission-top-stack"');
+      const stackIdx = missionContainer.innerHTML.indexOf('id="mission-top-stack"');
+      const trackerIdx = missionContainer.innerHTML.indexOf('id="mission-tracker"');
+      const bannerIdx = missionContainer.innerHTML.indexOf('id="mission-banner"');
+      expect(stackIdx).toBeGreaterThanOrEqual(0);
+      expect(trackerIdx).toBeGreaterThan(stackIdx);
+      expect(bannerIdx).toBeGreaterThan(trackerIdx);
+
+      interactionUI.dispose();
+      missionUI.dispose();
+    } finally {
+      (globalThis as Record<string, unknown>).document = prevDoc;
+      (globalThis as Record<string, unknown>).window = prevWin;
+    }
   });
 });

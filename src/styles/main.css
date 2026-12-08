@@ -61,6 +61,7 @@ body {
   position: absolute;
   top: 16px;
   left: 16px;
+  max-width: clamp(220px, 21vw, 296px);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -73,7 +74,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: clamp(232px, 23vw, 318px);
+  max-width: 100%;
 }
 
 .hud-title-row {
@@ -148,7 +149,7 @@ body {
   justify-content: flex-end;
   align-items: center;
   gap: 6px;
-  max-width: clamp(248px, 28vw, 390px);
+  max-width: clamp(235px, 26vw, 370px);
   pointer-events: auto;
 }
 
@@ -219,10 +220,12 @@ body {
 .hud-debug {
   padding: 10px 14px;
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: 11.5px;
+  line-height: 1.48;
   color: #a9f0d1;
-  min-width: 240px;
+  min-width: 210px;
+  max-width: 100%;
+  word-break: break-word;
 }
 
 .hud-debug.hidden {
@@ -287,6 +290,27 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  z-index: 28;
+}
+
+.dialogue-panel.phone-open-shift {
+  left: calc((100vw - 324px) / 2);
+  transform: translateX(-50%);
+  width: min(620px, calc(100vw - 356px));
+}
+
+[dir='rtl'] .dialogue-panel.phone-open-shift {
+  left: calc(324px + (100vw - 324px) / 2);
+  transform: translateX(-50%);
+  width: min(620px, calc(100vw - 356px));
+}
+
+@media (max-width: 720px) {
+  .dialogue-panel.phone-open-shift,
+  [dir='rtl'] .dialogue-panel.phone-open-shift {
+    left: 50%;
+    width: calc(100vw - 32px);
+  }
 }
 
 .dialogue-header {
@@ -918,7 +942,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 300px;
+  max-width: clamp(220px, 25vw, 300px);
 }
 
 .hud-toast {
@@ -955,14 +979,29 @@ body {
 
 
 /* Phase 4 Mission System HUD & Modals */
-.mission-tracker {
+.mission-top-stack {
   position: absolute;
   top: 16px;
   left: 50%;
   transform: translateX(-50%);
   min-width: 220px;
-  width: min(360px, calc(100vw - clamp(232px, 23vw, 318px) - clamp(248px, 28vw, 390px) - 56px));
-  max-width: 360px;
+  width: min(380px, calc(100vw - 2 * clamp(235px, 26vw, 370px) - 56px));
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 14;
+}
+
+.mission-tracker {
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  width: 100%;
+  max-width: 100%;
   padding: 10px 14px;
   display: flex;
   flex-direction: column;
@@ -1011,11 +1050,12 @@ body {
 }
 
 .mission-banner {
-  position: absolute;
-  top: 116px;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: min(460px, calc(100vw - 32px));
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  width: 100%;
+  max-width: 100%;
   padding: 10px 22px;
   text-align: center;
   border-top: 3px solid var(--ikea-yellow);
@@ -1688,6 +1728,11 @@ body {
   padding-right: 12px;
 }
 
+[dir='rtl'] .vehicle-hud {
+  right: auto;
+  left: 18px;
+}
+
 /* Phase 6.3 FIFA at IKEA Broadcast Scoreboard & Result Card */
 .football-scoreboard {
   position: absolute;
@@ -1817,9 +1862,13 @@ body {
 
 /* Responsive HUD clearances so top panels never overlap on 1024px / 1280px / narrow viewports */
 @media (max-width: 1180px) {
+  .hud-left-column {
+    max-width: 230px;
+  }
+
   .hud-top-left {
     padding: 8px 11px;
-    max-width: 245px;
+    max-width: 100%;
   }
 
   .hud-title {
@@ -1832,7 +1881,7 @@ body {
   }
 
   .hud-top-right {
-    max-width: 300px;
+    max-width: 280px;
   }
 
   .hud-btn-standalone {
@@ -1840,24 +1889,38 @@ body {
     font-size: 11px;
   }
 
+  .mission-top-stack {
+    width: min(350px, calc(100vw - 600px));
+  }
+
   .mission-tracker {
-    width: min(336px, calc(100vw - 585px));
     padding: 8px 11px;
   }
 }
 
 @media (max-width: 899px) {
-  .mission-tracker {
-    top: 204px;
-    width: calc(100vw - 32px);
-    max-width: 420px;
+  .mission-top-stack {
+    top: 184px;
+    width: min(420px, calc(100vw - 32px));
+  }
+
+  .hud-debug {
+    position: fixed;
+    bottom: 16px;
+    left: 16px;
+    max-width: 240px;
+    z-index: 12;
+  }
+
+  [dir='rtl'] .hud-debug {
+    left: auto;
+    right: 16px;
   }
 
   .toast-stack {
     top: 280px;
   }
 
-  .mission-banner,
   .football-scoreboard {
     top: 288px;
   }

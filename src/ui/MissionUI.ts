@@ -73,16 +73,18 @@ export class MissionUI {
 
   private render(): void {
     this.container.innerHTML = `
-      <div class="hud-panel mission-tracker" id="mission-tracker">
-        <div class="mission-tracker-top">
-          <span class="mission-num-badge" id="mission-num-badge">M01</span>
-          <span class="mission-tracker-title" id="mission-tracker-title">ANOTHER DAY AT IKEA</span>
-          <span class="mission-money-badge" id="mission-money-badge">$0</span>
+      <div class="mission-top-stack" id="mission-top-stack">
+        <div class="hud-panel mission-tracker" id="mission-tracker">
+          <div class="mission-tracker-top">
+            <span class="mission-num-badge" id="mission-num-badge">M01</span>
+            <span class="mission-tracker-title" id="mission-tracker-title">ANOTHER DAY AT IKEA</span>
+            <span class="mission-money-badge" id="mission-money-badge">$0</span>
+          </div>
+          <div class="mission-objective-line" id="mission-objective-line">Loading shift...</div>
         </div>
-        <div class="mission-objective-line" id="mission-objective-line">Loading shift...</div>
-      </div>
 
-      <div class="hud-panel mission-banner hidden" id="mission-banner"></div>
+        <div class="hud-panel mission-banner hidden" id="mission-banner"></div>
+      </div>
 
       <div class="hud-panel mission-nav-indicator hidden" id="mission-nav-indicator">
         <span class="nav-arrow">➤</span>

@@ -40,7 +40,8 @@ export class VehicleController implements Interactable {
   readonly id: string;
   readonly name: string;
   readonly type = 'vehicle' as const;
-  readonly radius = 2.9;
+  readonly floor = 1 as const;
+  readonly radius = 2.6;
   readonly colliderId: string;
   readonly colliderIds: readonly string[];
   readonly rig: DrivableCarRig;
@@ -60,6 +61,7 @@ export class VehicleController implements Interactable {
   private readonly collision: CollisionManager;
   private readonly highlightRing: THREE.Mesh;
   private readonly doorWorldPos = new THREE.Vector3();
+  private readonly nearestInteractPos = new THREE.Vector3();
 
   constructor(
     options: VehicleInitOptions,
@@ -159,6 +161,18 @@ export class VehicleController implements Interactable {
   getWorldPosition(): THREE.Vector3 {
     // Driver-side door handle in world coordinates (local +1.18 on driver X side)
     return this.localToWorld(1.18, 0, 0.05, this.doorWorldPos);
+  }
+
+  getInteractionPointFor(playerPos: THREE.Vector3): THREE.Vector3 {
+    const dx = playerPos.x - this.position.x;
+    const dz = playerPos.z - this.position.z;
+    const cos = Math.cos(this.yaw);
+    const sin = Math.sin(this.yaw);
+    const localX = dx * cos - dz * sin;
+    const localZ = dx * sin + dz * cos;
+    const clampedX = THREE.MathUtils.clamp(localX, -1.05, 1.05);
+    const clampedZ = THREE.MathUtils.clamp(localZ, -1.65, 1.65);
+    return this.localToWorld(clampedX, 0, clampedZ, this.nearestInteractPos);
   }
 
   getDriverSeatWorldPosition(out = new THREE.Vector3()): THREE.Vector3 {

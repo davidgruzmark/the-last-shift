@@ -70,6 +70,93 @@ describe('Phase 5 Vehicle System', () => {
     expect(interactions.getActiveTarget()).toBeNull();
   });
 
+  it('triggers PRESS E TO ENTER prompt from all 4 sides and rotated yaw under realistic camera gaze while rejecting facing-away or out-of-range', () => {
+    const { interactions, collision, player, car } = setupWorldAndCar(
+      new THREE.Vector3(21.0, 0, 38.0),
+      0,
+    );
+
+    const gazeAtCar = (pPos: THREE.Vector3, lookTarget: THREE.Vector3) => {
+      const origin = new THREE.Vector3(pPos.x, pPos.y + 1.45, pPos.z).sub(
+        lookTarget.clone().sub(pPos).setY(0).normalize().multiplyScalar(3.5),
+      );
+      const direction = new THREE.Vector3(lookTarget.x, 0.9, lookTarget.z).sub(origin).normalize();
+      return { origin, direction };
+    };
+
+    const sides: Array<{ name: string; pos: THREE.Vector3; yaw: number }> = [
+      { name: 'East driver side', pos: new THREE.Vector3(23.1, 0, 38.0), yaw: -Math.PI / 2 },
+      { name: 'East rear quarter', pos: new THREE.Vector3(23.1, 0, 36.7), yaw: -Math.PI / 2 },
+      { name: 'West passenger side', pos: new THREE.Vector3(18.9, 0, 38.0), yaw: Math.PI / 2 },
+      { name: 'South front bumper', pos: new THREE.Vector3(21.0, 0, 41.3), yaw: Math.PI },
+      { name: 'North rear bumper', pos: new THREE.Vector3(21.0, 0, 34.7), yaw: 0 },
+    ];
+
+    for (const side of sides) {
+      player.position.copy(side.pos);
+      player.facingYaw = side.yaw;
+      interactions.update(
+        0.016,
+        player.position,
+        player.facingYaw,
+        true,
+        gazeAtCar(side.pos, car.position),
+      );
+      expect(interactions.getActiveTarget()?.id, `Expected prompt from ${side.name}`).toBe(car.id);
+    }
+
+    // Facing away from car should not prompt
+    player.position.set(21.0, 0, 41.3);
+    interactions.update(0.016, player.position, 0, true, {
+      origin: new THREE.Vector3(21.0, 1.45, 38.0),
+      direction: new THREE.Vector3(0, -0.1, 1).normalize(),
+    });
+    expect(interactions.getActiveTarget()).toBeNull();
+
+    // Out of range should not prompt
+    player.position.set(21.0, 0, 44.5);
+    interactions.update(
+      0.016,
+      player.position,
+      Math.PI,
+      true,
+      gazeAtCar(player.position, car.position),
+    );
+    expect(interactions.getActiveTarget()).toBeNull();
+
+    // Rotated car yaw = PI / 3 should still resolve perimeter interaction cleanly
+    car.yaw = Math.PI / 3;
+    car.updatePhysics(1 / 60, makeInput(), false);
+    const rotatedSide = car.localToWorld(-2.0, 0, 0.5);
+    player.position.copy(rotatedSide);
+    interactions.update(
+      0.016,
+      player.position,
+      0,
+      true,
+      gazeAtCar(player.position, car.position),
+    );
+    expect(interactions.getActiveTarget()?.id).toBe(car.id);
+
+    // Wall blocking line-of-sight cleanly between rotated passenger side (localX=-2.0) and car edge (localX=-1.05)
+    const wallCenter = car.localToWorld(-1.52, 1.2, 0.5);
+    collision.addOrientedBox(
+      'rotated-wall',
+      wallCenter,
+      new THREE.Vector3(0.15, 1.5, 2.0),
+      car.yaw,
+      true,
+    );
+    interactions.update(
+      0.016,
+      player.position,
+      0,
+      true,
+      gazeAtCar(player.position, car.position),
+    );
+    expect(interactions.getActiveTarget()).toBeNull();
+  });
+
   it('accelerates, boosts, coasts, brakes, reverses, applies handbrake, and steers based on speed', () => {
     // Open center drive aisle at x = 21 (clear of parked cars and streetlights at x=0, 17, 34)
     const { manager, car, kfirRig } = setupWorldAndCar(new THREE.Vector3(21.0, 0, 29.0), 0);

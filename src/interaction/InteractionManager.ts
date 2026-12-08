@@ -110,7 +110,9 @@ export class InteractionManager {
     for (const item of this.interactables) {
       if (!item.canInteract()) continue;
 
-      const targetPos = item.getWorldPosition();
+      const targetPos = item.getInteractionPointFor
+        ? item.getInteractionPointFor(playerPos)
+        : item.getWorldPosition();
       const dy = Math.abs(targetPos.y - playerPos.y);
       if (dy > 2.2) continue;
       if (
