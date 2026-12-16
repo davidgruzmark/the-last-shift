@@ -46,15 +46,15 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     const collectibles = new CollectibleManager(bus);
     const manager = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, collectibles);
 
-    manager.startCampaign();
+    manager.startCampaign(1);
     dialogue.close();
 
-    // Complete M03 (index 0) -> no extra Shiran milestone on M03
+    // Complete M03 (index 1, Mission 2) -> no extra Shiran milestone on M03
     expect(manager.getActiveMission()?.id).toBe('mission-03');
-    manager.update(0.1, CAMPAIGN_MISSIONS[0].objectives[0].targetPos!, {
+    manager.update(0.1, CAMPAIGN_MISSIONS[1].objectives[0].targetPos!, {
       committedFloor: 2,
       onTransition: false,
-      lastGroundedPos: CAMPAIGN_MISSIONS[0].objectives[0].targetPos!,
+      lastGroundedPos: CAMPAIGN_MISSIONS[1].objectives[0].targetPos!,
       lastGroundedFloor: 2,
       supportingSurfaceId: 'f2-slab-west',
     });
@@ -82,7 +82,7 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     dialogue.close();
     expect(phone.hasMilestoneSent('m8-complete')).toBe(true);
 
-    // Start M05 (index 2) -> triggers Incoming Call from Shift Manager
+    // Start M05 (index 3, Mission 4) -> triggers Incoming Call from Shift Manager
     manager.continueAfterCompletion();
     expect(manager.getActiveMission()?.id).toBe('mission-05');
     expect(phone.getActiveCall()?.status).toBe('ringing');
@@ -90,10 +90,10 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
 
     // Complete M05 -> delivers Shiran m5-complete, keeps M07/M09 hooks dormant
     phone.declineCall();
-    manager.update(0.1, CAMPAIGN_MISSIONS[2].objectives[0].targetPos!, {
+    manager.update(0.1, CAMPAIGN_MISSIONS[3].objectives[0].targetPos!, {
       committedFloor: 2,
       onTransition: false,
-      lastGroundedPos: CAMPAIGN_MISSIONS[2].objectives[0].targetPos!,
+      lastGroundedPos: CAMPAIGN_MISSIONS[3].objectives[0].targetPos!,
       lastGroundedFloor: 2,
       supportingSurfaceId: 'f2-slab-west',
     });

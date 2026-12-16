@@ -32,6 +32,7 @@ export interface GameState {
   money: number;
   activeMissionId: string | null;
   activeMissionNumber: number;
+  activeCampaignOrdinal: number | null;
   activeMissionTitle: string | null;
   activeObjectiveTitle: string | null;
   completedMissions: string[];
@@ -75,6 +76,7 @@ export function createInitialGameState(): GameState {
     money: 0,
     activeMissionId: null,
     activeMissionNumber: 0,
+    activeCampaignOrdinal: null,
     activeMissionTitle: null,
     activeObjectiveTitle: null,
     completedMissions: [],

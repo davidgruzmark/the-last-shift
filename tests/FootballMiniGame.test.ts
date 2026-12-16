@@ -44,7 +44,7 @@ describe('Improvised Employee Football Minigame (Optional, Relocated, Goal Reset
 
   it('plays voluntarily at relocated employee yard without blocking M01-M05 campaign, resets both players after every goal, and unlocks Personal Football on win', () => {
     const { collectibles, phone, mm, football } = setupFootballTest();
-    mm.startCampaign(0); // Mission 01 active (optional football must still be playable immediately!)
+    mm.startCampaign(0); // Opening Mission 1 active (optional football must still be playable immediately!)
     expect(FOOTBALL_PITCH_BOUNDS.centerX).toBe(66);
     expect(FOOTBALL_PITCH_BOUNDS.centerZ).toBe(46);
 
@@ -116,10 +116,11 @@ describe('Improvised Employee Football Minigame (Optional, Relocated, Goal Reset
       expect(football.opponentPosition.z).toBeCloseTo(FOOTBALL_PITCH_BOUNDS.opponentGoalZ + 1.6, 2);
     }
 
-    // Match won -> ended screen shown (replayable with E), Personal Football & Friends burst granted, M03 still unblocked!
+    // Match won -> ended screen shown (replayable with E), Personal Football & Friends burst granted, Mission 1 still unblocked!
     expect(football.getSnapshot().winner).toBe('kfir');
     expect(football.isMatchEnded()).toBe(true);
-    expect(mm.getActiveMission()?.id).toBe('mission-03');
+    expect(mm.getActiveMission()?.id).toBe('mission-00');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(1);
     expect(collectibles.hasCollected('personal-football')).toBe(true);
     expect(phone.hasGroupEventSent('m6-complete')).toBe(true);
 

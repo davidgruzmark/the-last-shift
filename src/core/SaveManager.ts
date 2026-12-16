@@ -13,6 +13,7 @@ export interface CampaignSaveData {
   completedMissions: string[];
   completedSubTargets: string[];
   rewardItemIds: string[];
+  m0StoppedSuspects?: string[];
   m8NeutralizedIntruders?: string[];
   controlRoomLockState?: ControlRoomLockState;
   savedAt: number;
@@ -45,7 +46,7 @@ function isValidStatus(value: unknown): value is CampaignStatus {
 
 /**
  * Versioned campaign save persistence backed by localStorage.
- * Safely isolates M01-M08 campaign progression from standalone collectible/setting keys.
+ * Safely isolates campaign progression from standalone collectible/setting keys.
  */
 export class SaveManager {
   private readonly storage: SaveStorage | null;
@@ -97,6 +98,9 @@ export class SaveManager {
           (v): v is string => typeof v === 'string',
         ),
         rewardItemIds: parsed.rewardItemIds.filter((v): v is string => typeof v === 'string'),
+        m0StoppedSuspects: Array.isArray(parsed.m0StoppedSuspects)
+          ? parsed.m0StoppedSuspects.filter((v): v is string => typeof v === 'string')
+          : [],
         m8NeutralizedIntruders: Array.isArray(parsed.m8NeutralizedIntruders)
           ? parsed.m8NeutralizedIntruders.filter((v): v is string => typeof v === 'string')
           : [],

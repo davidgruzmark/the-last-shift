@@ -1,7 +1,7 @@
 import type { EventBus, GameEvents } from '../core/EventBus';
 import type { GameState } from '../game/GameState';
 import { i18n } from '../i18n/LocalizationManager';
-import { MISSION_TEST_CATALOG } from '../missions/MissionDefinitions';
+import { getCampaignOrdinal, MISSION_TEST_CATALOG } from '../missions/MissionDefinitions';
 
 function escapeHtml(text: string): string {
   return text
@@ -48,7 +48,7 @@ export class PrototypeHUD {
   private skipMissionBtn!: HTMLButtonElement;
   private restartMissionBtn!: HTMLButtonElement;
   private exitTestBtn!: HTMLButtonElement;
-  private selectedTestMissionId = 'mission-03';
+  private selectedTestMissionId = 'mission-00';
   private lastSyncedActiveMissionId: string | null = null;
   private lastControlsKey = '';
   private lastState?: GameState;
@@ -207,9 +207,15 @@ export class PrototypeHUD {
 
     let activeText = i18n.t('debug.test.none');
     if (testingM6) {
-      activeText = `M06 — ${i18n.t('debug.test.m6Title')}`;
-    } else if (state.activeMissionId && state.activeMissionNumber > 0) {
-      activeText = `M0${state.activeMissionNumber} — ${state.activeMissionTitle ?? state.activeMissionId}`;
+      activeText = `M06 (mission-06) — ${i18n.t('debug.test.m6Title')}`;
+    } else if (state.activeMissionId) {
+      const ord = getCampaignOrdinal(state.activeMissionId) ?? state.activeCampaignOrdinal;
+      const missionLabel = state.activeMissionTitle ?? state.activeMissionId;
+      if (ord !== null) {
+        activeText = `${i18n.t('mission.badge.active', { num: ord })} (${state.activeMissionId}) — ${missionLabel}`;
+      } else {
+        activeText = `M0${state.activeMissionNumber} (${state.activeMissionId}) — ${missionLabel}`;
+      }
     }
     this.debugActiveMissionEl.textContent = `${i18n.t('debug.test.activeLabel')}: ${activeText}`;
 
@@ -241,7 +247,12 @@ export class PrototypeHUD {
       const statusLabel = i18n.t(`debug.test.status.${entry.status}`);
       const selectedAttr = entry.id === this.selectedTestMissionId ? ' selected' : '';
       const disabledAttr = entry.playable ? '' : ' disabled';
-      const label = `M0${entry.number} — ${title} [${statusLabel}]`;
+      const ord = getCampaignOrdinal(entry.id);
+      const prefix =
+        ord !== null
+          ? `${i18n.t('mission.badge.active', { num: ord })} (${entry.id})`
+          : `M0${entry.number} (${entry.id})`;
+      const label = `${prefix} — ${title} [${statusLabel}]`;
       return `<option value="${escapeHtml(entry.id)}"${selectedAttr}${disabledAttr}>${escapeHtml(label)}</option>`;
     }).join('');
   }
@@ -275,7 +286,7 @@ export class PrototypeHUD {
               <span class="debug-test-title">${escapeHtml(i18n.t('debug.test.header'))}</span>
               <span class="debug-mode-pill" id="debug-test-mode-pill">${escapeHtml(i18n.t('debug.test.modeCampaign'))}</span>
             </div>
-            <div class="debug-test-active" id="debug-test-active-mission">${escapeHtml(i18n.t('debug.test.activeLabel'))}: M03</div>
+            <div class="debug-test-active" id="debug-test-active-mission">${escapeHtml(i18n.t('debug.test.activeLabel'))}: ${escapeHtml(i18n.t('mission.badge.active', { num: 1 }))}</div>
             <label class="debug-test-select-label" for="debug-mission-select">${escapeHtml(i18n.t('debug.test.selectLabel'))}</label>
             <select class="debug-mission-select" id="debug-mission-select">
               ${this.renderMissionOptionsHtml()}

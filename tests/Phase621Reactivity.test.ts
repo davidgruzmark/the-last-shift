@@ -91,7 +91,7 @@ function completeMission04(s: ReturnType<typeof buildScenario>): void {
 }
 
 function advanceToMission03Clues(s: ReturnType<typeof buildScenario>): void {
-  s.mm.startCampaign();
+  s.mm.startCampaign(1);
   expect(s.mm.getActiveMission()?.id).toBe('mission-03');
   while (s.dialogue.isActive()) s.dialogue.advance();
 
@@ -177,9 +177,9 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
   });
 
   it('2. hides future mission props during early missions and persists completed world changes cleanly', () => {
-    // Active campaign starts on M03 -> future M05 props stay hidden until M05
+    // Starting at M03 (index 1) -> future M05 props stay hidden until M05
     const s = buildScenario();
-    s.mm.startCampaign();
+    s.mm.startCampaign(1);
     while (s.dialogue.isActive()) s.dialogue.advance();
     s.props.update(0.05);
 
@@ -288,7 +288,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
 
   it('4. updates Yossi, Danny, and Maya ambient dialogues dynamically as world missions resolve', () => {
     const s = buildScenario();
-    s.mm.startCampaign();
+    s.mm.startCampaign(1);
     while (s.dialogue.isActive()) s.dialogue.advance();
 
     // Complete M03 -> Danny reflects on watch near Swedish meatballs

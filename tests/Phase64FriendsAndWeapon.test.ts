@@ -106,8 +106,8 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     expect(dialogue.getCurrentLine()?.text).toContain('TikTok');
     dialogue.close();
 
-    // Advance campaign to index 1 (marks M03 completed) -> David switches to Rolex Daytona remark
-    mm.startCampaign(1);
+    // Advance campaign to index 2 (marks mission-00 and M03 completed) -> David switches to Rolex Daytona remark
+    mm.startCampaign(2);
     david.onInteract();
     expect(dialogue.getCurrentLine()?.text).toContain('Rolex Daytona');
     dialogue.close();
@@ -364,8 +364,8 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     m2Mm.resetCampaign();
     m2Props.update(0.016);
 
-    // 2. Start active campaign at M03 (index 0: M03 -> M08 -> M05 -> M07) -> Check CAM 01 + Mor + David hint
-    mm.startCampaign(0);
+    // 2. Start campaign at M03 (index 1: mission-00 -> M03 -> M08 -> M05 -> M07) -> Check CAM 01 + Mor + David hint
+    mm.startCampaign(1);
     expect(mm.getActiveMission()?.id).toBe('mission-03');
     mm.notifyCameraInspected(0); // CAM 01 Showroom & Restaurant feed!
     expect(mm.getActiveObjective()?.id).toBe('m3-gather-clues');
@@ -419,9 +419,9 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     m4Mm.resetCampaign();
     m4Props.update(0.016);
 
-    // 4. Advance active campaign to M05 (index 2: M03 -> M08 -> M05) -> Question Lior + Maya -> discreet live tail -> surrender!
+    // 4. Advance active campaign to M05 (index 3: mission-00 -> M03 -> M08 -> M05) -> Question Lior + Maya -> discreet live tail -> surrender!
     mm.resetCampaign();
-    mm.startTestMission(CAMPAIGN_MISSIONS[2]);
+    mm.startTestMission(CAMPAIGN_MISSIONS[3]);
     expect(mm.getActiveMission()?.id).toBe('mission-05');
     phone.declineCall();
     mm.update(0.016, WORLD_ANCHORS.showroom.m5Reach.position.clone(), {

@@ -37,7 +37,8 @@ describe('Phase 6.2 LocalizationManager (English + Hebrew + RTL + Persistence)',
     expect(loc.isRtl()).toBe(false);
 
     expect(loc.t('hud.title')).toBe('KFIR: THE LAST SHIFT');
-    expect(loc.t('mission.banner.started', { num: 3 })).toBe('MISSION 03 STARTED');
+    expect(loc.t('mission.banner.started', { num: 3 })).toBe('MISSION 3 STARTED');
+    expect(loc.t('mission.badge.active', { num: 1 })).toBe('Mission 1');
     expect(loc.t('non.existent.translation.key')).toBe('non.existent.translation.key');
   });
 

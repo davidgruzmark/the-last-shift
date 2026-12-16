@@ -1,5 +1,6 @@
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
+import { CAMPAIGN_MISSIONS, getCampaignOrdinal } from '../missions/MissionDefinitions';
 import type { MissionManager } from '../missions/MissionManager';
 import type { ScreenNavState } from '../missions/ObjectiveMarker';
 
@@ -11,8 +12,8 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * Renders the Active Mission HUD tracker, animated mission notifications,
- * off-screen directional navigation pill, and Mission Completion modal.
+ * Renders the Active Mission HUD tracker, contextual opening tutorial hint,
+ * animated mission notifications, off-screen directional navigation pill, and Mission Completion modal.
  */
 export class MissionUI {
   private readonly container: HTMLElement;
@@ -25,6 +26,7 @@ export class MissionUI {
   private missionTitleEl!: HTMLElement;
   private objectiveTextEl!: HTMLElement;
   private moneyBadgeEl!: HTMLElement;
+  private tutorialHintEl!: HTMLElement;
   private bannerEl!: HTMLElement;
   private navIndicatorEl!: HTMLElement;
   private completionModalEl!: HTMLElement;
@@ -33,6 +35,7 @@ export class MissionUI {
   private completionRewardsEl!: HTMLElement;
   private bannerTimer = 0;
   private suppressObjectiveBanners = false;
+  private lastTutorialHint: string | null = null;
   private lastModalPayload: GameEvents['mission:completionModal'] | null = null;
   private unsubscribers: Array<() => void> = [];
 
@@ -46,6 +49,14 @@ export class MissionUI {
 
     this.render();
     this.bindEvents();
+  }
+
+  setTutorialHint(text: string | null): void {
+    const normalized = text && text.trim().length > 0 ? text : null;
+    if (normalized === this.lastTutorialHint) return;
+    this.lastTutorialHint = normalized;
+    this.tutorialHintEl.textContent = normalized ?? '';
+    this.tutorialHintEl.classList.toggle('hidden', normalized === null);
   }
 
   updateNavigation(nav: ScreenNavState): void {
@@ -72,18 +83,34 @@ export class MissionUI {
     this.container.remove();
   }
 
+  private formatBadgeText(snap: {
+    status: string;
+    campaignOrdinal: number | null;
+    missionNumber: number;
+  }): string {
+    if (snap.status === 'campaign_complete') {
+      return i18n.t('mission.badge.done');
+    }
+    if (snap.campaignOrdinal !== null) {
+      return i18n.t('mission.badge.active', { num: snap.campaignOrdinal });
+    }
+    return `M0${snap.missionNumber}`;
+  }
+
   private render(): void {
     this.container.innerHTML = `
       <div class="mission-top-stack" id="mission-top-stack">
         <div class="hud-panel mission-tracker" id="mission-tracker">
           <div class="mission-tracker-top">
-            <span class="mission-num-badge" id="mission-num-badge">M03</span>
+            <span class="mission-num-badge" id="mission-num-badge">${escapeHtml(i18n.t('mission.badge.active', { num: 1 }))}</span>
             <span class="mission-test-pill hidden" id="mission-test-pill">TEST</span>
-            <span class="mission-tracker-title" id="mission-tracker-title">THE MISSING WATCH</span>
+            <span class="mission-tracker-title" id="mission-tracker-title">${escapeHtml(i18n.t('m0.title'))}</span>
             <span class="mission-money-badge" id="mission-money-badge">$0</span>
           </div>
           <div class="mission-objective-line" id="mission-objective-line">Loading shift...</div>
         </div>
+
+        <div class="hud-panel mission-tutorial-hint hidden" id="mission-tutorial-hint"></div>
 
         <div class="hud-panel mission-banner hidden" id="mission-banner"></div>
       </div>
@@ -112,6 +139,7 @@ export class MissionUI {
     this.missionTitleEl = this.container.querySelector('#mission-tracker-title')!;
     this.objectiveTextEl = this.container.querySelector('#mission-objective-line')!;
     this.moneyBadgeEl = this.container.querySelector('#mission-money-badge')!;
+    this.tutorialHintEl = this.container.querySelector('#mission-tutorial-hint')!;
     this.bannerEl = this.container.querySelector('#mission-banner')!;
     this.navIndicatorEl = this.container.querySelector('#mission-nav-indicator')!;
     this.completionModalEl = this.container.querySelector('#mission-completion-modal')!;
@@ -129,8 +157,7 @@ export class MissionUI {
       this.eventBus.on('mission:stateChanged', (snap) => {
         const showTestingActivity = snap.testingMode && Boolean(snap.testingActivityId);
         this.trackerEl.classList.toggle('hidden', snap.status === 'idle' && !showTestingActivity);
-        this.missionBadgeEl.textContent =
-          snap.status === 'campaign_complete' ? i18n.t('mission.badge.done') : `M0${snap.missionNumber}`;
+        this.missionBadgeEl.textContent = this.formatBadgeText(snap);
         this.missionTestPillEl.textContent = i18n.t('mission.badge.test');
         this.missionTestPillEl.classList.toggle('hidden', !snap.testingMode);
         this.missionTitleEl.textContent = snap.title;
@@ -177,8 +204,7 @@ export class MissionUI {
       i18n.onChange(() => {
         this.completionModalEl.setAttribute('aria-label', i18n.t('mission.modal.tag'));
         const snap = this.missions.getSnapshot();
-        this.missionBadgeEl.textContent =
-          snap.status === 'campaign_complete' ? i18n.t('mission.badge.done') : `M0${snap.missionNumber}`;
+        this.missionBadgeEl.textContent = this.formatBadgeText(snap);
         this.missionTestPillEl.textContent = i18n.t('mission.badge.test');
         this.missionTestPillEl.classList.toggle('hidden', !snap.testingMode);
         this.missionTitleEl.textContent = snap.title;
@@ -189,10 +215,15 @@ export class MissionUI {
           this.container.querySelector('#mission-complete-tag')!.textContent =
             i18n.t('mission.modal.tag');
           if (m) {
-            this.completionTitleEl.textContent = i18n.t('mission.modal.title', {
-              num: m.number,
-              title: i18n.t(m.titleKey ?? m.title),
-            });
+            const ord = getCampaignOrdinal(m.id, CAMPAIGN_MISSIONS) ?? snap.campaignOrdinal;
+            const localizedTitle = i18n.t(m.titleKey ?? m.title);
+            this.completionTitleEl.textContent =
+              ord !== null
+                ? i18n.t('mission.modal.title', { num: ord, title: localizedTitle })
+                : i18n.t('mission.modal.testTitle', {
+                    code: `M0${m.number}`,
+                    title: localizedTitle,
+                  });
             this.completionMsgEl.textContent = i18n.t(
               m.completionMessageKey ?? m.completionMessage,
             );

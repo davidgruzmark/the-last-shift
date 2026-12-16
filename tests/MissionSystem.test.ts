@@ -66,13 +66,14 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
     return { bus, dialogue, phone, collectibles, collision, interactions, mm, props, danny, maya, yossi };
   }
 
-  it('starts on M03, prevents out-of-order completion, and progresses cleanly through M03 -> M08 -> M05 -> M07', () => {
+  it('starts on mission-00 (Mission 1), prevents out-of-order completion, and progresses cleanly through mission-00 -> M03 -> M08 -> M05 -> M07', () => {
     const { dialogue, collectibles, mm, props, danny, maya, yossi } = setupCampaign();
 
     mm.startCampaign();
     expect(mm.getStatus()).toBe('active');
-    expect(mm.getActiveMission()?.id).toBe('mission-03');
-    expect(mm.getActiveObjective()?.id).toBe('m3-reach-showroom');
+    expect(mm.getActiveMission()?.id).toBe('mission-00');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(1);
+    expect(mm.getActiveObjective()?.id).toBe('m0-head-outside');
     while (dialogue.isActive()) dialogue.advance();
 
     // Verify Yossi patrols cleanly when idle
@@ -84,10 +85,26 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
     mm.notifyCameraInspected(3);
     mm.notifyInteract('m2-runaway-cart');
     mm.notifyInteract('m5-jpg-le-male-bottle');
-    expect(mm.getActiveObjective()?.id).toBe('m3-reach-showroom');
+    expect(mm.getActiveObjective()?.id).toBe('m0-head-outside');
     expect(collectibles.hasCollected('perfume-jpg-le-male')).toBe(false);
 
-    // --- MISSION 03 (Opening Mission, 2-of-3 clue gathering + hidden spoiler markers) ---
+    // --- MISSION 1 (mission-00: Suspicious Activity in the Parking Lot) ---
+    mm.update(0.016, new THREE.Vector3(21.0, 0, 28.5));
+    expect(mm.getActiveObjective()?.id).toBe('m0-question-suspects');
+    mm.notifyInteract('m0-suspects-question');
+    expect(mm.getActiveObjective()?.id).toBe('m0-stop-suspects');
+    mm.notifyInteract('m0-suspects-stopped');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getStatus()).toBe('completed_screen');
+    expect(mm.getSnapshot().money).toBe(250);
+
+    // --- MISSION 2 (mission-03: The Missing Watch, 2-of-3 clue gathering + hidden spoiler markers) ---
+    mm.continueAfterCompletion();
+    expect(mm.getActiveMission()?.id).toBe('mission-03');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(2);
+    expect(mm.getActiveObjective()?.id).toBe('m3-reach-showroom');
+    while (dialogue.isActive()) dialogue.advance();
+
     mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
       committedFloor: 2,
       onTransition: false,
@@ -129,15 +146,16 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
     while (dialogue.isActive()) dialogue.advance();
 
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(350);
+    expect(mm.getSnapshot().money).toBe(600);
     expect(collectibles.hasCollected('watch-rolex-daytona')).toBe(true);
     // Duplicate interact cannot grant extra money
     mm.notifyInteract('m3-missing-watch');
-    expect(mm.getSnapshot().money).toBe(350);
+    expect(mm.getSnapshot().money).toBe(600);
 
-    // --- MISSION 08 (Security Breach right after M03) ---
+    // --- MISSION 3 (mission-08: Security Breach right after M03) ---
     mm.continueAfterCompletion();
     expect(mm.getActiveMission()?.id).toBe('mission-08');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(3);
     while (dialogue.isActive()) dialogue.advance();
     mm.notifyCameraInspected(3);
     mm.notifyCameraInspected(1);
@@ -156,13 +174,14 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
     while (dialogue.isActive()) dialogue.advance();
 
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(1350);
+    expect(mm.getSnapshot().money).toBe(1600);
     expect(collectibles.hasCollected('security-commendation')).toBe(true);
 
-    // --- MISSION 05 (The Perfume Heist & Midnight Noir collection directly after M08; M04 removed) ---
+    // --- MISSION 4 (mission-05: The Perfume Heist & Midnight Noir collection directly after M08; M04 removed) ---
     mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('active');
     expect(mm.getActiveMission()?.id).toBe('mission-05');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(4);
     expect(mm.getActiveObjective()?.id).toBe('m5-reach-display');
 
     mm.update(0.016, WORLD_ANCHORS.showroom.m5Reach.position.clone(), {
@@ -212,16 +231,17 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
     while (dialogue.isActive()) dialogue.advance();
 
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(1950);
+    expect(mm.getSnapshot().money).toBe(2200);
     expect(collectibles.hasCollected('perfume-jpg-le-male')).toBe(true);
 
     // Duplicate notify cannot grant extra money
     mm.notifyInteract('m5-jpg-le-male-bottle');
-    expect(mm.getSnapshot().money).toBe(1950);
+    expect(mm.getSnapshot().money).toBe(2200);
 
     mm.continueAfterCompletion();
-    // M07 Steak Emergency starts seamlessly after M05 and finishes the active campaign
+    // MISSION 5 (mission-07: Steak Emergency starts seamlessly after M05 and finishes the active campaign)
     expect(mm.getActiveMission()?.id).toBe('mission-07');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(5);
     expect(mm.getStatus()).toBe('active');
     mm.update(0.016, WORLD_ANCHORS.restaurant.steakStation.position.clone(), {
       committedFloor: 2,
@@ -234,12 +254,13 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
     mm.notifyInteract('m7-steak-complete');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(2650);
+    expect(mm.getSnapshot().money).toBe(2900);
 
     mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('campaign_complete');
-    expect(mm.getSnapshot().money).toBe(2650);
+    expect(mm.getSnapshot().money).toBe(2900);
     expect(mm.getSnapshot().completedMissions).toEqual([
+      'mission-00',
       'mission-03',
       'mission-08',
       'mission-05',
@@ -301,7 +322,8 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
 
     // 3. M03: verify finding watch box early after 1 clue advances cleanly & clears Danny override
     const { dialogue, mm, danny } = setupCampaign();
-    mm.startCampaign(0);
+    mm.startCampaign(1);
+    while (dialogue.isActive()) dialogue.advance();
     mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
       committedFloor: 2,
       onTransition: false,

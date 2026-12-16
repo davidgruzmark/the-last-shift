@@ -38,7 +38,7 @@ describe('Phase 6.3.2 Perfume Collection (4/4) & Real-World 3D Bottles', () => {
     const heEntries = collection.getEntries();
     expect(heEntries).toHaveLength(4);
     expect(heEntries[0].rarityLabel.length).toBeGreaterThan(0);
-    expect(heEntries[0].acquisitionSource).toContain('משימה 05');
+    expect(heEntries[0].acquisitionSource).toContain('משימה 4');
   });
 
   it('unlocks all 4 perfumes without duplicates and keeps non-perfume rewards separate', () => {

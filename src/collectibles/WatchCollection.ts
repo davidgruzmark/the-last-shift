@@ -1,5 +1,6 @@
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
+import { getCampaignOrdinal } from '../missions/MissionDefinitions';
 import type { CollectibleManager } from './CollectibleManager';
 
 export type WatchRarity = 'Common' | 'Rare' | 'Epic' | 'Legendary';
@@ -9,6 +10,7 @@ export interface WatchDefinition {
   readonly nameKey: string;
   readonly descriptionKey: string;
   readonly sourceKey: string;
+  readonly sourceMissionId?: string;
   readonly flavorKey: string;
   readonly rarity: WatchRarity;
   readonly obtainableInBuild: boolean;
@@ -61,6 +63,7 @@ export const WATCH_CATALOG: readonly WatchDefinition[] = [
     nameKey: 'item.watch-rolex-daytona',
     descriptionKey: 'watch.rolex-daytona.desc',
     sourceKey: 'watch.rolex-daytona.source',
+    sourceMissionId: 'mission-03',
     flavorKey: 'watch.rolex-daytona.flavor',
     rarity: 'Legendary',
     obtainableInBuild: true,
@@ -83,15 +86,19 @@ export class WatchCollection {
   }
 
   getEntries(): WatchEntry[] {
-    return WATCH_CATALOG.map((def) => ({
-      ...def,
-      name: i18n.t(def.nameKey),
-      description: i18n.t(def.descriptionKey),
-      acquisitionSource: i18n.t(def.sourceKey),
-      flavorText: i18n.t(def.flavorKey),
-      rarityLabel: i18n.t(`rarity.${def.rarity}`),
-      collected: def.obtainableInBuild && this.collectibles.hasCollected(def.id),
-    }));
+    return WATCH_CATALOG.map((def) => {
+      const ord = def.sourceMissionId ? getCampaignOrdinal(def.sourceMissionId) : null;
+      return {
+        ...def,
+        name: i18n.t(def.nameKey),
+        description: i18n.t(def.descriptionKey),
+        acquisitionSource:
+          ord !== null ? i18n.t(def.sourceKey, { num: ord }) : i18n.t(def.sourceKey),
+        flavorText: i18n.t(def.flavorKey),
+        rarityLabel: i18n.t(`rarity.${def.rarity}`),
+        collected: def.obtainableInBuild && this.collectibles.hasCollected(def.id),
+      };
+    });
   }
 
   hasWatch(id: string): boolean {

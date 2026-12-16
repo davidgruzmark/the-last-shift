@@ -12,6 +12,99 @@ export const REMOVED_MISSION_IDS: ReadonlySet<string> = new Set(['mission-04']);
 
 export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
   {
+    id: 'mission-00',
+    number: 0,
+    title: 'SUSPICIOUS ACTIVITY',
+    titleKey: 'm0.title',
+    description:
+      'Start your shift and investigate a group dressed in black loitering around parked cars in the Parking Lot.',
+    descriptionKey: 'm0.desc',
+    openingPhoneMessage: {
+      sender: 'SHIFT MANAGER',
+      senderKey: 'speaker.SHIFT MANAGER',
+      text: 'Exterior cameras spotted three guys in black circling parked cars in the Parking Lot. Head out through the Main Entrance and check it out.',
+      textKey: 'm0.phone',
+    },
+    openingDialogue: {
+      title: 'Shift Start — Control Room',
+      titleKey: 'm0.openTitle',
+      lines: [
+        {
+          speaker: 'SHIFT MANAGER',
+          speakerKey: 'speaker.SHIFT MANAGER',
+          text: 'Morning, Kfir. Shift just started, and exterior cameras caught three guys in black hanging around parked cars in the Parking Lot.',
+          textKey: 'm0.open.1',
+        },
+        {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          text: 'Sounds shady already. I will head outside right now and check what they are up to.',
+          textKey: 'm0.open.2',
+        },
+        {
+          speaker: 'SHIFT MANAGER',
+          speakerKey: 'speaker.SHIFT MANAGER',
+          text: 'Good. Approach them calmly, ask what they want—and stay sharp if they try to bolt.',
+          textKey: 'm0.open.3',
+        },
+      ],
+    },
+    objectives: [
+      {
+        id: 'm0-head-outside',
+        type: 'reach_location',
+        title: 'Exit the Control Room and head out to the Parking Lot',
+        titleKey: 'm0.obj.outside',
+        targetPos: new THREE.Vector3(21.0, 0, 28.5),
+        floor: 1,
+        radius: 5.0,
+      },
+      {
+        id: 'm0-question-suspects',
+        type: 'interact',
+        title: 'Approach the group in black and question them ([E])',
+        titleKey: 'm0.obj.question',
+        targetId: 'm0-suspects-question',
+        targetPos: new THREE.Vector3(21.5, 0, 39.4),
+        floor: 1,
+        onCompleteEvent: 'm0_suspects_flee',
+      },
+      {
+        id: 'm0-stop-suspects',
+        type: 'interact',
+        title: 'Stop the fleeing suspects ([E] up close or draw pistol [1])',
+        titleKey: 'm0.obj.stop',
+        targetId: 'm0-suspects-stopped',
+        dynamicTargetKey: 'm0_suspects',
+        targetPos: new THREE.Vector3(21.5, 0, 39.4),
+        floor: 1,
+        completionDialogue: {
+          speaker: 'Kfir',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'All three stopped and held at the lot. Not sure who sent them, but they were not here for flat-pack shelves.',
+              textKey: 'm0.done.1',
+            },
+            {
+              speaker: 'SHIFT MANAGER',
+              speakerKey: 'speaker.SHIFT MANAGER',
+              text: 'Nice response, Kfir. Police are picking them up at the gate—head back inside, things are just heating up.',
+              textKey: 'm0.done.2',
+            },
+          ],
+        },
+      },
+    ],
+    reward: {
+      money: 250,
+    },
+    completionMessage: 'Parking Lot secured! Shift bonus earned ($250) — stand by for store calls.',
+    completionMessageKey: 'm0.complete',
+  },
+  {
     id: 'mission-01',
     number: 1,
     title: 'ANOTHER DAY AT IKEA',
@@ -1020,15 +1113,30 @@ export function getMissionById(id: string): MissionDefinition | undefined {
 
 /**
  * Active campaign progression order:
- * M03 The Missing Watch opens the shift, M08 Security Breach follows second, then M05 and M07.
+ * mission-00 (Suspicious Activity in the Parking Lot) opens the shift as Mission 1, followed by
+ * mission-03 (Mission 2), mission-08 (Mission 3), mission-05 (Mission 4), and mission-07 (Mission 5).
  * M01 (Cart Incident) & M02 (Warehouse Incident) remain preserved/excluded; M04 remains removed; M06 remains optional.
  */
 export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
+  MISSION_BY_ID.get('mission-00')!,
   MISSION_BY_ID.get('mission-03')!,
   MISSION_BY_ID.get('mission-08')!,
   MISSION_BY_ID.get('mission-05')!,
   MISSION_BY_ID.get('mission-07')!,
 ] as const;
+
+/**
+ * Authoritative 1-based player-facing campaign ordinal (Mission 1 .. Mission N)
+ * derived solely from the active campaign sequence. Returns null for archived or optional missions.
+ */
+export function getCampaignOrdinal(
+  missionId: string | null | undefined,
+  campaignMissions: readonly MissionDefinition[] = CAMPAIGN_MISSIONS,
+): number | null {
+  if (!missionId) return null;
+  const idx = campaignMissions.findIndex((m) => m.id === missionId);
+  return idx >= 0 ? idx + 1 : null;
+}
 
 export type MissionTestStatus =
   | 'campaign'
@@ -1056,10 +1164,24 @@ export interface MissionTestCatalogEntry {
 }
 
 /**
- * Complete catalog of missions M01–M09 exposed in the F3 Developer Mission Testing selector.
+ * Complete catalog of missions exposed in the F3 Developer Mission Testing selector.
  * Removed (M04) and unimplemented (M09) entries are intentionally flagged `playable: false`.
  */
 export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
+  {
+    id: 'mission-00',
+    number: 0,
+    titleKey: 'm0.title',
+    fallbackTitle: 'SUSPICIOUS ACTIVITY',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
+      floor: 1,
+      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
+    },
+  },
   {
     id: 'mission-01',
     number: 1,
@@ -1181,7 +1303,7 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
 /** Resolves the deterministic next playable mission ID for the F3 "Skip Current" testing control. */
 export function resolveNextSkipMissionId(currentMissionId: string | null): string {
   const activeOrder = CAMPAIGN_MISSIONS.map((m) => m.id);
-  if (activeOrder.length === 0) return 'mission-03';
+  if (activeOrder.length === 0) return 'mission-00';
   if (!currentMissionId || currentMissionId === 'mission-01' || currentMissionId === 'mission-02') {
     return activeOrder[0];
   }

@@ -46,8 +46,9 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     i18n.setLanguage('en');
   });
 
-  it('starts campaign with M03 -> M08 -> M05 -> M07, preserves M01/M02/M04 archived definitions, and migrates legacy saves', () => {
+  it('starts campaign with mission-00 -> M03 -> M08 -> M05 -> M07, preserves M01/M02/M04 archived definitions, and migrates legacy saves', () => {
     expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
+      'mission-00',
       'mission-03',
       'mission-08',
       'mission-05',
@@ -66,7 +67,7 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     const phone = new PhoneManager(bus, false);
     const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
 
-    // Legacy save pointing at skipped mission-02 transitions cleanly onto first incomplete active mission (M03)
+    // Legacy save pointing at skipped mission-02 transitions cleanly onto first incomplete active mission (mission-00)
     const restored = mm.restoreSaveState({
       version: SAVE_VERSION,
       missionIndex: 1,
@@ -80,7 +81,7 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
       savedAt: Date.now(),
     });
     expect(restored).toBe(true);
-    expect(mm.getActiveMission()?.id).toBe('mission-03');
+    expect(mm.getActiveMission()?.id).toBe('mission-00');
     expect(mm.getSnapshot().money).toBe(150);
   });
 

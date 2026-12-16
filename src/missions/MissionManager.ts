@@ -9,7 +9,12 @@ import type { NPCInteraction } from '../npcs/NPCInteraction';
 import type { FloorState } from '../player/PlayerController';
 import { CALL_SCENARIOS, type PhoneManager } from '../ui/PhoneManager';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
-import { ALL_CAMPAIGN_MISSIONS, REMOVED_MISSION_IDS } from './MissionDefinitions';
+import {
+  ALL_CAMPAIGN_MISSIONS,
+  CAMPAIGN_MISSIONS,
+  getCampaignOrdinal,
+  REMOVED_MISSION_IDS,
+} from './MissionDefinitions';
 import type {
   InvestigationState,
   MissionDefinition,
@@ -22,6 +27,7 @@ export type ControlRoomLockState = 'none' | 'required' | 'secured';
 export interface MissionSnapshot {
   missionId: string | null;
   missionNumber: number;
+  campaignOrdinal: number | null;
   title: string;
   objectiveTitle: string;
   progressText: string;
@@ -187,7 +193,10 @@ export class MissionManager {
     return out;
   }
 
-  exportSaveState(extra?: { m8NeutralizedIntruders?: string[] }): Omit<CampaignSaveData, 'version' | 'savedAt'> {
+  exportSaveState(extra?: {
+    m0StoppedSuspects?: string[];
+    m8NeutralizedIntruders?: string[];
+  }): Omit<CampaignSaveData, 'version' | 'savedAt'> {
     if (this.testingMode && this.savedCampaignBeforeTest) {
       const { version: _v, savedAt: _s, ...preserved } = this.savedCampaignBeforeTest;
       return preserved;
@@ -201,6 +210,7 @@ export class MissionManager {
       completedMissions: Array.from(this.completedMissionIds),
       completedSubTargets: Array.from(this.completedSubTargets),
       rewardItemIds: Array.from(this.grantedRewardItemIds),
+      m0StoppedSuspects: extra?.m0StoppedSuspects ?? [],
       m8NeutralizedIntruders: extra?.m8NeutralizedIntruders ?? [],
       controlRoomLockState: this.controlRoomLockState,
     };
@@ -222,16 +232,42 @@ export class MissionManager {
       }
     }
 
-    let resolvedIdx =
-      data.activeMissionId !== undefined
+    const hasUntouchedZeroProgressLegacyStart =
+      this.missions[0]?.id === 'mission-00' &&
+      data.activeMissionId !== 'mission-00' &&
+      data.status === 'active' &&
+      data.objectiveIndex === 0 &&
+      data.money === 0 &&
+      data.completedMissions.length === 0 &&
+      data.completedSubTargets.length === 0 &&
+      data.rewardItemIds.length === 0 &&
+      (data.m0StoppedSuspects?.length ?? 0) === 0 &&
+      (data.m8NeutralizedIntruders?.length ?? 0) === 0;
+
+    let resolvedIdx = hasUntouchedZeroProgressLegacyStart
+      ? 0
+      : data.activeMissionId !== undefined
         ? this.missions.findIndex((m) => m.id === data.activeMissionId)
         : Math.max(0, Math.min(data.missionIndex, this.missions.length - 1));
 
-    let resetObj = false;
+    let resetObj = hasUntouchedZeroProgressLegacyStart;
     let allActiveCompleted = false;
     if (resolvedIdx < 0) {
-      // Legacy save pointed to an excluded/removed mission (e.g., M01, M02, M04) -> advance cleanly to first incomplete active mission
-      const nextActiveIdx = this.missions.findIndex((m) => !this.completedMissionIds.has(m.id));
+      // Legacy save pointed to an excluded/removed mission (e.g., M01, M02, M04) ->
+      // advance strictly past the highest already-completed active mission without replaying prior tiers.
+      let highestCompletedIdx = -1;
+      for (let i = 0; i < this.missions.length; i++) {
+        if (this.completedMissionIds.has(this.missions[i].id)) {
+          highestCompletedIdx = i;
+        }
+      }
+      let nextActiveIdx = -1;
+      for (let i = highestCompletedIdx + 1; i < this.missions.length; i++) {
+        if (!this.completedMissionIds.has(this.missions[i].id)) {
+          nextActiveIdx = i;
+          break;
+        }
+      }
       if (nextActiveIdx >= 0) {
         resolvedIdx = nextActiveIdx;
       } else {
@@ -272,10 +308,11 @@ export class MissionManager {
         ? 'active'
         : data.status;
 
-    // Ensure if save captured a completion modal open cleanly at reload, we advance or show cleanly
+    // Ensure if save captured a completion modal open cleanly at reload, we advance to next incomplete mission
     if (this.status === 'completed_screen') {
-      if (this.missionIndex + 1 < this.missions.length) {
-        this.missionIndex += 1;
+      const nextIdx = this.findNextUncompletedMissionIndex(this.missionIndex + 1);
+      if (nextIdx >= 0) {
+        this.missionIndex = nextIdx;
         this.objectiveIndex = 0;
         this.completedSubTargets.clear();
         this.status = 'active';
@@ -491,6 +528,23 @@ export class MissionManager {
     return obj.targetPos ?? null;
   }
 
+  private resolveCampaignOrdinal(missionId: string | null | undefined): number | null {
+    if (!missionId) return null;
+    return (
+      getCampaignOrdinal(missionId, CAMPAIGN_MISSIONS) ??
+      (!this.testingMode ? getCampaignOrdinal(missionId, this.missions) : null)
+    );
+  }
+
+  private findNextUncompletedMissionIndex(startFrom: number): number {
+    for (let i = Math.max(0, startFrom); i < this.missions.length; i++) {
+      if (!this.completedMissionIds.has(this.missions[i].id)) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
   getSnapshot(): MissionSnapshot {
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
@@ -524,6 +578,7 @@ export class MissionManager {
     return {
       missionId: mission?.id ?? (this.testingMode ? this.testingActivityId : null),
       missionNumber: mission?.number ?? (testingM6 ? 6 : 0),
+      campaignOrdinal: this.resolveCampaignOrdinal(mission?.id),
       title:
         this.status === 'campaign_complete'
           ? i18n.t('mission.campaignComplete.title')
@@ -750,6 +805,20 @@ export class MissionManager {
       return;
     }
 
+    // Opening Mission 1 (mission-00): approaching & questioning suspects directly skips reach trigger seamlessly
+    if (
+      mission.id === 'mission-00' &&
+      targetId === 'm0-suspects-question' &&
+      obj.id === 'm0-head-outside'
+    ) {
+      const qIdx = mission.objectives.findIndex((o) => o.id === 'm0-question-suspects');
+      if (qIdx >= 0) {
+        this.objectiveIndex = qIdx;
+        this.completeCurrentObjective();
+      }
+      return;
+    }
+
     // Investigative discovery in Mission 03: finding a physical clue early skips remaining interviews
     if (mission.id === 'mission-03') {
       if (targetId === 'm3-watch-box-clue' && obj.id === 'm3-gather-clues') {
@@ -829,8 +898,8 @@ export class MissionManager {
       return;
     }
 
-    const nextIndex = this.missionIndex + 1;
-    if (nextIndex < this.missions.length) {
+    const nextIndex = this.findNextUncompletedMissionIndex(this.missionIndex + 1);
+    if (nextIndex >= 0) {
       this.activateMission(nextIndex);
     } else {
       this.status = 'campaign_complete';
@@ -891,9 +960,13 @@ export class MissionManager {
       );
     }
 
+    const ordinal = this.resolveCampaignOrdinal(mission.id);
     this.eventBus.emit('mission:notification', {
       kind: 'started',
-      title: i18n.t('mission.banner.started', { num: mission.number }),
+      title:
+        ordinal !== null
+          ? i18n.t('mission.banner.started', { num: ordinal })
+          : i18n.t('mission.banner.testStarted', { code: `M0${mission.number}` }),
       subtitle: this.localize(mission.titleKey, mission.title),
     });
   }
@@ -1078,18 +1151,26 @@ export class MissionManager {
       this.phone.deliverFriendsMilestone('m8-complete');
     }
 
-    const isCampaignEnd = this.testingMode || this.missionIndex + 1 >= this.missions.length;
+    const hasRemaining = this.findNextUncompletedMissionIndex(this.missionIndex + 1) >= 0;
+    const isCampaignEnd = this.testingMode || !hasRemaining;
+    const ordinal = this.resolveCampaignOrdinal(mission.id);
     this.status = 'completed_screen';
 
     this.eventBus.emit('mission:notification', {
       kind: 'completed',
-      title: i18n.t('mission.banner.completed', { num: mission.number }),
+      title:
+        ordinal !== null
+          ? i18n.t('mission.banner.completed', { num: ordinal })
+          : i18n.t('mission.banner.testCompleted', { code: `M0${mission.number}` }),
       subtitle: missionTitle,
     });
 
     this.eventBus.emit('mission:completionModal', {
       open: true,
-      title: i18n.t('mission.modal.title', { num: mission.number, title: missionTitle }),
+      title:
+        ordinal !== null
+          ? i18n.t('mission.modal.title', { num: ordinal, title: missionTitle })
+          : i18n.t('mission.modal.testTitle', { code: `M0${mission.number}`, title: missionTitle }),
       message: completionMsg,
       moneyReward: mission.reward.money,
       itemReward: itemName,

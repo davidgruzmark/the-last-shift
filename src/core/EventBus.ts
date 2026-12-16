@@ -87,6 +87,7 @@ export interface GameEvents {
   'mission:stateChanged': {
     missionId: string | null;
     missionNumber: number;
+    campaignOrdinal: number | null;
     title: string;
     objectiveTitle: string;
     progressText: string;

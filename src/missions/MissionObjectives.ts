@@ -12,6 +12,7 @@ export type ObjectiveType =
   | 'complete_minigame';
 
 export type DynamicTargetKey =
+  | 'm0_suspects'
   | 'm2_cart'
   | 'm2_clipboard'
   | 'm4_forklift'

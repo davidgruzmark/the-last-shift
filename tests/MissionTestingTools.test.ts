@@ -141,14 +141,15 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     i18n.setLanguage('en');
   });
 
-  it('starts a new campaign directly on M03, excludes M01/M02/M04 without renumbering IDs, and keeps M06 optional', () => {
+  it('starts a new campaign directly on mission-00 (Mission 1), excludes M01/M02/M04 without renumbering IDs, and keeps M06 optional', () => {
     expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
+      'mission-00',
       'mission-03',
       'mission-08',
       'mission-05',
       'mission-07',
     ]);
-    expect(CAMPAIGN_MISSIONS.map((m) => m.number)).toEqual([3, 8, 5, 7]);
+    expect(CAMPAIGN_MISSIONS.map((m) => m.number)).toEqual([0, 3, 8, 5, 7]);
     expect(SKIPPED_MISSION_IDS.has('mission-01')).toBe(true);
     expect(SKIPPED_MISSION_IDS.has('mission-02')).toBe(true);
     expect(SKIPPED_MISSION_IDS.has('mission-04')).toBe(true);
@@ -160,7 +161,7 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     expect(ARCHIVED_M02_MISSION.number).toBe(2);
     expect(ARCHIVED_M04_MISSION.number).toBe(4);
 
-    // Fresh campaign launches M03 with zero dependency on M01/M02
+    // Fresh campaign launches mission-00 (Mission 1) with zero dependency on M01/M02
     const bus = new EventBus<GameEvents>();
     const dialogue = new DialogueManager(bus);
     const phone = new PhoneManager(bus, false);
@@ -169,12 +170,13 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
 
     mm.startCampaign(0);
     const snap = mm.getSnapshot();
-    expect(snap.missionId).toBe('mission-03');
-    expect(snap.missionNumber).toBe(3);
+    expect(snap.missionId).toBe('mission-00');
+    expect(snap.missionNumber).toBe(0);
+    expect(snap.campaignOrdinal).toBe(1);
     expect(snap.testingMode).toBe(false);
-    expect(mm.getActiveObjective()?.id).toBe('m3-reach-showroom');
+    expect(mm.getActiveObjective()?.id).toBe('m0-head-outside');
     expect(mm.getControlRoomLockState()).toBe('none');
-    expect(phone.getMessages('work').some((m) => m.textKey === 'm3.phone')).toBe(true);
+    expect(phone.getMessages('work').some((m) => m.textKey === 'm0.phone')).toBe(true);
   });
 
   it('migrates partial/completed M01, M02, and M04 legacy saves cleanly without soft-locking Control Room lock', () => {
@@ -182,7 +184,7 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     const dialogue = new DialogueManager(bus);
     const phone = new PhoneManager(bus, false);
 
-    // 1. Legacy partial M01 save with controlRoomLockState === 'required' must clear lock state on M03 migration
+    // 1. Legacy partial M01 save with controlRoomLockState === 'required' must clear lock state on mission-00 migration
     const c1 = new CollectibleManager(bus);
     const mm1 = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, c1);
     expect(
@@ -200,11 +202,11 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
         savedAt: Date.now(),
       }),
     ).toBe(true);
-    expect(mm1.getActiveMission()?.id).toBe('mission-03');
-    expect(mm1.getActiveObjective()?.id).toBe('m3-reach-showroom');
+    expect(mm1.getActiveMission()?.id).toBe('mission-00');
+    expect(mm1.getActiveObjective()?.id).toBe('m0-head-outside');
     expect(mm1.getControlRoomLockState()).toBe('none');
 
-    // 2. Legacy M02 save with golden-wrench reward item migrates cleanly onto M03 and preserves reward name
+    // 2. Legacy M02 save with golden-wrench reward item migrates cleanly onto mission-00 without marking M01 active-completed
     const c2 = new CollectibleManager(bus);
     const mm2 = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, c2);
     mm2.restoreSaveState({
@@ -219,8 +221,9 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       rewardItemIds: ['golden-wrench'],
       savedAt: Date.now(),
     });
-    expect(mm2.getActiveMission()?.id).toBe('mission-03');
+    expect(mm2.getActiveMission()?.id).toBe('mission-00');
     expect(mm2.getSnapshot().money).toBe(400);
+    expect(mm2.hasCompletedMission('mission-01')).toBe(false);
     expect(c2.hasCollected('golden-wrench')).toBe(true);
 
     // 3. Legacy M04 save with completed M03 & M08 migrates onto M05 preserving prior completions & rewards
@@ -244,8 +247,9 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     expect(c3.hasCollected('warehouse-hero-badge')).toBe(true);
   });
 
-  it('exposes accurate M01–M09 status catalog, disables M04 & M09, and ensures every playable spawn is collision-clear', () => {
+  it('exposes accurate mission-00 & M01–M09 status catalog, disables M04 & M09, and ensures every playable spawn is collision-clear', () => {
     expect(MISSION_TEST_CATALOG.map((e) => e.id)).toEqual([
+      'mission-00',
       'mission-01',
       'mission-02',
       'mission-03',
@@ -311,11 +315,11 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     bus.on('mission:scriptEvent', ({ eventId }) => props.handleScriptEvent(eventId));
     mm.setOnStatePersist(() => saveManager.save(mm.exportSaveState()));
 
-    // Normal campaign starts on M03 objective 0 and writes initial normal save
+    // Normal campaign starts on mission-00 objective 0 and writes initial normal save
     mm.startCampaign(0);
     mm.notifyInteract('noop'); // initial save via activateMission already persisted
     const baselineSave = saveManager.load()!;
-    expect(baselineSave.activeMissionId).toBe('mission-03');
+    expect(baselineSave.activeMissionId).toBe('mission-00');
     expect(baselineSave.objectiveIndex).toBe(0);
     expect(baselineSave.completedMissions).toEqual([]);
 
@@ -326,7 +330,15 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     expect(mm.isTestingMode()).toBe(false);
 
     // Every playable story mission launches cleanly without completing predecessors
-    const playableStoryIds = ['mission-01', 'mission-02', 'mission-03', 'mission-05', 'mission-07', 'mission-08'];
+    const playableStoryIds = [
+      'mission-00',
+      'mission-01',
+      'mission-02',
+      'mission-03',
+      'mission-05',
+      'mission-07',
+      'mission-08',
+    ];
     for (const id of playableStoryIds) {
       const def = getMissionById(id)!;
       expect(mm.startTestMission(def)).toBe(true);
@@ -335,6 +347,7 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       expect(mm.isTestingMode()).toBe(true);
       expect(mm.getActiveMission()?.id).toBe(id);
       expect(mm.getActiveObjective()?.id).toBe(def.objectives[0].id);
+      expect(mm.hasCompletedMission('mission-00')).toBe(false);
       expect(mm.hasCompletedMission('mission-03')).toBe(false);
     }
 
@@ -375,26 +388,28 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     expect(mm.isTestingMode()).toBe(true);
     expect(mm.getTestingActivityId()).toBe('mission-06');
     expect(mm.getSnapshot().missionNumber).toBe(6);
+    expect(mm.getSnapshot().campaignOrdinal).toBeNull();
 
-    // Exit testing mode -> restores normal campaign M03 & revokes temporary test rewards
+    // Exit testing mode -> restores normal campaign mission-00 & revokes temporary test rewards
     const restoredCampaign = mm.exitTestingMode();
     phone.restoreSnapshot(preTestPhoneSnap);
-    expect(restoredCampaign?.activeMissionId).toBe('mission-03');
+    expect(restoredCampaign?.activeMissionId).toBe('mission-00');
     expect(mm.isTestingMode()).toBe(false);
-    expect(mm.getActiveMission()?.id).toBe('mission-03');
-    expect(mm.getActiveObjective()?.id).toBe('m3-reach-showroom');
+    expect(mm.getActiveMission()?.id).toBe('mission-00');
+    expect(mm.getActiveObjective()?.id).toBe('m0-head-outside');
     expect(mm.getSnapshot().money).toBe(0);
     expect(collectibles.hasCollected('security-commendation')).toBe(false);
     expect(saveSpy).not.toHaveBeenCalled();
 
-    // Verify deterministic skip sequence
-    expect(resolveNextSkipMissionId('mission-01')).toBe('mission-03');
-    expect(resolveNextSkipMissionId('mission-02')).toBe('mission-03');
+    // Verify deterministic skip sequence across new campaign order
+    expect(resolveNextSkipMissionId('mission-00')).toBe('mission-03');
+    expect(resolveNextSkipMissionId('mission-01')).toBe('mission-00');
+    expect(resolveNextSkipMissionId('mission-02')).toBe('mission-00');
     expect(resolveNextSkipMissionId('mission-03')).toBe('mission-08');
     expect(resolveNextSkipMissionId('mission-08')).toBe('mission-05');
     expect(resolveNextSkipMissionId('mission-05')).toBe('mission-07');
     expect(resolveNextSkipMissionId('mission-06')).toBe('mission-07');
-    expect(resolveNextSkipMissionId('mission-07')).toBe('mission-03');
+    expect(resolveNextSkipMissionId('mission-07')).toBe('mission-00');
   });
 
   it('renders F3 Debug Overlay MISSION TESTING controls with M04/M09 disabled, preserves selection, and emits debug actions in EN/HE', () => {
@@ -423,6 +438,8 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       const hudContainer = (hud as unknown as { container: MockDomElement }).container;
       expect(hudContainer.innerHTML).toContain('id="debug-mission-testing"');
       expect(hudContainer.innerHTML).toContain('MISSION TESTING');
+      expect(hudContainer.innerHTML).toContain('value="mission-00"');
+      expect(hudContainer.innerHTML).toContain('Mission 1 (mission-00)');
       expect(hudContainer.innerHTML).toContain('value="mission-01"');
       expect(hudContainer.innerHTML).toContain('value="mission-02"');
       expect(hudContainer.innerHTML).toContain('value="mission-03"');
@@ -452,6 +469,7 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       state.debugVisible = true;
       state.activeMissionId = 'mission-03';
       state.activeMissionNumber = 3;
+      state.activeCampaignOrdinal = 2;
       state.activeMissionTitle = 'THE MISSING WATCH';
       state.missionTestingMode = false;
       hud.update(state);
@@ -483,6 +501,7 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       state.missionTestingMode = true;
       state.activeMissionId = 'mission-08';
       state.activeMissionNumber = 8;
+      state.activeCampaignOrdinal = 3;
       state.activeMissionTitle = 'SECURITY BREACH';
       hud.update(state);
       expect(modePill.textContent).toBe('TESTING MODE (UNSAVED)');

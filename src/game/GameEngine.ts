@@ -35,6 +35,7 @@ import {
 import { MissionManager } from '../missions/MissionManager';
 import { MissionPropsController } from '../missions/MissionPropsController';
 import { ObjectiveMarker } from '../missions/ObjectiveMarker';
+import { ParkingLotIntroSystem } from '../missions/ParkingLotIntroSystem';
 import { ControlRoomStaffingSystem } from '../npcs/ControlRoomStaffingSystem';
 import { CustomerAISystem } from '../npcs/CustomerAI';
 import { FootballMiniGame, FOOTBALL_PITCH_BOUNDS } from '../minigames/FootballMiniGame';
@@ -117,6 +118,7 @@ export class GameEngine {
   private readonly missionManager: MissionManager;
   private readonly missionProps: MissionPropsController;
   private readonly breachSystem: BreachIntruderSystem;
+  private readonly parkingIntroSystem: ParkingLotIntroSystem;
   private readonly objectiveMarker = new ObjectiveMarker();
   private readonly surveillance = new SurveillanceCameraSystem();
   private readonly staffingSystem: ControlRoomStaffingSystem;
@@ -142,6 +144,7 @@ export class GameEngine {
     playerPosition: THREE.Vector3;
     playerFacingYaw: number;
     collectedIds: Set<string>;
+    m0StoppedSuspects: string[];
     m8NeutralizedIntruders: string[];
     phoneSnapshot: PhoneSnapshot;
     footballFirstWinGranted: boolean;
@@ -253,6 +256,10 @@ export class GameEngine {
     );
     this.scene.add(this.collectionProps.group);
 
+    this.dynamicProps = new DynamicPropSystem(this.collision);
+    this.dynamicProps.populateParkingLotProps(this.worldManager.palette);
+    this.scene.add(this.dynamicProps.group);
+
     // Initialize Phase 4 Mission System, 3D Markers & Scripted Mission Props
     this.missionManager = new MissionManager(
       CAMPAIGN_MISSIONS,
@@ -277,8 +284,22 @@ export class GameEngine {
       this.collision,
       () => this.persistCampaignState(),
     );
+    this.parkingIntroSystem = new ParkingLotIntroSystem({
+      missions: this.missionManager,
+      dialogue: this.dialogue,
+      palette: this.worldManager.palette,
+      interactions: this.interactions,
+      collision: this.collision,
+      dynamicProps: this.dynamicProps,
+      onNotice: (msg) => this.hud.showVehicleNotice(msg),
+      onSuspectStateChange: () => this.persistCampaignState(),
+    });
     this.missionManager.setDynamicMarkerResolver(
       (obj) =>
+        this.parkingIntroSystem.getActiveTargetPosition(
+          obj.dynamicTargetKey ?? '',
+          this.playerController?.position,
+        ) ??
         this.breachSystem.getActiveTargetPosition(obj.dynamicTargetKey ?? '') ??
         this.missionProps.getDynamicMarkerPosition(obj),
     );
@@ -287,11 +308,14 @@ export class GameEngine {
     );
     this.missionManager.setDynamicStatusTextGetter(
       (key) =>
-        this.breachSystem.getStatusText(key) ?? this.missionProps.getDynamicStatusText(key),
+        this.parkingIntroSystem.getStatusText(key) ??
+        this.breachSystem.getStatusText(key) ??
+        this.missionProps.getDynamicStatusText(key),
     );
     this.missionManager.setOnStatePersist(() => this.persistCampaignState());
     this.scene.add(this.missionProps.group);
     this.scene.add(this.breachSystem.group);
+    this.scene.add(this.parkingIntroSystem.group);
     this.scene.add(this.objectiveMarker.group);
 
     this.footballMiniGame = new FootballMiniGame(
@@ -358,10 +382,6 @@ export class GameEngine {
       bodyMat: mazdaBlueMat,
     });
     this.scene.add(kfirCar.rig.root);
-
-    this.dynamicProps = new DynamicPropSystem(this.collision);
-    this.dynamicProps.populateParkingLotProps(this.worldManager.palette);
-    this.scene.add(this.dynamicProps.group);
 
     this.thirdPersonCamera = new ThirdPersonCamera(
       container.clientWidth / Math.max(1, container.clientHeight),
@@ -445,7 +465,7 @@ export class GameEngine {
         const idx = CAMPAIGN_MISSIONS.findIndex((m) => m.id === 'mission-07');
         return idx >= 0 ? idx : 0;
       }
-      if (Number.isInteger(qaMissionRaw) && qaMissionRaw >= 1 && qaMissionRaw <= 8) {
+      if (Number.isInteger(qaMissionRaw) && qaMissionRaw >= 0 && qaMissionRaw <= 8) {
         const targetId = `mission-0${qaMissionRaw}`;
         const idx = CAMPAIGN_MISSIONS.findIndex((m) => m.id === targetId);
         if (idx >= 0) return idx;
@@ -464,6 +484,7 @@ export class GameEngine {
     } else {
       const saved = this.saveManager.load();
       if (saved && this.missionManager.restoreSaveState(saved)) {
+        this.parkingIntroSystem.restoreStoppedIds(saved.m0StoppedSuspects ?? []);
         this.breachSystem.restoreNeutralizedIds(saved.m8NeutralizedIntruders ?? []);
       } else {
         this.missionManager.startCampaign(0);
@@ -501,11 +522,13 @@ export class GameEngine {
       this.playerController.position.set(14.0, 0, 36.4);
       this.playerController.facingYaw = Math.PI;
     }
+    this.parkingIntroSystem.update(0.016, this.playerController.position);
     if (qaM6 || qaStair || qaMor || qaDavid || qaLior || qaSteak || qaF3 || qaCar) {
       this.playerController.update(0.016, IDLE_INPUT, this.thirdPersonCamera.getYaw());
       this.thirdPersonCamera.update(10, this.playerController.position, IDLE_INPUT);
       this.syncVisuals(0);
     }
+    this.updateContextualTutorialHint();
     this.phone.deliverFriendsMilestone('shift-start');
   }
 
@@ -561,10 +584,13 @@ export class GameEngine {
         this.footballMiniGame.leaveMatch();
       }
       this.saveManager.clear();
+      this.parkingIntroSystem.reset();
       this.breachSystem.reset();
       this.controlRoomUnlockedOutsideTimer = 0;
       this.missionManager.resetCampaign();
       this.missionProps.resetRuntimeState();
+      this.parkingIntroSystem.update(0.016, this.playerController.position);
+      this.updateContextualTutorialHint();
       this.hud.showVehicleNotice(i18n.t('settings.saveResetNotice'));
     });
 
@@ -633,20 +659,24 @@ export class GameEngine {
       const snap = this.missionManager.getSnapshot();
       this.state.activeMissionId = snap.missionId;
       this.state.activeMissionNumber = snap.missionNumber;
+      this.state.activeCampaignOrdinal = snap.campaignOrdinal;
       this.state.activeMissionTitle = snap.title;
       this.state.activeObjectiveTitle = snap.objectiveTitle;
       this.state.missionTestingMode = snap.testingMode;
       this.state.activeTestActivityId = snap.testingActivityId;
+      this.updateContextualTutorialHint();
     });
 
     this.eventBus.on('mission:scriptEvent', ({ eventId }) => {
       this.missionProps.handleScriptEvent(eventId);
+      this.parkingIntroSystem.handleScriptEvent(eventId);
     });
 
     this.eventBus.on('mission:stateChanged', (snap) => {
       this.state.money = snap.money;
       this.state.activeMissionId = snap.missionId;
       this.state.activeMissionNumber = snap.missionNumber;
+      this.state.activeCampaignOrdinal = snap.campaignOrdinal;
       this.state.activeMissionTitle = snap.title;
       this.state.activeObjectiveTitle = snap.objectiveTitle;
       this.state.completedMissions = snap.completedMissions;
@@ -654,6 +684,7 @@ export class GameEngine {
       this.state.activeTestActivityId = snap.testingActivityId;
       this.objectiveMarker.setTarget(this.missionManager.getCurrentMarkerPosition());
       this.syncOverlayState();
+      this.updateContextualTutorialHint();
     });
 
     this.eventBus.on('mission:completionModal', () => this.syncOverlayState());
@@ -782,7 +813,11 @@ export class GameEngine {
           muzzlePos,
           this.npcs,
           this.dynamicProps,
-          [...this.missionProps.getShootableTargets(), ...this.breachSystem.getShootableTargets()],
+          [
+            ...this.missionProps.getShootableTargets(),
+            ...this.breachSystem.getShootableTargets(),
+            ...this.parkingIntroSystem.getShootableTargets(),
+          ],
         );
         if (hit.hitType === 'target' || hit.hitType === 'npc' || hit.hitType === 'prop') {
           this.weaponController.notifyHitTarget();
@@ -923,6 +958,7 @@ export class GameEngine {
         this.input.clearKeys();
         this.input.releasePointerLock();
       }
+      this.updateContextualTutorialHint();
     }
   }
 
@@ -980,9 +1016,10 @@ export class GameEngine {
       const worldDt = PHYSICS_STEP * worldScale;
       const playerDt = PHYSICS_STEP * playerScale;
 
-      // Advance moving mission obstacles/colliders, M08 Security Breach actors, Control Room guards & escalators
+      // Advance moving mission obstacles/colliders, M00 suspects, M08 Security Breach actors, Control Room guards & escalators
       this.missionProps.update(worldDt, this.playerController.position);
       this.breachSystem.update(worldDt, this.playerController.position);
+      this.parkingIntroSystem.update(worldDt, this.playerController.position);
       this.staffingSystem.update(worldDt);
       this.worldManager.update(worldDt);
       this.footballMiniGame.update(
@@ -1149,6 +1186,7 @@ export class GameEngine {
       ),
     );
 
+    this.updateContextualTutorialHint();
     this.syncVisuals(rawDt * playerScale);
     this.worldManager.updateAtmosphere(rawDt, this.state.currentZone, this.scene);
 
@@ -1237,6 +1275,7 @@ export class GameEngine {
       playerPosition: this.playerController.position.clone(),
       playerFacingYaw: this.playerController.facingYaw,
       collectedIds: new Set(this.collectibles.getCollectedIds()),
+      m0StoppedSuspects: this.parkingIntroSystem.getStoppedIds(),
       m8NeutralizedIntruders: this.breachSystem.getNeutralizedIds(),
       phoneSnapshot: this.phone.exportSnapshot(),
       footballFirstWinGranted: this.footballMiniGame.getFirstWinRewardGranted(),
@@ -1267,6 +1306,7 @@ export class GameEngine {
     }
 
     this.controlRoomUnlockedOutsideTimer = 0;
+    this.parkingIntroSystem.reset();
     this.breachSystem.reset();
     this.missionProps.resetRuntimeState();
 
@@ -1311,6 +1351,7 @@ export class GameEngine {
       this.playerController.update(0.016, IDLE_INPUT, this.thirdPersonCamera.getYaw());
       this.thirdPersonCamera.update(10, this.playerController.position, IDLE_INPUT);
       this.syncOverlayState();
+      this.updateContextualTutorialHint();
       this.syncVisuals(0);
       return true;
     }
@@ -1331,9 +1372,11 @@ export class GameEngine {
 
     this.missionProps.update(0.016, this.playerController.position);
     this.breachSystem.update(0.016, this.playerController.position);
+    this.parkingIntroSystem.update(0.016, this.playerController.position);
     this.playerController.update(0.016, IDLE_INPUT, this.thirdPersonCamera.getYaw());
     this.thirdPersonCamera.update(10, this.playerController.position, IDLE_INPUT);
     this.syncOverlayState();
+    this.updateContextualTutorialHint();
     this.syncVisuals(0);
     return true;
   }
@@ -1353,7 +1396,7 @@ export class GameEngine {
       this.missionManager.getActiveMission()?.id ??
       this.state.activeMissionId ??
       CAMPAIGN_MISSIONS[0]?.id ??
-      'mission-03';
+      'mission-00';
     this.launchTestMissionById(currentId);
   }
 
@@ -1386,6 +1429,7 @@ export class GameEngine {
     }
 
     this.controlRoomUnlockedOutsideTimer = 0;
+    this.parkingIntroSystem.reset();
     this.breachSystem.reset();
     this.missionProps.resetRuntimeState();
 
@@ -1400,6 +1444,7 @@ export class GameEngine {
 
     this.missionManager.exitTestingMode();
     if (snap) {
+      this.parkingIntroSystem.restoreStoppedIds(snap.m0StoppedSuspects);
       this.breachSystem.restoreNeutralizedIds(snap.m8NeutralizedIntruders);
       this.playerController.position.copy(snap.playerPosition);
       this.playerController.velocity.set(0, 0, 0);
@@ -1416,16 +1461,42 @@ export class GameEngine {
 
     this.missionProps.update(0.016, this.playerController.position);
     this.breachSystem.update(0.016, this.playerController.position);
+    this.parkingIntroSystem.update(0.016, this.playerController.position);
     this.playerController.update(0.016, IDLE_INPUT, this.thirdPersonCamera.getYaw());
     this.thirdPersonCamera.update(10, this.playerController.position, IDLE_INPUT);
     this.syncOverlayState();
+    this.updateContextualTutorialHint();
     this.syncVisuals(0);
+  }
+
+  private updateContextualTutorialHint(): void {
+    const mission = this.missionManager.getActiveMission();
+    const status = this.missionManager.getStatus();
+    if (
+      status !== 'active' ||
+      mission?.id !== 'mission-00' ||
+      this.state.activeOverlay !== 'none'
+    ) {
+      this.missionUI.setTutorialHint(null);
+      return;
+    }
+    const objId = this.missionManager.getActiveObjective()?.id;
+    if (objId === 'm0-stop-suspects') {
+      this.missionUI.setTutorialHint(i18n.t('m0.tut.encounter'));
+    } else if (objId === 'm0-question-suspects' || this.playerController.position.x >= 8.2) {
+      this.missionUI.setTutorialHint(i18n.t('m0.tut.sprint'));
+    } else if (objId === 'm0-head-outside') {
+      this.missionUI.setTutorialHint(i18n.t('m0.tut.basics'));
+    } else {
+      this.missionUI.setTutorialHint(null);
+    }
   }
 
   private persistCampaignState(): void {
     if (this.isQaSession || this.missionManager.isTestingMode()) return;
     this.saveManager.save(
       this.missionManager.exportSaveState({
+        m0StoppedSuspects: this.parkingIntroSystem.getStoppedIds(),
         m8NeutralizedIntruders: this.breachSystem.getNeutralizedIds(),
       }),
     );

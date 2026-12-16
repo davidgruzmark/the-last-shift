@@ -1,6 +1,7 @@
 import type { PerfumeVariant } from '../assets/collectibles/PerfumeBottleModel';
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
+import { getCampaignOrdinal } from '../missions/MissionDefinitions';
 import type { CollectibleManager } from './CollectibleManager';
 
 export type PerfumeRarity = 'Rare' | 'Signature Rare' | 'Epic' | 'Legendary';
@@ -11,6 +12,7 @@ export interface PerfumeDefinition {
   readonly nameKey: string;
   readonly descriptionKey: string;
   readonly sourceKey: string;
+  readonly sourceMissionId?: string;
   readonly flavorKey: string;
   readonly rarity: PerfumeRarity;
   readonly obtainableInBuild: boolean;
@@ -33,6 +35,7 @@ export const PERFUME_CATALOG: readonly PerfumeDefinition[] = [
     nameKey: 'item.perfume-jpg-le-male',
     descriptionKey: 'perfume.jpg-le-male.desc',
     sourceKey: 'perfume.jpg-le-male.source',
+    sourceMissionId: 'mission-05',
     flavorKey: 'perfume.jpg-le-male.flavor',
     rarity: 'Signature Rare',
     obtainableInBuild: true,
@@ -87,15 +90,19 @@ export class PerfumeCollection {
   }
 
   getEntries(): PerfumeEntry[] {
-    return PERFUME_CATALOG.map((def) => ({
-      ...def,
-      name: i18n.t(def.nameKey),
-      description: i18n.t(def.descriptionKey),
-      acquisitionSource: i18n.t(def.sourceKey),
-      flavorText: i18n.t(def.flavorKey),
-      rarityLabel: i18n.t(`rarity.${def.rarity}`),
-      collected: def.obtainableInBuild && this.collectibles.hasCollected(def.id),
-    }));
+    return PERFUME_CATALOG.map((def) => {
+      const ord = def.sourceMissionId ? getCampaignOrdinal(def.sourceMissionId) : null;
+      return {
+        ...def,
+        name: i18n.t(def.nameKey),
+        description: i18n.t(def.descriptionKey),
+        acquisitionSource:
+          ord !== null ? i18n.t(def.sourceKey, { num: ord }) : i18n.t(def.sourceKey),
+        flavorText: i18n.t(def.flavorKey),
+        rarityLabel: i18n.t(`rarity.${def.rarity}`),
+        collected: def.obtainableInBuild && this.collectibles.hasCollected(def.id),
+      };
+    });
   }
 
   hasPerfume(id: string): boolean {

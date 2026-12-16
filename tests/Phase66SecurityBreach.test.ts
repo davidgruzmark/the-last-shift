@@ -65,16 +65,16 @@ function setupM8Harness() {
 describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
   it('activates M08 seamlessly after M03 with security call, phone alert, CCTV breach sweep (CAM 04 + CAM 02), and contextual NPC warnings', () => {
     const { mm, phone, dialogue, breach, handles } = setupM8Harness();
-    expect(CAMPAIGN_MISSIONS[1].id).toBe('mission-08');
+    expect(CAMPAIGN_MISSIONS[2].id).toBe('mission-08');
 
-    // Start from M03 completion -> continue directly into M08
-    mm.startCampaign(0);
+    // Start from M03 completion (index 1) -> continue directly into M08
+    mm.startCampaign(1);
     expect(mm.getActiveMission()?.id).toBe('mission-03');
     while (dialogue.isActive()) dialogue.advance();
-    mm.update(0.016, CAMPAIGN_MISSIONS[0].objectives[0].targetPos!, {
+    mm.update(0.016, CAMPAIGN_MISSIONS[1].objectives[0].targetPos!, {
       committedFloor: 2,
       onTransition: false,
-      lastGroundedPos: CAMPAIGN_MISSIONS[0].objectives[0].targetPos!,
+      lastGroundedPos: CAMPAIGN_MISSIONS[1].objectives[0].targetPos!,
       lastGroundedFloor: 2,
       supportingSurfaceId: 'f2-slab-west',
     });
@@ -126,7 +126,7 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
   it('supports Warehouse + Floor 2 jammer interactions (ranged shot & [E]), collision-safe intruder movement, hitscan wall blocking, 3-hit surrender, loot recovery, and cleanup', () => {
     const { mm, dialogue, breach, hitscan, collision, handles, collectibles, phone } =
       setupM8Harness();
-    mm.startCampaign(1);
+    mm.startCampaign(2);
     while (dialogue.isActive()) dialogue.advance();
     mm.notifyCameraInspected(3);
     mm.notifyCameraInspected(1);
@@ -234,7 +234,7 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
 
     // Session 1: complete through M08 objective 4 with Lookout already surrendered
     const s1 = setupM8Harness();
-    s1.mm.startCampaign(1); // M01 already credited in previous completed list
+    s1.mm.startCampaign(2); // mission-00 & M03 already credited in previous completed list
     while (s1.dialogue.isActive()) s1.dialogue.advance();
     s1.mm.notifyCameraInspected(3);
     saveManager.save(
@@ -298,7 +298,7 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
 
     saveManager.clear();
     s4.mm.resetCampaign();
-    expect(s4.mm.getActiveMission()?.id).toBe('mission-03');
+    expect(s4.mm.getActiveMission()?.id).toBe('mission-00');
     expect(s4.mm.getSnapshot().money).toBe(0);
     expect(s4.collectibles.hasCollected('security-commendation')).toBe(false);
   });
