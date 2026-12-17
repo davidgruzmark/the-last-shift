@@ -413,7 +413,11 @@ export class SteakMiniGame {
 
     // Burner glow pulse
     const activeCooking = this.phase === 'cooking';
-    const emergencySmoke = this.missions.getActiveMission()?.id === 'mission-07' && this.phase === 'idle';
+    const activeObjId = this.missions.getActiveObjective()?.id;
+    const emergencySmoke =
+      this.missions.getActiveMission()?.id === 'mission-07' &&
+      (activeObjId === 'm7-reach-kitchen' || activeObjId === 'm7-cook-steak') &&
+      this.phase === 'idle';
     v.burnerMat.emissiveIntensity = activeCooking ? 1.35 + Math.sin(this.sizzleClock * 6) * 0.2 : emergencySmoke ? 1.1 : 0.45;
 
     // Smoke puffs & golden sizzle sparks

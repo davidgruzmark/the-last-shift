@@ -1,6 +1,10 @@
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
-import { CAMPAIGN_MISSIONS, getCampaignOrdinal } from '../missions/MissionDefinitions';
+import {
+  formatMissionBadgeText,
+  formatMissionBannerTitle,
+  formatMissionModalTitle,
+} from '../missions/MissionDefinitions';
 import type { MissionManager } from '../missions/MissionManager';
 import type { ScreenNavState } from '../missions/ObjectiveMarker';
 
@@ -36,6 +40,7 @@ export class MissionUI {
   private bannerTimer = 0;
   private suppressObjectiveBanners = false;
   private lastTutorialHint: string | null = null;
+  private lastBanner: GameEvents['mission:notification'] | null = null;
   private lastModalPayload: GameEvents['mission:completionModal'] | null = null;
   private unsubscribers: Array<() => void> = [];
 
@@ -84,17 +89,11 @@ export class MissionUI {
   }
 
   private formatBadgeText(snap: {
-    status: string;
+    missionId: string | null;
+    status: 'idle' | 'active' | 'completed_screen' | 'campaign_complete';
     campaignOrdinal: number | null;
-    missionNumber: number;
   }): string {
-    if (snap.status === 'campaign_complete') {
-      return i18n.t('mission.badge.done');
-    }
-    if (snap.campaignOrdinal !== null) {
-      return i18n.t('mission.badge.active', { num: snap.campaignOrdinal });
-    }
-    return `M0${snap.missionNumber}`;
+    return formatMissionBadgeText(snap.missionId, snap.status, snap.campaignOrdinal);
   }
 
   private render(): void {
@@ -170,17 +169,18 @@ export class MissionUI {
         this.suppressObjectiveBanners = matchActiveHud;
         if (matchActiveHud) {
           window.clearTimeout(this.bannerTimer);
+          this.lastBanner = null;
           this.bannerEl.classList.add('hidden');
         }
       }),
-      this.eventBus.on('mission:notification', ({ kind, title, subtitle }) => {
+      this.eventBus.on('mission:notification', (payload) => {
         if (
           this.suppressObjectiveBanners &&
-          (kind === 'objective_done' || kind === 'new_objective')
+          (payload.kind === 'objective_done' || payload.kind === 'new_objective')
         ) {
           return;
         }
-        this.showBanner(kind, title, subtitle);
+        this.showBanner(payload);
       }),
       this.eventBus.on('mission:completionModal', (payload) => {
         this.lastModalPayload = payload.open ? payload : null;
@@ -210,23 +210,57 @@ export class MissionUI {
         this.missionTitleEl.textContent = snap.title;
         const suffix = snap.progressText ? ` (${snap.progressText})` : '';
         this.objectiveTextEl.textContent = `${snap.objectiveTitle}${suffix}`;
+
+        if (this.lastBanner && !this.bannerEl.classList.contains('hidden')) {
+          let bannerTitle = this.lastBanner.title;
+          let bannerSub = this.lastBanner.subtitle;
+          const bannerMissionId = this.lastBanner.missionId ?? snap.missionId;
+          if (this.lastBanner.kind === 'started' || this.lastBanner.kind === 'completed') {
+            bannerTitle = formatMissionBannerTitle(
+              bannerMissionId,
+              this.lastBanner.kind,
+              bannerMissionId === snap.missionId ? snap.campaignOrdinal : undefined,
+            );
+          } else if (this.lastBanner.kind === 'new_objective') {
+            bannerTitle = i18n.t('mission.banner.objectiveDone');
+          }
+          if (this.lastBanner.subtitleKey === 'mission.banner.nextPrefix') {
+            const activeObj = this.missions.getActiveObjective();
+            const objTitle = activeObj
+              ? i18n.t(activeObj.titleKey ?? activeObj.title)
+              : snap.objectiveTitle;
+            bannerSub = i18n.t('mission.banner.nextPrefix', { title: objTitle });
+          } else if (this.lastBanner.subtitleKey) {
+            bannerSub = i18n.t(this.lastBanner.subtitleKey, this.lastBanner.subtitleParams);
+          }
+          const titleEl = this.bannerEl.querySelector<HTMLElement>('.mission-banner-title');
+          const subEl = this.bannerEl.querySelector<HTMLElement>('.mission-banner-sub');
+          if (titleEl) titleEl.textContent = bannerTitle;
+          if (subEl) subEl.textContent = bannerSub;
+        }
+
         if (this.lastModalPayload?.open) {
           const m = this.missions.getActiveMission();
           this.container.querySelector('#mission-complete-tag')!.textContent =
             i18n.t('mission.modal.tag');
           if (m) {
-            const ord = getCampaignOrdinal(m.id, CAMPAIGN_MISSIONS) ?? snap.campaignOrdinal;
             const localizedTitle = i18n.t(m.titleKey ?? m.title);
-            this.completionTitleEl.textContent =
-              ord !== null
-                ? i18n.t('mission.modal.title', { num: ord, title: localizedTitle })
-                : i18n.t('mission.modal.testTitle', {
-                    code: `M0${m.number}`,
-                    title: localizedTitle,
-                  });
+            this.completionTitleEl.textContent = formatMissionModalTitle(
+              m.id,
+              localizedTitle,
+              m.id === snap.missionId ? snap.campaignOrdinal : undefined,
+            );
             this.completionMsgEl.textContent = i18n.t(
               m.completionMessageKey ?? m.completionMessage,
             );
+            if (m.reward.itemName) {
+              const rewardItemEl = this.completionRewardsEl.querySelector<HTMLElement>('.reward-item');
+              if (rewardItemEl) {
+                rewardItemEl.textContent = m.reward.itemNameKey
+                  ? i18n.t(m.reward.itemNameKey)
+                  : m.reward.itemName;
+              }
+            }
             const btn = this.container.querySelector<HTMLButtonElement>('#btn-mission-continue')!;
             btn.textContent = this.lastModalPayload.isCampaignEnd
               ? i18n.t('mission.modal.finish')
@@ -237,19 +271,17 @@ export class MissionUI {
     );
   }
 
-  private showBanner(
-    kind: 'started' | 'objective_done' | 'new_objective' | 'completed' | 'failed',
-    title: string,
-    subtitle: string,
-  ): void {
+  private showBanner(payload: GameEvents['mission:notification']): void {
     window.clearTimeout(this.bannerTimer);
-    this.bannerEl.className = `hud-panel mission-banner mission-banner-${kind}`;
+    this.lastBanner = payload;
+    this.bannerEl.className = `hud-panel mission-banner mission-banner-${payload.kind}`;
     this.bannerEl.innerHTML = `
-      <div class="mission-banner-title">${escapeHtml(title)}</div>
-      <div class="mission-banner-sub">${escapeHtml(subtitle)}</div>
+      <div class="mission-banner-title">${escapeHtml(payload.title)}</div>
+      <div class="mission-banner-sub">${escapeHtml(payload.subtitle)}</div>
     `;
     this.bannerEl.classList.remove('hidden');
     this.bannerTimer = window.setTimeout(() => {
+      this.lastBanner = null;
       this.bannerEl.classList.add('hidden');
     }, 3400);
   }

@@ -31,6 +31,8 @@ export interface MissionObjectiveDef {
   type: ObjectiveType;
   title: string;
   titleKey?: string;
+  phaseTitle?: string;
+  phaseTitleKey?: string;
   optional?: boolean;
   hideMarker?: boolean;
   requiredCount?: number;

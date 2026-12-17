@@ -454,9 +454,20 @@ export class GameEngine {
     const qaKey = params?.get('qaKey') === '1';
     const qaMissionParam = params?.get('qaMission') ?? null;
     const qaMissionRaw = qaMissionParam !== null && qaMissionParam !== '' ? Number(qaMissionParam) : NaN;
-    this.isQaSession = Boolean(qaMode || Number.isInteger(qaMissionRaw));
+    const qaCampaignParam = params?.get('qaCampaign') ?? null;
+    const qaCampaignRaw =
+      qaCampaignParam !== null && qaCampaignParam !== '' ? Number(qaCampaignParam) : NaN;
+    const qaObjParam = params?.get('qaObj') ?? null;
+    const qaObjRaw = qaObjParam !== null && qaObjParam !== '' ? Number(qaObjParam) : NaN;
+    const startObjIdx = Number.isInteger(qaObjRaw) && qaObjRaw >= 0 ? qaObjRaw : 0;
+    this.isQaSession = Boolean(
+      qaMode || Number.isInteger(qaMissionRaw) || Number.isInteger(qaCampaignRaw),
+    );
 
     const resolveQaIndex = (): number => {
+      if (Number.isInteger(qaCampaignRaw) && qaCampaignRaw >= 1 && qaCampaignRaw <= CAMPAIGN_MISSIONS.length) {
+        return qaCampaignRaw - 1;
+      }
       if (qaM8) {
         const idx = CAMPAIGN_MISSIONS.findIndex((m) => m.id === 'mission-08');
         return idx >= 0 ? idx : 0;
@@ -479,7 +490,7 @@ export class GameEngine {
         this.missionManager.startCampaign(0);
         this.launchTestMissionById(`mission-0${qaMissionRaw}`);
       } else {
-        this.missionManager.startCampaign(startIdx);
+        this.missionManager.startCampaign(startIdx, startObjIdx);
       }
     } else {
       const saved = this.saveManager.load();
@@ -579,18 +590,39 @@ export class GameEngine {
       this.preTestWorldSnapshot = null;
       this.beerCollection.setPersistenceEnabled(true);
       this.stairFloor2Trigger.setPersistenceEnabled(true);
+      this.dialogue.close();
+      this.computer.close();
+      this.phone.closePhone();
+      this.collectionUI.close();
       if (this.steakMiniGame.isActive()) this.steakMiniGame.leave();
       if (this.footballMiniGame.isMatchActive() || this.footballMiniGame.isMatchEnded()) {
         this.footballMiniGame.leaveMatch();
       }
+      this.weaponController.forceHolster();
+      this.input.clearKeys();
+
+      const spawnPos = WORLD_ANCHORS.controlRoom.spawn.position;
+      const spawnYaw = WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI;
+      if (this.vehicleManager.isInVehicle()) {
+        this.vehicleManager.forceExitToPosition(spawnPos, spawnYaw);
+      }
+
       this.saveManager.clear();
       this.parkingIntroSystem.reset();
       this.breachSystem.reset();
       this.controlRoomUnlockedOutsideTimer = 0;
+      this.controlRoomDoor.resetToDefaultSecurityState(true);
+      this.playerController.position.copy(spawnPos);
+      this.playerController.velocity.set(0, 0, 0);
+      this.playerController.facingYaw = spawnYaw;
       this.missionManager.resetCampaign();
       this.missionProps.resetRuntimeState();
       this.parkingIntroSystem.update(0.016, this.playerController.position);
+      this.playerController.update(0.016, IDLE_INPUT, this.thirdPersonCamera.getYaw());
+      this.thirdPersonCamera.update(10, this.playerController.position, IDLE_INPUT);
+      this.syncOverlayState();
       this.updateContextualTutorialHint();
+      this.syncVisuals(0);
       this.hud.showVehicleNotice(i18n.t('settings.saveResetNotice'));
     });
 
@@ -1365,6 +1397,8 @@ export class GameEngine {
 
     if (missionId === 'mission-01') {
       this.controlRoomDoor.resetToDefaultSecurityState(true);
+    } else if (missionId === 'mission-07') {
+      this.controlRoomDoor.resetToDefaultSecurityState(false);
     }
 
     const started = this.missionManager.startTestMission(def);

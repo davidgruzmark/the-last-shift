@@ -12,6 +12,8 @@ import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import {
   ALL_CAMPAIGN_MISSIONS,
   CAMPAIGN_MISSIONS,
+  formatMissionBannerTitle,
+  formatMissionModalTitle,
   getCampaignOrdinal,
   REMOVED_MISSION_IDS,
 } from './MissionDefinitions';
@@ -244,16 +246,28 @@ export class MissionManager {
       (data.m0StoppedSuspects?.length ?? 0) === 0 &&
       (data.m8NeutralizedIntruders?.length ?? 0) === 0;
 
-    let resolvedIdx = hasUntouchedZeroProgressLegacyStart
-      ? 0
-      : data.activeMissionId !== undefined
-        ? this.missions.findIndex((m) => m.id === data.activeMissionId)
-        : Math.max(0, Math.min(data.missionIndex, this.missions.length - 1));
+    if (hasUntouchedZeroProgressLegacyStart) {
+      this.completedMissionIds.clear();
+      this.completedSubTargets.clear();
+      this.grantedRewardItemIds.clear();
+      this.money = 0;
+      this.controlRoomLockState = 'none';
+      this.missionIndex = -1;
+      this.objectiveIndex = 0;
+      this.status = 'idle';
+      this.activateMission(0);
+      return true;
+    }
 
-    let resetObj = hasUntouchedZeroProgressLegacyStart;
+    let resolvedIdx =
+      data.activeMissionId !== undefined
+        ? this.missions.findIndex((m) => m.id === data.activeMissionId)
+        : -1;
+
+    let resetObj = false;
     let allActiveCompleted = false;
     if (resolvedIdx < 0) {
-      // Legacy save pointed to an excluded/removed mission (e.g., M01, M02, M04) ->
+      // Legacy save pointed to an excluded/removed mission (e.g., M01, M02, M04) or lacked activeMissionId ->
       // advance strictly past the highest already-completed active mission without replaying prior tiers.
       let highestCompletedIdx = -1;
       for (let i = 0; i < this.missions.length; i++) {
@@ -271,8 +285,8 @@ export class MissionManager {
       if (nextActiveIdx >= 0) {
         resolvedIdx = nextActiveIdx;
       } else {
-        resolvedIdx = this.missions.length - 1;
-        allActiveCompleted = true;
+        resolvedIdx = Math.max(0, this.missions.length - 1);
+        allActiveCompleted = this.missions.length > 0;
       }
       resetObj = true;
     }
@@ -465,13 +479,13 @@ export class MissionManager {
     });
   }
 
-  startCampaign(startIndex = 0): void {
+  startCampaign(startIndex = 0, startObjectiveIndex = 0): void {
     if (this.status !== 'idle' || this.missions.length === 0) return;
     const clamped = Math.max(0, Math.min(startIndex, this.missions.length - 1));
     for (let i = 0; i < clamped; i++) {
       this.completedMissionIds.add(this.missions[i].id);
     }
-    this.activateMission(clamped);
+    this.activateMission(clamped, startObjectiveIndex);
   }
 
   getStatus(): CampaignStatus {
@@ -536,6 +550,16 @@ export class MissionManager {
     );
   }
 
+  private resolveDisplayTitle(
+    mission: MissionDefinition,
+    obj: MissionObjectiveDef | null,
+  ): string {
+    if (obj?.phaseTitleKey || obj?.phaseTitle) {
+      return this.localize(obj.phaseTitleKey, obj.phaseTitle ?? mission.title);
+    }
+    return this.localize(mission.titleKey, mission.title);
+  }
+
   private findNextUncompletedMissionIndex(startFrom: number): number {
     for (let i = Math.max(0, startFrom); i < this.missions.length; i++) {
       if (!this.completedMissionIds.has(this.missions[i].id)) {
@@ -583,7 +607,7 @@ export class MissionManager {
         this.status === 'campaign_complete'
           ? i18n.t('mission.campaignComplete.title')
           : mission
-            ? this.localize(mission.titleKey, mission.title)
+            ? this.resolveDisplayTitle(mission, obj)
             : testingM6
               ? i18n.t('debug.test.m6Title')
               : i18n.t('mission.noActive'),
@@ -605,7 +629,9 @@ export class MissionManager {
   }
 
   update(_dt: number, playerPos: THREE.Vector3, playerFloor?: FloorState): void {
-    if (this.status !== 'active' || this.controlRoomLockState === 'required') return;
+    if (this.status !== 'active' || this.controlRoomLockState === 'required' || this.deferredAction) {
+      return;
+    }
     const obj = this.getActiveObjective();
     if (!obj) return;
 
@@ -657,7 +683,9 @@ export class MissionManager {
   }
 
   notifyCameraInspected(camIndex: number): void {
-    if (this.status !== 'active' || this.controlRoomLockState === 'required') return;
+    if (this.status !== 'active' || this.controlRoomLockState === 'required' || this.deferredAction) {
+      return;
+    }
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
     if (!mission || !obj) return;
@@ -724,7 +752,7 @@ export class MissionManager {
   }
 
   notifyMinigameComplete(minigameId: string): void {
-    if (this.status !== 'active') return;
+    if (this.status !== 'active' || this.deferredAction) return;
     const obj = this.getActiveObjective();
     if (!obj || obj.type !== 'complete_minigame') return;
     if (obj.targetId === minigameId) {
@@ -737,7 +765,7 @@ export class MissionManager {
    * or M04 emergency power cut-off fuse box), preserving traditional on-foot [E] completion too.
    */
   notifyRangedTargetHit(targetId: string): void {
-    if (this.status !== 'active' || this.controlRoomLockState === 'required') return;
+    if (this.status !== 'active' || this.controlRoomLockState === 'required' || this.deferredAction) return;
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
     if (!mission || !obj) return;
@@ -792,7 +820,7 @@ export class MissionManager {
   }
 
   notifyInteract(targetId: string): void {
-    if (this.status !== 'active' || this.controlRoomLockState === 'required') return;
+    if (this.status !== 'active' || this.controlRoomLockState === 'required' || this.deferredAction) return;
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
     if (!mission || !obj) return;
@@ -858,11 +886,25 @@ export class MissionManager {
           this.completeCurrentObjective();
         }
       }
+      return;
+    }
+
+    // Mission 07: interacting with the stolen Wolt bag directly advances past Control Room arrival if needed
+    if (
+      mission.id === 'mission-07' &&
+      targetId === 'm7-wolt-bag' &&
+      obj.id === 'm7-return-control'
+    ) {
+      const woltIdx = mission.objectives.findIndex((o) => o.id === 'm7-check-wolt');
+      if (woltIdx >= 0) {
+        this.objectiveIndex = woltIdx;
+        this.completeCurrentObjective();
+      }
     }
   }
 
   notifyNpcTalked(npcId: string): void {
-    if (this.status !== 'active' || this.controlRoomLockState === 'required') return;
+    if (this.status !== 'active' || this.controlRoomLockState === 'required' || this.deferredAction) return;
     const obj = this.getActiveObjective();
     if (!obj || obj.type !== 'talk_npc' || !obj.targetIds) return;
     if (!obj.targetIds.includes(npcId) || this.completedSubTargets.has(npcId)) return;
@@ -893,6 +935,7 @@ export class MissionManager {
 
     if (this.testingMode) {
       this.status = 'idle';
+      this.testingMission = null;
       this.clearAllNpcOverrides();
       this.emitState(false);
       return;
@@ -908,17 +951,22 @@ export class MissionManager {
     }
   }
 
-  private activateMission(index: number): void {
+  private activateMission(index: number, startObjectiveIndex = 0): void {
     const mission = this.missions[index];
     if (!mission || this.completedMissionIds.has(mission.id)) return;
 
+    const maxObj = Math.max(0, mission.objectives.length - 1);
+    const clampedObj = Math.max(0, Math.min(startObjectiveIndex, maxObj));
+
     this.missionIndex = index;
-    this.objectiveIndex = 0;
+    this.objectiveIndex = clampedObj;
     this.status = 'active';
     this.completedSubTargets.clear();
     this.clearAllNpcOverrides();
 
-    this.runMissionStartHooks(mission);
+    if (clampedObj === 0) {
+      this.runMissionStartHooks(mission);
+    }
     this.setupObjectiveHooks();
     this.emitState();
   }
@@ -941,6 +989,22 @@ export class MissionManager {
         ...CALL_SCENARIOS.shift_manager,
         onAnswer: () => {
           this.phone.setActiveThread('work');
+          if (!this.dialogue.isActive()) {
+            this.dialogue.start(i18n.t('speaker.SHIFT MANAGER'), [
+              {
+                speaker: 'SHIFT MANAGER',
+                speakerKey: 'speaker.SHIFT MANAGER',
+                text: 'Kfir, police just logged the van outside. Breathe for ten seconds, because Danny says a Le Male Le Parfum bottle vanished upstairs in Showroom.',
+                textKey: 'm5.call.1',
+              },
+              {
+                speaker: 'KFIR',
+                speakerKey: 'speaker.KFIR',
+                text: 'Of course it did—back to Floor 2. Tell Danny I will inspect the fragrance display right away.',
+                textKey: 'm5.call.2',
+              },
+            ]);
+          }
         },
       });
     } else if (mission.id === 'mission-08') {
@@ -961,13 +1025,13 @@ export class MissionManager {
     }
 
     const ordinal = this.resolveCampaignOrdinal(mission.id);
+    const firstObj = mission.objectives[0] ?? null;
     this.eventBus.emit('mission:notification', {
       kind: 'started',
-      title:
-        ordinal !== null
-          ? i18n.t('mission.banner.started', { num: ordinal })
-          : i18n.t('mission.banner.testStarted', { code: `M0${mission.number}` }),
-      subtitle: this.localize(mission.titleKey, mission.title),
+      missionId: mission.id,
+      title: formatMissionBannerTitle(mission.id, 'started', ordinal, this.missions),
+      subtitle: this.resolveDisplayTitle(mission, firstObj),
+      subtitleKey: firstObj?.phaseTitleKey ?? mission.titleKey,
     });
   }
 
@@ -1059,12 +1123,41 @@ export class MissionManager {
         null,
       );
     }
+
+    // Contextual Control Room guard lines during Mission 5 Lunch Break -> Wolt discovery
+    if (
+      this.getActiveMission()?.id === 'mission-07' &&
+      (obj.id === 'm7-return-control' || obj.id === 'm7-check-wolt')
+    ) {
+      this.npcs.get('guard-avi')?.setMissionDialogue(
+        [
+          {
+            speaker: 'AVI (SECURITY)',
+            speakerKey: 'speaker.AVI (SECURITY)',
+            text: "Cameras are green across all three floors, Kfir. Grab your Wolt bag in the break room—and don't leave the fries unattended!",
+            textKey: 'm7.npc.avi.1',
+          },
+        ],
+        null,
+      );
+      this.npcs.get('guard-omer')?.setMissionDialogue(
+        [
+          {
+            speaker: 'OMER (SECURITY)',
+            speakerKey: 'speaker.OMER (SECURITY)',
+            text: "I swear I didn't touch the break-room table, bro... though it sure smelled like shawarma in here twenty minutes ago.",
+            textKey: 'm7.npc.omer.1',
+          },
+        ],
+        null,
+      );
+    }
   }
 
   private completeCurrentObjective(): void {
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
-    if (!mission || !obj || this.status !== 'active') return;
+    if (!mission || !obj || this.status !== 'active' || this.deferredAction) return;
 
     if (obj.onCompleteEvent) {
       if (obj.onCompleteEvent === 'm5_collect_perfume') {
@@ -1085,8 +1178,10 @@ export class MissionManager {
         const nextTitle = nextObj ? this.localize(nextObj.titleKey, nextObj.title) : '';
         this.eventBus.emit('mission:notification', {
           kind: 'new_objective',
+          missionId: mission.id,
           title: i18n.t('mission.banner.objectiveDone'),
           subtitle: nextObj ? i18n.t('mission.banner.nextPrefix', { title: nextTitle }) : '',
+          subtitleKey: nextObj ? 'mission.banner.nextPrefix' : undefined,
         });
         this.setupObjectiveHooks();
         this.emitState();
@@ -1152,25 +1247,22 @@ export class MissionManager {
     }
 
     const hasRemaining = this.findNextUncompletedMissionIndex(this.missionIndex + 1) >= 0;
-    const isCampaignEnd = this.testingMode || !hasRemaining;
+    const isCampaignEnd = !this.testingMode && !hasRemaining;
     const ordinal = this.resolveCampaignOrdinal(mission.id);
     this.status = 'completed_screen';
 
     this.eventBus.emit('mission:notification', {
       kind: 'completed',
-      title:
-        ordinal !== null
-          ? i18n.t('mission.banner.completed', { num: ordinal })
-          : i18n.t('mission.banner.testCompleted', { code: `M0${mission.number}` }),
+      missionId: mission.id,
+      title: formatMissionBannerTitle(mission.id, 'completed', ordinal, this.missions),
       subtitle: missionTitle,
+      subtitleKey: mission.titleKey,
     });
 
     this.eventBus.emit('mission:completionModal', {
       open: true,
-      title:
-        ordinal !== null
-          ? i18n.t('mission.modal.title', { num: ordinal, title: missionTitle })
-          : i18n.t('mission.modal.testTitle', { code: `M0${mission.number}`, title: missionTitle }),
+      missionId: mission.id,
+      title: formatMissionModalTitle(mission.id, missionTitle, ordinal, this.missions),
       message: completionMsg,
       moneyReward: mission.reward.money,
       itemReward: itemName,

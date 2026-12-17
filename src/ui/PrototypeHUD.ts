@@ -1,7 +1,7 @@
 import type { EventBus, GameEvents } from '../core/EventBus';
 import type { GameState } from '../game/GameState';
 import { i18n } from '../i18n/LocalizationManager';
-import { getCampaignOrdinal, MISSION_TEST_CATALOG } from '../missions/MissionDefinitions';
+import { formatDebugMissionLabel, MISSION_TEST_CATALOG } from '../missions/MissionDefinitions';
 
 function escapeHtml(text: string): string {
   return text
@@ -207,15 +207,10 @@ export class PrototypeHUD {
 
     let activeText = i18n.t('debug.test.none');
     if (testingM6) {
-      activeText = `M06 (mission-06) — ${i18n.t('debug.test.m6Title')}`;
+      activeText = formatDebugMissionLabel('mission-06', i18n.t('debug.test.m6Title'));
     } else if (state.activeMissionId) {
-      const ord = getCampaignOrdinal(state.activeMissionId) ?? state.activeCampaignOrdinal;
       const missionLabel = state.activeMissionTitle ?? state.activeMissionId;
-      if (ord !== null) {
-        activeText = `${i18n.t('mission.badge.active', { num: ord })} (${state.activeMissionId}) — ${missionLabel}`;
-      } else {
-        activeText = `M0${state.activeMissionNumber} (${state.activeMissionId}) — ${missionLabel}`;
-      }
+      activeText = formatDebugMissionLabel(state.activeMissionId, missionLabel);
     }
     this.debugActiveMissionEl.textContent = `${i18n.t('debug.test.activeLabel')}: ${activeText}`;
 
@@ -247,12 +242,7 @@ export class PrototypeHUD {
       const statusLabel = i18n.t(`debug.test.status.${entry.status}`);
       const selectedAttr = entry.id === this.selectedTestMissionId ? ' selected' : '';
       const disabledAttr = entry.playable ? '' : ' disabled';
-      const ord = getCampaignOrdinal(entry.id);
-      const prefix =
-        ord !== null
-          ? `${i18n.t('mission.badge.active', { num: ord })} (${entry.id})`
-          : `M0${entry.number} (${entry.id})`;
-      const label = `${prefix} — ${title} [${statusLabel}]`;
+      const label = formatDebugMissionLabel(entry.id, title, statusLabel);
       return `<option value="${escapeHtml(entry.id)}"${selectedAttr}${disabledAttr}>${escapeHtml(label)}</option>`;
     }).join('');
   }

@@ -247,14 +247,30 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     expect(CAMPAIGN_MISSIONS[4].id).toBe('mission-07');
     mm.startCampaign(4);
     expect(mm.getActiveMission()?.id).toBe('mission-07');
-    expect(mm.getActiveObjective()?.id).toBe('m7-reach-kitchen');
+    expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
 
     const steak = new SteakMiniGame(interactions, mm, bus, collision, collectibles);
-    // Station cannot skip objective 1 before reaching Kitchen
+    // Station cannot skip objective 1 before returning to Control Room & finding stolen Wolt order
     mm.notifyInteract('m7-steak-complete');
+    expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
+
+    // Return to Control Room -> Avi sends Kfir to break room
+    mm.update(0.016, WORLD_ANCHORS.controlRoom.spawn.position.clone(), {
+      committedFloor: 1,
+      onTransition: false,
+      lastGroundedPos: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
+      lastGroundedFloor: 1,
+      supportingSurfaceId: 'f1-floor',
+    });
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m7-check-wolt');
+
+    // Check Wolt order in Staff Break Room -> decide to head upstairs to Floor 2 Restaurant
+    mm.notifyInteract('m7-wolt-bag');
+    while (dialogue.isActive()) dialogue.advance();
     expect(mm.getActiveObjective()?.id).toBe('m7-reach-kitchen');
 
-    // Reach Floor 2 Kitchen objective -> advances to m7-cook-steak
+    // Reach Floor 2 Kitchen objective -> discovers smoke & advances to m7-cook-steak
     mm.update(0.016, WORLD_ANCHORS.restaurant.steakStation.position.clone(), {
       committedFloor: 2,
       onTransition: false,
@@ -262,6 +278,7 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
       lastGroundedFloor: 2,
       supportingSurfaceId: 'f2-slab-east-n',
     });
+    while (dialogue.isActive()) dialogue.advance();
     expect(mm.getActiveObjective()?.id).toBe('m7-cook-steak');
 
     // Start cooking mini-game

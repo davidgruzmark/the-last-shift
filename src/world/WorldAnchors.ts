@@ -131,6 +131,10 @@ export const WORLD_ANCHORS = {
     corridorWest: anchor('floor3.corridorWest', 27.5, 11.4, 21.4, 3, 'Service Corridor', Math.PI / 2),
     secretFridge: anchor('floor3.secretFridge', 26.2, 11.4, 18.72, 3, 'Service Corridor'),
   },
+  staffBreakRoom: {
+    center: anchor('staffBreak.center', -0.5, 0, 9.2, 1, 'Staff Break Room'),
+    woltOrder: anchor('staffBreak.woltOrder', 2.2, 0, 9.4, 1, 'Staff Break Room'),
+  },
 } as const;
 
 export const DEFAULT_FLOOR_REGIONS: readonly WorldFloorRegion[] = [

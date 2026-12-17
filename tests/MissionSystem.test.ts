@@ -239,10 +239,29 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
     expect(mm.getSnapshot().money).toBe(2200);
 
     mm.continueAfterCompletion();
-    // MISSION 5 (mission-07: Steak Emergency starts seamlessly after M05 and finishes the active campaign)
+    // MISSION 5 (mission-07: Lunch Break -> Stolen Wolt -> Restaurant Discovery -> Steak Emergency)
     expect(mm.getActiveMission()?.id).toBe('mission-07');
     expect(mm.getSnapshot().campaignOrdinal).toBe(5);
     expect(mm.getStatus()).toBe('active');
+    expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
+    expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
+
+    mm.update(0.016, WORLD_ANCHORS.controlRoom.spawn.position.clone(), {
+      committedFloor: 1,
+      onTransition: false,
+      lastGroundedPos: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
+      lastGroundedFloor: 1,
+      supportingSurfaceId: 'f1-floor',
+    });
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m7-check-wolt');
+    expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
+
+    mm.notifyInteract('m7-wolt-bag');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m7-reach-kitchen');
+    expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
+
     mm.update(0.016, WORLD_ANCHORS.restaurant.steakStation.position.clone(), {
       committedFloor: 2,
       onTransition: false,
@@ -250,7 +269,11 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
       lastGroundedFloor: 2,
       supportingSurfaceId: 'f2-slab-east-n',
     });
+    while (dialogue.isActive()) dialogue.advance();
     expect(mm.getActiveObjective()?.id).toBe('m7-cook-steak');
+    expect(mm.getSnapshot().title).toBe('STEAK EMERGENCY');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(5);
+
     mm.notifyInteract('m7-steak-complete');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');

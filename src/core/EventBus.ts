@@ -103,11 +103,15 @@ export interface GameEvents {
   'debug:exitTestingMode': Record<string, never>;
   'mission:notification': {
     kind: 'started' | 'objective_done' | 'new_objective' | 'completed' | 'failed';
+    missionId?: string;
     title: string;
     subtitle: string;
+    subtitleKey?: string;
+    subtitleParams?: Record<string, string | number>;
   };
   'mission:completionModal': {
     open: boolean;
+    missionId?: string | null;
     title: string;
     message: string;
     moneyReward: number;

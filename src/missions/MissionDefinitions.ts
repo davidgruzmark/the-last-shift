@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
+import { i18n } from '../i18n/LocalizationManager';
 import type { MissionDefinition } from './MissionObjectives';
 
 export const SKIPPED_MISSION_IDS: ReadonlySet<string> = new Set([
@@ -91,7 +92,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'SHIFT MANAGER',
               speakerKey: 'speaker.SHIFT MANAGER',
-              text: 'Nice response, Kfir. Police are picking them up at the gate—head back inside, things are just heating up.',
+              text: 'Nice response, Kfir. Police are handling them at the gate—head back inside, the store is already calling on the radio.',
               textKey: 'm0.done.2',
             },
           ],
@@ -289,8 +290,26 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     openingPhoneMessage: {
       sender: 'SHIFT MANAGER',
       senderKey: 'speaker.SHIFT MANAGER',
-      text: 'HIGH-VALUE ALERT: A gold Rolex Daytona vanished from the Showroom! Question staff and recover it immediately.',
+      text: 'Showroom desk call: a customer says an 18k gold Rolex Daytona vanished near the MALM beds. Head upstairs and check in with Danny.',
       textKey: 'm3.phone',
+    },
+    openingDialogue: {
+      title: 'Showroom Radio Call',
+      titleKey: 'm3.openTitle',
+      lines: [
+        {
+          speaker: 'SHIFT MANAGER',
+          speakerKey: 'speaker.SHIFT MANAGER',
+          text: 'Kfir, good timing walking back in—Danny just radioed from Floor 2 Showroom! An 18k gold Rolex Daytona disappeared near the MALM beds.',
+          textKey: 'm3.open.1',
+        },
+        {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          text: 'Great, I barely brushed the parking-lot dust off my boots. Tell Danny I am heading straight upstairs to the Showroom.',
+          textKey: 'm3.open.2',
+        },
+      ],
     },
     objectives: [
       {
@@ -600,7 +619,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     openingPhoneMessage: {
       sender: 'SHIFT MANAGER',
       senderKey: 'speaker.SHIFT MANAGER',
-      text: 'Code Fragrance! A Jean Paul Gaultier Le Male Le Parfum bottle disappeared from the Showroom display. Go inspect the stand!',
+      text: 'Wild catch at the gate, Kfir—while you wrapped up outside, Showroom reported a Jean Paul Gaultier Le Male Le Parfum bottle missing! Head up to the display.',
       textKey: 'm5.phone',
     },
     objectives: [
@@ -858,6 +877,12 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
               text: 'Finally, a bonus that smells better than meatball gravy.',
               textKey: 'm5.report.2',
             },
+            {
+              speaker: 'DANNY (SHOWROOM)',
+              speakerKey: 'speaker.DANNY (SHOWROOM)',
+              text: 'Good shift hustle, Kfir. Things are calm for a bit—swing back to the Control Room and take your lunch break.',
+              textKey: 'm5.report.3',
+            },
           ],
         },
       },
@@ -876,23 +901,114 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     number: 7,
     title: 'STEAK EMERGENCY',
     titleKey: 'm7.title',
-    description: 'Smoke alarm in Floor 2 Kitchen! Rescue the unattended steak before it burns.',
+    description:
+      'Return to the Control Room for your lunch break—and grab something hot upstairs after your Wolt order goes missing.',
     descriptionKey: 'm7.desc',
     openingPhoneMessage: {
-      sender: 'SHIFT MANAGER',
-      senderKey: 'speaker.SHIFT MANAGER',
-      text: 'Kfir! Smoke detector is going off in the Floor 2 Restaurant Kitchen—someone left a ribeye searing in the cast-iron pan! Save it before the sprinklers kick in!',
+      sender: 'AVI (SECURITY)',
+      senderKey: 'speaker.AVI (SECURITY)',
+      text: 'Avi here—store feeds are quiet. Clock your break back in the Control Room and go eat your Wolt order in the Staff Break Room before it goes cold.',
       textKey: 'm7.phone',
     },
     objectives: [
       {
+        id: 'm7-return-control',
+        type: 'reach_location',
+        title: 'Return to the Control Room to start your lunch break',
+        titleKey: 'm7.obj.returnControl',
+        phaseTitle: 'LUNCH BREAK',
+        phaseTitleKey: 'm7.phase.lunch',
+        targetPos: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
+        floor: 1,
+        radius: 4.5,
+        completionDialogue: {
+          speaker: 'AVI (SECURITY)',
+          speakerKey: 'speaker.AVI (SECURITY)',
+          lines: [
+            {
+              speaker: 'AVI (SECURITY)',
+              speakerKey: 'speaker.AVI (SECURITY)',
+              text: 'All calm on the screens, Kfir. You earned your break—your Wolt bag is waiting on the table in the Staff Break Room next door.',
+              textKey: 'm7.ctrlDone.1',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Music to my ears. Walking straight through the break-room door before someone eyes my fries.',
+              textKey: 'm7.ctrlDone.2',
+            },
+          ],
+        },
+      },
+      {
+        id: 'm7-check-wolt',
+        type: 'interact',
+        title: 'Check your Wolt lunch order in the Staff Break Room ([E])',
+        titleKey: 'm7.obj.wolt',
+        phaseTitle: 'LUNCH BREAK',
+        phaseTitleKey: 'm7.phase.lunch',
+        targetId: 'm7-wolt-bag',
+        targetPos: WORLD_ANCHORS.staffBreakRoom.woltOrder.position.clone(),
+        floor: 1,
+        completionDialogue: {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Wait... the blue Wolt bag is wide open, my name is still on the receipt, and there are literally three cold fries left inside!',
+              textKey: 'm7.wolt.1',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Somebody demolished half my shawarma and licked the garlic dip clean. Unbelievable—not even safe in our own break room.',
+              textKey: 'm7.wolt.2',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Fine. No way I am finishing this shift hungry—I will head upstairs to the Floor 2 IKEA Restaurant and grab something hot.',
+              textKey: 'm7.wolt.3',
+            },
+          ],
+        },
+      },
+      {
         id: 'm7-reach-kitchen',
         type: 'reach_location',
-        title: 'Reach the Floor 2 Restaurant Kitchen skillet',
+        title: 'Head upstairs to the Floor 2 IKEA Restaurant for lunch',
         titleKey: 'm7.obj.reach',
+        phaseTitle: 'LUNCH BREAK',
+        phaseTitleKey: 'm7.phase.lunch',
         targetPos: WORLD_ANCHORS.restaurant.steakStation.position.clone(),
         floor: 2,
-        radius: 3.2,
+        radius: 4.5,
+        completionDialogue: {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Hold on—do you smell burning butter and garlic? Something is smoking on that cast-iron skillet behind the counter!',
+              textKey: 'm7.discover.1',
+            },
+            {
+              speaker: 'SHIFT MANAGER',
+              speakerKey: 'speaker.SHIFT MANAGER',
+              text: 'Kfir! Thank goodness you came up for lunch—our grill cook ran to grab stock and a thick ribeye is seconds from setting off the sprinklers!',
+              textKey: 'm7.discover.2',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Zero luck with lunch today, huh? Stand back—I will flip and sear it to Medium myself before I eat.',
+              textKey: 'm7.discover.3',
+            },
+          ],
+        },
       },
       {
         id: 'm7-cook-steak',
@@ -912,6 +1028,12 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
               text: 'Medium perfection—golden crust, butter-basted with garlic and rosemary, zero sprinkler disaster.',
               textKey: 'm7.done.1',
             },
+            {
+              speaker: 'SHIFT MANAGER',
+              speakerKey: 'speaker.SHIFT MANAGER',
+              text: 'You saved our kitchen—lunch is on the house, plus I just logged a $700 bonus and the Golden Steak trophy on your tab!',
+              textKey: 'm7.done.2',
+            },
           ],
         },
       },
@@ -922,7 +1044,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       itemName: 'Golden Steak',
       itemNameKey: 'item.golden-steak',
     },
-    completionMessage: 'Steak Emergency solved! You earned $700 and the Golden Steak trophy!',
+    completionMessage: 'Steak Emergency solved! You saved the kitchen, got a proper lunch, and earned $700 + the Golden Steak trophy!',
     completionMessageKey: 'm7.complete',
   },
   {
@@ -952,13 +1074,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         {
           speaker: 'SHIFT MANAGER',
           speakerKey: 'speaker.SHIFT MANAGER',
-          text: 'Kfir, this isn’t a stray cart—someone forced access! Get on the Control Room terminal and check CAM 04 and CAM 02 right now!',
+          text: 'Kfir, first those guys snooping around the Parking Lot and now forced-door tamper alarms—get to the Control Room terminal and check CAM 04 and CAM 02 right now!',
           textKey: 'm8.open.2',
         },
         {
           speaker: 'KFIR',
           speakerKey: 'speaker.KFIR',
-          text: 'On the terminal now. Sidearm is ready in case they are still inside.',
+          text: 'Heading back to the Control Room terminal right now. Sidearm is ready in case they are still inside.',
           textKey: 'm8.open.3',
         },
       ],
@@ -1183,6 +1305,62 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
     },
   },
   {
+    id: 'mission-03',
+    number: 3,
+    titleKey: 'm3.title',
+    fallbackTitle: 'THE MISSING WATCH',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
+      floor: 1,
+      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
+    },
+  },
+  {
+    id: 'mission-08',
+    number: 8,
+    titleKey: 'm8.title',
+    fallbackTitle: 'SECURITY BREACH',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
+      floor: 1,
+      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
+    },
+  },
+  {
+    id: 'mission-05',
+    number: 5,
+    titleKey: 'm5.title',
+    fallbackTitle: 'THE PERFUME HEIST',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: new THREE.Vector3(21.0, 5.8, 0.4),
+      floor: 2,
+      facingYaw: -Math.PI / 2,
+    },
+  },
+  {
+    id: 'mission-07',
+    number: 7,
+    titleKey: 'm7.title',
+    fallbackTitle: 'STEAK EMERGENCY',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: WORLD_ANCHORS.controlRoom.eastDoorExit.position.clone(),
+      floor: 1,
+      facingYaw: -Math.PI / 2,
+    },
+  },
+  {
     id: 'mission-01',
     number: 1,
     titleKey: 'm1.title',
@@ -1211,43 +1389,6 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
     },
   },
   {
-    id: 'mission-03',
-    number: 3,
-    titleKey: 'm3.title',
-    fallbackTitle: 'THE MISSING WATCH',
-    status: 'campaign',
-    playable: true,
-    launchKind: 'story',
-    spawn: {
-      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
-      floor: 1,
-      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
-    },
-  },
-  {
-    id: 'mission-04',
-    number: 4,
-    titleKey: 'm4.title',
-    fallbackTitle: 'THE FORKLIFT CHASE',
-    status: 'removed',
-    playable: false,
-    launchKind: 'none',
-  },
-  {
-    id: 'mission-05',
-    number: 5,
-    titleKey: 'm5.title',
-    fallbackTitle: 'THE PERFUME HEIST',
-    status: 'campaign',
-    playable: true,
-    launchKind: 'story',
-    spawn: {
-      position: new THREE.Vector3(21.0, 5.8, 0.4),
-      floor: 2,
-      facingYaw: -Math.PI / 2,
-    },
-  },
-  {
     id: 'mission-06',
     number: 6,
     titleKey: 'debug.test.m6Title',
@@ -1262,32 +1403,13 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
     },
   },
   {
-    id: 'mission-07',
-    number: 7,
-    titleKey: 'm7.title',
-    fallbackTitle: 'STEAK EMERGENCY',
-    status: 'campaign',
-    playable: true,
-    launchKind: 'story',
-    spawn: {
-      position: WORLD_ANCHORS.restaurantF2.diningCenter.position.clone(),
-      floor: 2,
-      facingYaw: Math.PI * 0.78,
-    },
-  },
-  {
-    id: 'mission-08',
-    number: 8,
-    titleKey: 'm8.title',
-    fallbackTitle: 'SECURITY BREACH',
-    status: 'campaign',
-    playable: true,
-    launchKind: 'story',
-    spawn: {
-      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
-      floor: 1,
-      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
-    },
+    id: 'mission-04',
+    number: 4,
+    titleKey: 'm4.title',
+    fallbackTitle: 'THE FORKLIFT CHASE',
+    status: 'removed',
+    playable: false,
+    launchKind: 'none',
   },
   {
     id: 'mission-09',
@@ -1299,6 +1421,120 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
     launchKind: 'none',
   },
 ] as const;
+
+export type MissionDisplayCategory = 'campaign' | 'archive' | 'optional' | 'removed' | 'planned';
+
+export interface MissionDisplayInfo {
+  readonly missionId: string;
+  readonly internalCode: string;
+  readonly campaignOrdinal: number | null;
+  readonly category: MissionDisplayCategory;
+}
+
+/** Single authoritative source mapping internal mission IDs to player-facing numbering and debug metadata. */
+export function getMissionDisplayInfo(
+  missionId: string | null | undefined,
+  campaignMissions: readonly MissionDefinition[] = CAMPAIGN_MISSIONS,
+  overrideOrdinal?: number | null,
+): MissionDisplayInfo {
+  const id = missionId ?? '';
+  const catalogEntry = MISSION_TEST_CATALOG.find((entry) => entry.id === id);
+  const defEntry = catalogEntry ?? MISSION_BY_ID.get(id);
+  const internalCode = id === 'mission-06' ? 'M06' : defEntry ? `M0${defEntry.number}` : id;
+  const campaignOrdinal =
+    overrideOrdinal !== undefined ? overrideOrdinal : getCampaignOrdinal(id, campaignMissions);
+
+  let category: MissionDisplayCategory;
+  if (campaignOrdinal !== null) {
+    category = 'campaign';
+  } else if (id === 'mission-06') {
+    category = 'optional';
+  } else if (id === 'mission-04') {
+    category = 'removed';
+  } else if (id === 'mission-09') {
+    category = 'planned';
+  } else {
+    category = 'archive';
+  }
+
+  return {
+    missionId: id,
+    internalCode,
+    campaignOrdinal,
+    category,
+  };
+}
+
+export function formatMissionBadgeText(
+  missionId: string | null | undefined,
+  status: 'idle' | 'active' | 'completed_screen' | 'completed' | 'campaign_complete',
+  campaignOrdinal?: number | null,
+  campaignMissions: readonly MissionDefinition[] = CAMPAIGN_MISSIONS,
+): string {
+  if (status === 'campaign_complete') return i18n.t('mission.badge.done');
+  if (!missionId) return '';
+  const info = getMissionDisplayInfo(missionId, campaignMissions, campaignOrdinal);
+  if (info.campaignOrdinal !== null) {
+    return i18n.t('mission.badge.active', { num: info.campaignOrdinal });
+  }
+  if (info.category === 'optional') {
+    return i18n.t('mission.badge.optional');
+  }
+  return i18n.t('mission.badge.archive');
+}
+
+export function formatMissionBannerTitle(
+  missionId: string | null | undefined,
+  kind: 'started' | 'completed',
+  campaignOrdinal?: number | null,
+  campaignMissions: readonly MissionDefinition[] = CAMPAIGN_MISSIONS,
+): string {
+  const info = getMissionDisplayInfo(missionId, campaignMissions, campaignOrdinal);
+  if (info.campaignOrdinal !== null) {
+    return i18n.t(kind === 'started' ? 'mission.banner.started' : 'mission.banner.completed', {
+      num: info.campaignOrdinal,
+    });
+  }
+  return i18n.t(
+    kind === 'started' ? 'mission.banner.archiveStarted' : 'mission.banner.archiveCompleted',
+  );
+}
+
+export function formatMissionModalTitle(
+  missionId: string | null | undefined,
+  localizedTitle: string,
+  campaignOrdinal?: number | null,
+  campaignMissions: readonly MissionDefinition[] = CAMPAIGN_MISSIONS,
+): string {
+  const info = getMissionDisplayInfo(missionId, campaignMissions, campaignOrdinal);
+  if (info.campaignOrdinal !== null) {
+    return i18n.t('mission.modal.title', { num: info.campaignOrdinal, title: localizedTitle });
+  }
+  return i18n.t('mission.modal.archiveTitle', { title: localizedTitle });
+}
+
+export function formatDebugMissionLabel(
+  missionId: string,
+  localizedTitle: string,
+  statusLabel?: string,
+  campaignMissions: readonly MissionDefinition[] = CAMPAIGN_MISSIONS,
+): string {
+  const info = getMissionDisplayInfo(missionId, campaignMissions);
+  let prefix: string;
+  if (info.campaignOrdinal !== null) {
+    prefix = i18n.t('debug.test.cat.campaign', { num: info.campaignOrdinal });
+  } else if (info.category === 'optional') {
+    prefix = i18n.t('debug.test.cat.optional');
+  } else if (info.category === 'removed') {
+    prefix = i18n.t('debug.test.cat.removed');
+  } else if (info.category === 'planned') {
+    prefix = i18n.t('debug.test.cat.planned');
+  } else {
+    prefix = i18n.t('debug.test.cat.archive');
+  }
+  const base = `${prefix} (${missionId}) — ${localizedTitle}`;
+  return statusLabel ? `${base} [${statusLabel}]` : base;
+}
 
 /** Resolves the deterministic next playable mission ID for the F3 "Skip Current" testing control. */
 export function resolveNextSkipMissionId(currentMissionId: string | null): string {

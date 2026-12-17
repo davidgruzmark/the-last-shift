@@ -250,14 +250,14 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
   it('exposes accurate mission-00 & M01–M09 status catalog, disables M04 & M09, and ensures every playable spawn is collision-clear', () => {
     expect(MISSION_TEST_CATALOG.map((e) => e.id)).toEqual([
       'mission-00',
+      'mission-03',
+      'mission-08',
+      'mission-05',
+      'mission-07',
       'mission-01',
       'mission-02',
-      'mission-03',
-      'mission-04',
-      'mission-05',
       'mission-06',
-      'mission-07',
-      'mission-08',
+      'mission-04',
       'mission-09',
     ]);
 
@@ -287,13 +287,13 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       expect(clear, `Expected spawn for ${entry.id} to be unobstructed`).toBe(true);
     }
 
-    // M07 Kitchen spawn should also be outside immediate 3.2m reach trigger so obj 1 activates cleanly
+    // M07 launch spawn (Control Room East exit) sits outside the 4.5m m7-return-control trigger radius
     const m7Entry = MISSION_TEST_CATALOG.find((e) => e.id === 'mission-07')!;
-    const distToStation = Math.hypot(
-      m7Entry.spawn!.position.x - WORLD_ANCHORS.restaurant.steakStation.position.x,
-      m7Entry.spawn!.position.z - WORLD_ANCHORS.restaurant.steakStation.position.z,
+    const distToControl = Math.hypot(
+      m7Entry.spawn!.position.x - WORLD_ANCHORS.controlRoom.spawn.position.x,
+      m7Entry.spawn!.position.z - WORLD_ANCHORS.controlRoom.spawn.position.z,
     );
-    expect(distToStation).toBeGreaterThan(3.5);
+    expect(distToControl).toBeGreaterThan(4.8);
   });
 
   it('launches every playable mission in isolated Testing Mode, supports Skip & Restart, protects SaveManager, and restores cleanly on Exit', () => {
