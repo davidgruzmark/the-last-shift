@@ -239,8 +239,14 @@ export class InteractionUI {
     this.phoneTabFriendsEl.addEventListener('click', () => this.phone.setActiveThread('friends'));
     this.phoneTabWorkEl.addEventListener('click', () => this.phone.setActiveThread('work'));
 
-    this.dialogueNextBtnEl.addEventListener('click', () => this.dialogue.advance());
-    this.dialogueCloseBtnEl.addEventListener('click', () => this.dialogue.close());
+    this.dialogueNextBtnEl.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).blur?.();
+      this.dialogue.advance();
+    });
+    this.dialogueCloseBtnEl.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).blur?.();
+      this.dialogue.close();
+    });
     this.terminalCloseBtnEl.addEventListener('click', () => this.computer.close());
     this.container.querySelector('#btn-phone-close')!.addEventListener('click', () => {
       this.phone.closePhone();

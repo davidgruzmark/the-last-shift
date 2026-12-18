@@ -300,7 +300,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         {
           speaker: 'SHIFT MANAGER',
           speakerKey: 'speaker.SHIFT MANAGER',
-          text: 'Kfir, good timing walking back in—Danny just radioed from Floor 2 Showroom! An 18k gold Rolex Daytona disappeared near the MALM beds.',
+          text: 'Kfir, copy on the radio? While you wrap up at the lot, Danny just called from Floor 2 Showroom—an 18k gold Rolex Daytona disappeared near the MALM beds.',
           textKey: 'm3.open.1',
         },
         {
@@ -508,7 +508,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'All that panic... and the VIP left his gold Daytona by the lingonberry jam. Shift manager says we hold it in Security custody for now.',
+              text: 'All that panic... and the VIP left his gold Daytona by the lingonberry jam. Heading back to the Control Room to lock it in the security safe.',
               textKey: 'm3.return.2',
             },
           ],

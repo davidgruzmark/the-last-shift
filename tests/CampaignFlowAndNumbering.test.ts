@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
+import { CollectibleManager } from '../src/collectibles/CollectibleManager';
+import { PerfumeCollection } from '../src/collectibles/PerfumeCollection';
+import { WatchCollection } from '../src/collectibles/WatchCollection';
 import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
+import { InputManager } from '../src/core/InputManager';
 import { SAVE_VERSION, SaveManager, type SaveStorage } from '../src/core/SaveManager';
 import { createInitialGameState } from '../src/game/GameState';
 import { i18n } from '../src/i18n/LocalizationManager';
@@ -540,5 +544,134 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(mmQa.getActiveMission()?.id).toBe('mission-05');
     expect(mmQa.getActiveObjective()?.id).toBe('m5-report-back');
     expect(phoneQa.getActiveCall()).toBeNull();
+  });
+
+  it('derives EN/HE Watch & Perfume collection source labels cleanly, runs next-mission hooks when restoring completed_screen saves, and deduplicates KeyE bursts', () => {
+    const bus = new EventBus<GameEvents>();
+    const collectibles = new CollectibleManager(bus);
+    const watches = new WatchCollection(collectibles, bus);
+    const perfumes = new PerfumeCollection(collectibles, bus);
+
+    const daytonaEn = watches.getEntries().find((e) => e.id === 'watch-rolex-daytona')!;
+    const leMaleEn = perfumes.getEntries().find((e) => e.id === 'perfume-jpg-le-male')!;
+    expect(daytonaEn.acquisitionSource).toContain('Mission 2');
+    expect(daytonaEn.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
+    expect(leMaleEn.acquisitionSource).toContain('Mission 4');
+    expect(leMaleEn.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
+
+    i18n.setLanguage('he');
+    const daytonaHe = watches.getEntries().find((e) => e.id === 'watch-rolex-daytona')!;
+    const leMaleHe = perfumes.getEntries().find((e) => e.id === 'perfume-jpg-le-male')!;
+    expect(daytonaHe.acquisitionSource).toContain('משימה 2');
+    expect(daytonaHe.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
+    expect(leMaleHe.acquisitionSource).toContain('משימה 4');
+    expect(leMaleHe.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
+    i18n.setLanguage('en');
+
+    // Reloading a save captured while completed_screen modal was open transitions into Mission 2 with start hooks & persists
+    const dialogue = new DialogueManager(bus);
+    const phone = new PhoneManager(bus, true);
+    const storage = createMemoryStorage();
+    const saveManager = new SaveManager(storage);
+    const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
+    mm.setOnStatePersist(() => saveManager.save(mm.exportSaveState()));
+
+    const notifications: GameEvents['mission:notification'][] = [];
+    bus.on('mission:notification', (n) => notifications.push(n));
+
+    expect(
+      mm.restoreSaveState({
+        version: SAVE_VERSION,
+        missionIndex: 0,
+        activeMissionId: 'mission-00',
+        objectiveIndex: 2,
+        status: 'completed_screen',
+        money: 250,
+        completedMissions: ['mission-00'],
+        completedSubTargets: [],
+        rewardItemIds: [],
+        savedAt: Date.now(),
+      }),
+    ).toBe(true);
+
+    expect(mm.getStatus()).toBe('active');
+    expect(mm.getActiveMission()?.id).toBe('mission-03');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(2);
+    expect(dialogue.isActive()).toBe(true);
+    expect(dialogue.getCurrentLine()?.textKey).toBe('m3.open.1');
+    expect(notifications.some((n) => n.kind === 'started' && n.title === 'MISSION 2 STARTED')).toBe(
+      true,
+    );
+    expect(saveManager.load()?.activeMissionId).toBe('mission-03');
+
+    // InputManager deduplicates synthetic/bounced non-repeat keydown events before keyup
+    const prevWin = (globalThis as Record<string, unknown>).window;
+    const prevDoc = (globalThis as Record<string, unknown>).document;
+    const prevHtmlEl = (globalThis as Record<string, unknown>).HTMLElement;
+    const winListeners = new Map<string, Array<(e: unknown) => void>>();
+    const docListeners = new Map<string, Array<(e: unknown) => void>>();
+    const elListeners = new Map<string, Array<(e: unknown) => void>>();
+
+    (globalThis as Record<string, unknown>).HTMLElement = class MockHTMLElement {};
+    (globalThis as Record<string, unknown>).window = {
+      addEventListener: (ev: string, fn: (e: unknown) => void) => {
+        const list = winListeners.get(ev) ?? [];
+        list.push(fn);
+        winListeners.set(ev, list);
+      },
+      removeEventListener: (ev: string, fn: (e: unknown) => void) => {
+        winListeners.set(
+          ev,
+          (winListeners.get(ev) ?? []).filter((f) => f !== fn),
+        );
+      },
+    };
+    (globalThis as Record<string, unknown>).document = {
+      pointerLockElement: null,
+      addEventListener: (ev: string, fn: (e: unknown) => void) => {
+        const list = docListeners.get(ev) ?? [];
+        list.push(fn);
+        docListeners.set(ev, list);
+      },
+      removeEventListener: () => {},
+    };
+
+    try {
+      const mockTarget = {
+        addEventListener: (ev: string, fn: (e: unknown) => void) => {
+          const list = elListeners.get(ev) ?? [];
+          list.push(fn);
+          elListeners.set(ev, list);
+        },
+        removeEventListener: () => {},
+      } as unknown as HTMLElement;
+
+      const inputBus = new EventBus<GameEvents>();
+      let interactCount = 0;
+      inputBus.on('input:interact', () => {
+        interactCount += 1;
+      });
+      const im = new InputManager(mockTarget, inputBus);
+
+      const dispatchWinKey = (type: 'keydown' | 'keyup', code: string, repeat = false) => {
+        for (const fn of winListeners.get(type) ?? []) {
+          fn({ code, repeat, target: null, preventDefault: () => {} });
+        }
+      };
+
+      dispatchWinKey('keydown', 'KeyE', false);
+      dispatchWinKey('keydown', 'KeyE', false);
+      dispatchWinKey('keydown', 'KeyE', true);
+      expect(interactCount).toBe(1);
+
+      dispatchWinKey('keyup', 'KeyE');
+      dispatchWinKey('keydown', 'KeyE', false);
+      expect(interactCount).toBe(2);
+      im.dispose();
+    } finally {
+      (globalThis as Record<string, unknown>).HTMLElement = prevHtmlEl;
+      (globalThis as Record<string, unknown>).window = prevWin;
+      (globalThis as Record<string, unknown>).document = prevDoc;
+    }
   });
 });

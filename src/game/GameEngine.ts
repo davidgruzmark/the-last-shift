@@ -140,6 +140,7 @@ export class GameEngine {
   private disposed = false;
   private isQaSession = false;
   private controlRoomUnlockedOutsideTimer = 0;
+  private lastDialogueKeyAdvanceMs = 0;
   private preTestWorldSnapshot: {
     playerPosition: THREE.Vector3;
     playerFacingYaw: number;
@@ -721,8 +722,17 @@ export class GameEngine {
 
     this.eventBus.on('mission:completionModal', () => this.syncOverlayState());
 
+    this.eventBus.on('dialogue:changed', ({ active, index }) => {
+      if (active && index === 0) {
+        this.lastDialogueKeyAdvanceMs = performance.now();
+      }
+    });
+
     this.eventBus.on('input:interact', () => {
       if (this.dialogue.isActive()) {
+        const now = performance.now();
+        if (now - this.lastDialogueKeyAdvanceMs < 180) return;
+        this.lastDialogueKeyAdvanceMs = now;
         this.dialogue.advance();
         return;
       }
@@ -1210,12 +1220,22 @@ export class GameEngine {
     this.objectiveMarker.setTarget(this.missionManager.getCurrentMarkerPosition());
     this.objectiveMarker.update(rawDt);
     this.missionUI.updateNavigation(
-      this.objectiveMarker.computeScreenNav(
-        this.thirdPersonCamera.camera,
-        focusPos,
-        this.container.clientWidth,
-        this.container.clientHeight,
-      ),
+      this.state.activeOverlay !== 'none'
+        ? {
+            visible: false,
+            offScreen: false,
+            x: 0,
+            y: 0,
+            angleRad: 0,
+            distanceMeters: 0,
+            verticalHint: 'same',
+          }
+        : this.objectiveMarker.computeScreenNav(
+            this.thirdPersonCamera.camera,
+            focusPos,
+            this.container.clientWidth,
+            this.container.clientHeight,
+          ),
     );
 
     this.updateContextualTutorialHint();

@@ -143,45 +143,46 @@ export class InputManager {
     ) {
       return;
     }
-    if (event.code === 'Space' && !event.repeat) {
+    const isFreshPress = !event.repeat && !this.pressedKeys.has(event.code);
+    if (event.code === 'Space' && isFreshPress) {
       this.jumpQueued = true;
       this.eventBus.emit('input:steakKey', { code: event.code });
     }
-    if ((event.code === 'Digit2' || event.code === 'Digit3') && !event.repeat) {
+    if ((event.code === 'Digit2' || event.code === 'Digit3') && isFreshPress) {
       this.eventBus.emit('input:steakKey', { code: event.code });
     }
-    if (event.code === 'KeyE' && !event.repeat) {
+    if (event.code === 'KeyE' && isFreshPress) {
       this.eventBus.emit('input:interact', {});
     }
-    if (event.code === 'KeyP' && !event.repeat) {
+    if (event.code === 'KeyP' && isFreshPress) {
       this.eventBus.emit('input:phone', {});
     }
-    if (event.code === 'KeyC' && !event.repeat) {
+    if (event.code === 'KeyC' && isFreshPress) {
       this.eventBus.emit('input:collection', {});
     }
-    if (event.code === 'KeyQ' && !event.repeat) {
+    if (event.code === 'KeyQ' && isFreshPress) {
       this.eventBus.emit('input:slowmo', {});
     }
-    if (event.code === 'KeyH' && !event.repeat) {
+    if (event.code === 'KeyH' && isFreshPress) {
       this.eventBus.emit('input:headlights', {});
     }
-    if ((event.code === 'Digit1' || event.code === 'Tab') && !event.repeat) {
+    if ((event.code === 'Digit1' || event.code === 'Tab') && isFreshPress) {
       event.preventDefault();
       this.eventBus.emit('input:weaponToggle', {});
     }
-    if (event.code === 'KeyV' && !event.repeat) {
+    if (event.code === 'KeyV' && isFreshPress) {
       this.eventBus.emit('input:aimToggle', {});
     }
-    if (event.code === 'KeyF' && !event.repeat) {
+    if (event.code === 'KeyF' && isFreshPress) {
       this.eventBus.emit('input:fire', {});
     }
-    if (event.code === 'KeyR' && !event.repeat) {
+    if (event.code === 'KeyR' && isFreshPress) {
       this.eventBus.emit('input:reload', {});
     }
-    if (event.code === 'Escape' && !event.repeat) {
+    if (event.code === 'Escape' && isFreshPress) {
       this.eventBus.emit('input:cancel', {});
     }
-    if (event.code === 'F3' && !event.repeat) {
+    if (event.code === 'F3' && isFreshPress) {
       event.preventDefault();
       this.eventBus.emit('debug:toggled', { visible: true });
     }

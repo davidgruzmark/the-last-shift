@@ -322,17 +322,18 @@ export class MissionManager {
         ? 'active'
         : data.status;
 
-    // Ensure if save captured a completion modal open cleanly at reload, we advance to next incomplete mission
+    // Ensure if save captured a completion modal open cleanly at reload, run the next mission transition cleanly
     if (this.status === 'completed_screen') {
       const nextIdx = this.findNextUncompletedMissionIndex(this.missionIndex + 1);
       if (nextIdx >= 0) {
-        this.missionIndex = nextIdx;
-        this.objectiveIndex = 0;
-        this.completedSubTargets.clear();
-        this.status = 'active';
-      } else {
-        this.status = 'campaign_complete';
+        this.status = 'idle';
+        this.activateMission(nextIdx);
+        return true;
       }
+      this.status = 'campaign_complete';
+      this.clearAllNpcOverrides();
+      this.emitState();
+      return true;
     }
 
     if (this.status === 'active') {

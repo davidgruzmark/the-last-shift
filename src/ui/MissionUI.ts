@@ -146,7 +146,8 @@ export class MissionUI {
     this.completionMsgEl = this.container.querySelector('#mission-complete-msg')!;
     this.completionRewardsEl = this.container.querySelector('#mission-complete-rewards')!;
 
-    this.container.querySelector('#btn-mission-continue')!.addEventListener('click', () => {
+    this.container.querySelector('#btn-mission-continue')!.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).blur?.();
       this.missions.continueAfterCompletion();
     });
   }
