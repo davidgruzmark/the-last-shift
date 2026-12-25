@@ -841,20 +841,51 @@ function buildParkingLot(
   facadeTop.castShadow = true;
   group.add(facadeTop);
 
-  // Upper floor architectural curtain glass spans flanking entrance canopy
+  // Upper floor architectural curtain glass spans flanking entrance canopy.
+  // Front wall outer face is at z = minZ + 0.30 (24.30); mount glass panes and hollow 4-bar frames
+  // strictly proud of the wall with zero overlapping backing plate to eliminate z-fighting.
+  const facadeWindowMat = new THREE.MeshStandardMaterial({
+    color: 0x8fb8db,
+    roughness: 0.2,
+    metalness: 0.15,
+    emissive: new THREE.Color(0xfff0c8),
+    emissiveIntensity: 0.08,
+  });
   [
-    { x: 12.5, w: 7.4 },
-    { x: 34.5, w: 15.0 },
+    { x: 12.5, w: 7.4, mullions: 1 },
+    { x: 34.5, w: 15.0, mullions: 3 },
   ].forEach((win) => {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(win.w + 0.3, 3.4, 0.12), palette.metalDark);
-    frame.position.set(win.x, 7.8, minZ + 0.24);
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(win.w, 3.1, 0.08), palette.glass);
-    pane.position.set(win.x, 7.8, minZ + 0.29);
-    group.add(frame, pane);
+    const winH = 3.1;
+    const winY = 7.8;
+    const barT = 0.18;
+    const barD = 0.1;
+    const frameZ = minZ + 0.4; // [24.35, 24.45] — clear of wall face (24.30)
+
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(win.w, winH, 0.04), facadeWindowMat);
+    pane.position.set(win.x, winY, minZ + 0.36); // [24.34, 24.38] — clear of wall face (24.30)
+    pane.userData.isInteriorLitWindow = true;
+    group.add(pane);
+
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(win.w + barT * 2, barT, barD), palette.metalDark);
+    topBar.position.set(win.x, winY + winH / 2 + barT / 2, frameZ);
+    const bottomBar = new THREE.Mesh(new THREE.BoxGeometry(win.w + barT * 2, barT, barD), palette.metalDark);
+    bottomBar.position.set(win.x, winY - winH / 2 - barT / 2, frameZ);
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(barT, winH, barD), palette.metalDark);
+    leftBar.position.set(win.x - win.w / 2 - barT / 2, winY, frameZ);
+    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(barT, winH, barD), palette.metalDark);
+    rightBar.position.set(win.x + win.w / 2 + barT / 2, winY, frameZ);
+    group.add(topBar, bottomBar, leftBar, rightBar);
+
+    for (let m = 1; m <= win.mullions; m++) {
+      const mx = win.x - win.w / 2 + (win.w * m) / (win.mullions + 1);
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, winH, 0.08), palette.metalDark);
+      mullion.position.set(mx, winY, minZ + 0.42);
+      group.add(mullion);
+    }
   });
 
   const logoSign = new THREE.Mesh(new THREE.BoxGeometry(10.4, 2.5, 0.18), palette.ikeaFacadeLogo);
-  logoSign.position.set(21, 12.4, minZ + 0.43);
+  logoSign.position.set(21, 12.4, minZ + 0.46);
   group.add(logoSign);
 
   // Main Entrance canopy (entrance open cleanly to both pedestrians and vehicles — no blocking entrance bollards)

@@ -10,9 +10,10 @@ const DAY_HEMI_SKY = new THREE.Color(0xdceeff);
 const DAY_HEMI_GROUND = new THREE.Color(0x7d746b);
 const DAY_SUN_COLOR = new THREE.Color(0xfff6e8);
 
-const NIGHT_HEMI_SKY = new THREE.Color(0x4f74b8);
-const NIGHT_HEMI_GROUND = new THREE.Color(0x1e293b);
-const NIGHT_SUN_COLOR = new THREE.Color(0x93c5fd);
+const NIGHT_HEMI_SKY = new THREE.Color(0x6f97db);
+const NIGHT_HEMI_GROUND = new THREE.Color(0x465874);
+const NIGHT_SUN_COLOR = new THREE.Color(0x9ecbff);
+const NIGHT_FILL_COLOR = new THREE.Color(0x88b0f0);
 
 const LAMP_DAY_COLOR = new THREE.Color(0xf8fafc);
 const LAMP_NIGHT_COLOR = new THREE.Color(0xfde68a);
@@ -106,7 +107,10 @@ export class DayNightSystem {
   private readonly nightDomeMat: THREE.MeshBasicMaterial;
   private readonly parkingLampLight: THREE.PointLight;
   private readonly yardLampLight: THREE.PointLight;
+  private readonly nightFillLight: THREE.DirectionalLight;
+  private readonly interiorNightLights: Array<{ light: THREE.PointLight; nightIntensity: number }> = [];
   private readonly lampMaterials: THREE.MeshStandardMaterial[] = [];
+  private readonly interiorWindowMaterials: THREE.MeshStandardMaterial[] = [];
 
   private mode: TimeOfDay = 'day';
   private nightFactor = 0;
@@ -143,11 +147,43 @@ export class DayNightSystem {
     this.skyGroup.add(dayDome, nightDome);
 
     // Practical outdoor warm sodium/LED pools active only at night
-    this.parkingLampLight = new THREE.PointLight(0xffdfb0, 0, 48, 1.5);
+    this.parkingLampLight = new THREE.PointLight(0xffdfb0, 0, 52, 1.4);
     this.parkingLampLight.position.set(20, 6.4, 41);
-    this.yardLampLight = new THREE.PointLight(0xffe6ba, 0, 34, 1.4);
+    this.yardLampLight = new THREE.PointLight(0xffe6ba, 0, 38, 1.3);
     this.yardLampLight.position.set(66, 6.4, 46);
     this.skyGroup.add(this.parkingLampLight, this.yardLampLight);
+
+    // Opposite-azimuth cool rim/fill light at night so characters are never pitch-black silhouettes
+    this.nightFillLight = new THREE.DirectionalLight(NIGHT_FILL_COLOR, 0);
+    this.nightFillLight.position.set(-14, 12, -16);
+    this.nightFillLight.castShadow = false;
+    this.skyGroup.add(this.nightFillLight);
+
+    // Practical indoor lights visible from outside through doorways at night
+    const addNightPool = (
+      color: number,
+      x: number,
+      y: number,
+      z: number,
+      distance: number,
+      nightIntensity: number,
+    ): void => {
+      const light = new THREE.PointLight(color, 0, distance, 1.25);
+      light.position.set(x, y, z);
+      this.skyGroup.add(light);
+      this.interiorNightLights.push({ light, nightIntensity });
+    };
+
+    // Main Entrance / Checkout Hall interior glow
+    addNightPool(0xfff1d6, 21, 4.6, 19.5, 28, 3.2);
+    // Floor 2 Showroom near East Emergency Doorway
+    addNightPool(0xfff1d6, 42.2, 8.2, 22.2, 22, 2.8);
+    // Floor 3 Service Corridor (visible straight through the open stairwell doorway)
+    addNightPool(0xf8fafc, 41.2, 13.8, 21.8, 22, 3.0);
+    addNightPool(0xf8fafc, 33.2, 13.8, 21.0, 22, 2.4);
+    // Exterior Emergency Stairwell landing lights (keep Kfir & NPCs readable from all angles)
+    addNightPool(0xe2ecff, 47.4, 14.0, 22.2, 16, 1.9);
+    addNightPool(0xe2ecff, 47.4, 8.4, 22.2, 16, 1.7);
   }
 
   setMode(mode: TimeOfDay, immediate = false): void {
@@ -171,10 +207,17 @@ export class DayNightSystem {
     if (this.lampsScanned) return;
     this.lampsScanned = true;
     root.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh && obj.userData.isOutdoorLampHead) {
+      if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
-        if (mesh.material instanceof THREE.MeshStandardMaterial) {
+        if (obj.userData.isOutdoorLampHead && mesh.material instanceof THREE.MeshStandardMaterial) {
           this.lampMaterials.push(mesh.material);
+        }
+        if (
+          obj.userData.isInteriorLitWindow &&
+          mesh.material instanceof THREE.MeshStandardMaterial &&
+          !this.interiorWindowMaterials.includes(mesh.material)
+        ) {
+          this.interiorWindowMaterials.push(mesh.material);
         }
       }
     });
@@ -245,14 +288,14 @@ export class DayNightSystem {
       zone === 'Road' ||
       zone === 'Residential'
     ) {
-      targetHemiIntensity = THREE.MathUtils.lerp(0.94, 0.42, this.nightFactor);
-      targetSunIntensity = THREE.MathUtils.lerp(1.28, 0.44, this.nightFactor);
+      targetHemiIntensity = THREE.MathUtils.lerp(0.94, 0.64, this.nightFactor);
+      targetSunIntensity = THREE.MathUtils.lerp(1.28, 0.62, this.nightFactor);
       targetHemiSky = DAY_HEMI_SKY.clone().lerp(NIGHT_HEMI_SKY, this.nightFactor);
       targetHemiGround = DAY_HEMI_GROUND.clone().lerp(NIGHT_HEMI_GROUND, this.nightFactor);
       targetSunColor = DAY_SUN_COLOR.clone().lerp(NIGHT_SUN_COLOR, this.nightFactor);
     } else {
-      targetHemiIntensity = THREE.MathUtils.lerp(0.92, 0.80, this.nightFactor);
-      targetSunIntensity = THREE.MathUtils.lerp(1.22, 0.88, this.nightFactor);
+      targetHemiIntensity = THREE.MathUtils.lerp(0.92, 0.84, this.nightFactor);
+      targetSunIntensity = THREE.MathUtils.lerp(1.22, 0.9, this.nightFactor);
       targetHemiSky = DAY_HEMI_SKY;
       targetHemiGround = DAY_HEMI_GROUND;
       targetSunColor = DAY_SUN_COLOR;
@@ -277,5 +320,15 @@ export class DayNightSystem {
 
     this.parkingLampLight.intensity = this.nightFactor * 2.4;
     this.yardLampLight.intensity = this.nightFactor * 2.6;
+    this.nightFillLight.intensity = this.nightFactor * 0.58;
+
+    for (const entry of this.interiorNightLights) {
+      entry.light.intensity = this.nightFactor * entry.nightIntensity;
+    }
+
+    const windowGlow = THREE.MathUtils.lerp(0.08, 0.95, this.nightFactor);
+    for (const mat of this.interiorWindowMaterials) {
+      mat.emissiveIntensity = windowGlow;
+    }
   }
 }

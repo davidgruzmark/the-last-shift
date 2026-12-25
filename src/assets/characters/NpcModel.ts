@@ -285,37 +285,79 @@ export function createNpcModel(
     headGroup.add(head, eyeL, eyeR, browL, browR);
 
     if (hairStyle === 'highFade') {
-      // Short top crop sits proud of the scalp; fade pieces overlap the head instead of sharing its faces.
+      // Cohesive low-poly high-fade haircut: sculpted dark crown + smooth two-step fade wrapping
+      // around the sides and back of the skull (overlapping cleanly with zero floating strips).
       const topCrop = new THREE.Mesh(
-        new THREE.BoxGeometry(0.336 * headScale, 0.078 * headScale, 0.318 * headScale),
+        new THREE.BoxGeometry(0.332 * headScale, 0.068 * headScale, 0.312 * headScale),
         hairMat,
       );
       topCrop.name = 'NpcHighFadeTop';
-      topCrop.position.set(0, 0.352 * headScale, 0.004 * headScale);
+      topCrop.position.set(0, 0.342 * headScale, 0.002 * headScale);
 
-      const fadeColor = new THREE.Color(config.skinColor ?? 0xe8be9e).lerp(
-        new THREE.Color(config.hairColor ?? 0x1a191d),
-        0.48,
+      const topCrest = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28 * headScale, 0.026 * headScale, 0.25 * headScale),
+        hairMat,
       );
-      const fadeMat = mat(fadeColor.getHex(), 0.9);
+      topCrest.name = 'NpcHighFadeCrest';
+      topCrest.position.set(0, 0.382 * headScale, 0.012 * headScale);
+
+      const skinHex = config.skinColor ?? 0xe8be9e;
+      const hairHex = config.hairColor ?? 0x1a191d;
+      const upperFadeMat = mat(
+        new THREE.Color(skinHex).lerp(new THREE.Color(hairHex), 0.72).getHex(),
+        0.9,
+      );
+      const lowerFadeMat = mat(
+        new THREE.Color(skinHex).lerp(new THREE.Color(hairHex), 0.4).getHex(),
+        0.92,
+      );
+
+      // Upper fade band hugging back and sides directly under the top crop
       const fadeBack = new THREE.Mesh(
-        new THREE.BoxGeometry(0.3 * headScale, 0.065 * headScale, 0.04 * headScale),
-        fadeMat,
+        new THREE.BoxGeometry(0.326 * headScale, 0.08 * headScale, 0.044 * headScale),
+        upperFadeMat,
       );
       fadeBack.name = 'NpcHighFadeSides';
-      fadeBack.position.set(0, 0.302 * headScale, -0.162 * headScale);
+      fadeBack.position.set(0, 0.282 * headScale, -0.146 * headScale);
 
       const fadeLeft = new THREE.Mesh(
-        new THREE.BoxGeometry(0.028 * headScale, 0.06 * headScale, 0.22 * headScale),
-        fadeMat,
+        new THREE.BoxGeometry(0.024 * headScale, 0.072 * headScale, 0.23 * headScale),
+        upperFadeMat,
       );
       fadeLeft.name = 'NpcHighFadeSide';
-      fadeLeft.position.set(0.162 * headScale, 0.304 * headScale, -0.025 * headScale);
+      fadeLeft.position.set(0.158 * headScale, 0.284 * headScale, -0.045 * headScale);
       const fadeRight = fadeLeft.clone();
       fadeRight.name = 'NpcHighFadeSide';
-      fadeRight.position.x = -0.162 * headScale;
+      fadeRight.position.x = -0.158 * headScale;
 
-      headGroup.add(topCrop, fadeBack, fadeLeft, fadeRight);
+      // Lower tapered fade covering the lower back of the head and temples
+      const lowerBack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32 * headScale, 0.095 * headScale, 0.036 * headScale),
+        lowerFadeMat,
+      );
+      lowerBack.name = 'NpcHighFadeLowerBack';
+      lowerBack.position.set(0, 0.205 * headScale, -0.144 * headScale);
+
+      const lowerSideL = new THREE.Mesh(
+        new THREE.BoxGeometry(0.02 * headScale, 0.085 * headScale, 0.165 * headScale),
+        lowerFadeMat,
+      );
+      lowerSideL.name = 'NpcHighFadeLowerSide';
+      lowerSideL.position.set(0.156 * headScale, 0.215 * headScale, -0.072 * headScale);
+      const lowerSideR = lowerSideL.clone();
+      lowerSideR.name = 'NpcHighFadeLowerSide';
+      lowerSideR.position.x = -0.156 * headScale;
+
+      headGroup.add(
+        topCrop,
+        topCrest,
+        fadeBack,
+        fadeLeft,
+        fadeRight,
+        lowerBack,
+        lowerSideL,
+        lowerSideR,
+      );
     } else {
       const hair = new THREE.Mesh(
         new THREE.BoxGeometry(0.336 * headScale, 0.108 * headScale, 0.322 * headScale),
