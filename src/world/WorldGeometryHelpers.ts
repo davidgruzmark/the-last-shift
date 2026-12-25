@@ -22,6 +22,7 @@ export function addBox(
   },
 ): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  mesh.name = id;
   mesh.position.set(x, y, z);
   mesh.castShadow = options?.castShadow ?? true;
   mesh.receiveShadow = options?.receiveShadow ?? true;

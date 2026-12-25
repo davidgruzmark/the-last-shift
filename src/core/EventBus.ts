@@ -6,7 +6,7 @@ export type PlayerAnimState = 'idle' | 'walk' | 'run' | 'sprint' | 'jump';
 export interface GameEvents {
   'player:stateChanged': { state: PlayerAnimState; grounded: boolean };
   'graphics:changed': { quality: GraphicsQuality };
-  'timeOfDay:changed': { mode: 'day' | 'night' };
+  'timeOfDay:changed': { mode: 'day' | 'night'; manual?: boolean };
   'debug:toggled': { visible: boolean };
   'pointerlock:changed': { locked: boolean };
   'input:interact': Record<string, never>;
@@ -126,6 +126,9 @@ export interface GameEvents {
     isCampaignEnd: boolean;
   };
   'mission:scriptEvent': { eventId: string };
+  'restroom:stallEntered': Record<string, never>;
+  'restroom:stallClosed': Record<string, never>;
+  'restroom:stallExited': Record<string, never>;
 }
 
 type Listener<T> = (payload: T) => void;

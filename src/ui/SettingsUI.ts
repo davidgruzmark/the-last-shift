@@ -278,7 +278,7 @@ export class SettingsUI {
           } catch {
             // ignore storage errors
           }
-          this.eventBus.emit('timeOfDay:changed', { mode });
+          this.eventBus.emit('timeOfDay:changed', { mode, manual: true });
           this.syncButtons();
         });
       });

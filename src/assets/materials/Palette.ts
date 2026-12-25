@@ -106,7 +106,13 @@ function createDepartmentSignMat(
     ctx.font = 'bold 20px sans-serif';
     ctx.fillText(subtitle, w / 2, h / 2 + 28);
   });
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 });
+  return new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.5,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
 }
 
 function createProductSignMat(

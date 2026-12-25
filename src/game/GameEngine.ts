@@ -233,6 +233,7 @@ export class GameEngine {
       this.collision,
       this.surveillance.getWallFeedTextures(),
     );
+    this.worldManager.dayNight.resetShift();
     this.scene.add(this.worldManager.root);
     this.roadTraffic = new RoadTrafficSystem(this.worldManager.palette, this.collision);
     this.scene.add(this.roadTraffic.group);
@@ -274,7 +275,14 @@ export class GameEngine {
     this.computer = handles.computer;
     this.controlRoomDoor = handles.doors[0];
     this.npcs = handles.npcs;
-    this.restroomEasterEgg = setupRestroomInteractions(this.interactions, this.dialogue);
+    const stallDoor = this.worldManager.root.getObjectByName('restroom-usable-stall-door') as THREE.Group | undefined;
+    this.restroomEasterEgg = setupRestroomInteractions(
+      this.interactions,
+      this.dialogue,
+      this.eventBus,
+      this.collision,
+      stallDoor,
+    );
     this.staffingSystem = new ControlRoomStaffingSystem({
       guards: handles.staffGuards,
       staffDoor: handles.staffDoor,
@@ -729,8 +737,8 @@ export class GameEngine {
       this.setGraphicsQuality(quality);
     });
 
-    this.eventBus.on('timeOfDay:changed', ({ mode }) => {
-      this.worldManager.setTimeOfDay(mode);
+    this.eventBus.on('timeOfDay:changed', ({ mode, manual }) => {
+      this.worldManager.setTimeOfDay(mode, false, manual ?? false);
     });
 
     this.eventBus.on('aimMode:changed', ({ mode }) => {
@@ -1347,6 +1355,12 @@ export class GameEngine {
       );
       this.staffingSystem.update(worldDt);
       this.worldManager.update(worldDt);
+      if (this.sessionActive && !this.mainMenu.isVisible()) {
+        const completedCount = this.missionManager.getSnapshot().completedMissions.length;
+        if (this.worldManager.dayNight.checkShiftAutoTransition(worldDt, completedCount)) {
+          this.eventBus.emit('timeOfDay:changed', { mode: 'night', manual: false });
+        }
+      }
       this.footballMiniGame.update(
         worldDt,
         this.playerController.position,
@@ -1413,6 +1427,15 @@ export class GameEngine {
         this.vehicleManager.updateIdle(worldDt);
         if (this.steakMiniGame.isActive()) {
           this.thirdPersonCamera.focusStation(rawDt, this.steakMiniGame.getStationPosition());
+        } else if (this.restroomEasterEgg.isStallCameraActive()) {
+          const pose = this.restroomEasterEgg.getStallCameraPose();
+          this.thirdPersonCamera.applyCinematic(pose.position, pose.lookAt);
+          this.playerController.update(
+            playerDt,
+            inputState,
+            this.thirdPersonCamera.getYaw(),
+            aimFaceYaw,
+          );
         } else {
           this.thirdPersonCamera.update(
             PHYSICS_STEP,
@@ -1492,6 +1515,7 @@ export class GameEngine {
       this.restroomEasterEgg.update(
         this.playerController.position,
         playerFloor?.committedFloor ?? 1,
+        rawDt,
       );
     }
     if (
@@ -2284,21 +2308,7 @@ export class GameEngine {
     const zone = this.state.currentZone;
     if (zone !== this.lastAudioZone) {
       this.lastAudioZone = zone;
-      if (zone === 'Warehouse') sfx.setAmbience('warehouse');
-      else if (zone === 'Emergency Stairwell') sfx.setAmbience('none');
-      else if (
-        zone === 'Control Room' ||
-        zone === 'Staff Break Room' ||
-        zone === 'Market Hall' ||
-        zone === 'Showroom' ||
-        zone === 'Restaurant' ||
-        zone === 'Checkout' ||
-        zone === 'Service Corridor'
-      ) {
-        sfx.setAmbience('store');
-      } else {
-        sfx.setAmbience('none');
-      }
+      sfx.setAmbience('none');
     }
 
     sfx.setSizzle(this.steakMiniGame.isActive());

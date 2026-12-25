@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { createNpcModel } from '../assets/characters/NpcModel';
 import type { MaterialPalette } from '../assets/materials/Palette';
+import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
 import type { Interactable } from '../interaction/Interactable';
 import type { InteractionManager } from '../interaction/InteractionManager';
@@ -36,14 +38,23 @@ export const RESTROOM_SINK_MIRROR_POS = new THREE.Vector3(38.4, RESTROOM_FLOOR_Y
 export const RESTROOM_CLEANER_POS = new THREE.Vector3(36.4, RESTROOM_FLOOR_Y, 19.2);
 
 export interface RestroomEasterEgg {
-  /** Updates stall entry/exit tracking from Kfir's current position and floor. */
-  update(playerPos: THREE.Vector3, playerFloor: number): void;
+  /** Updates stall entry/exit tracking, door animation, and cinematic camera timers. */
+  update(playerPos: THREE.Vector3, playerFloor: number, dt?: number): void;
   /** Returns true while Kfir is currently inside the usable stall zone. */
   isInStall(): boolean;
   /** Returns true after Kfir has entered and exited the stall, priming the Easter egg. */
   hasExitedStall(): boolean;
+  /** Returns true if the usable stall door is currently closed. */
+  isDoorClosed(): boolean;
+  /** Toggles the usable stall door open/closed with smooth animation and event emission. */
+  toggleDoor(): boolean;
+  /** Returns true while the stall entering cinematic or exterior holding camera is active. */
+  isStallCameraActive(): boolean;
+  /** Returns the active camera pose while inside the stall. */
+  getStallCameraPose(): { position: THREE.Vector3; lookAt: THREE.Vector3 };
   readonly sinkInteractable: Interactable;
   readonly cleanerInteractable: Interactable;
+  readonly stallDoorInteractable?: Interactable;
   /** Unregisters restroom interactables from InteractionManager. */
   dispose(): void;
 }
@@ -447,6 +458,15 @@ export function buildRestrooms(
   usableDoorPivot.add(usableDoorPanel, doorHandle);
   group.add(usableDoorPivot);
 
+  // Closed door collider (toggled dynamically when stall door is opened/closed)
+  collision.addBox(
+    'f2-restroom-stall-door-2',
+    new THREE.Vector3(stallFrontX - 0.06, RESTROOM_FLOOR_Y + 0.18, 16.08),
+    new THREE.Vector3(stallFrontX + 0.06, RESTROOM_FLOOR_Y + 0.18 + partH, 17.04),
+    true,
+  );
+  collision.setColliderEnabled('f2-restroom-stall-door-2', false);
+
   // Toilets inside all 3 stalls (facing West toward stall door)
   const stallCentersZ = [14.85, 17.15, 19.5];
   stallCentersZ.forEach((sz, idx) => {
@@ -506,19 +526,35 @@ export function buildRestrooms(
     vanityGroup.add(sink, faucetStem, faucetSpout, soapBottle);
   });
 
-  // Large Reflective Mirror above vanity on North wall
+  // Large Truly Reflective Mirror above vanity on North wall
   const mirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.86, 1.18, 0.05), palette.metalGrey);
   mirrorFrame.position.set(38.4, RESTROOM_FLOOR_Y + 1.72, 13.73);
-  const mirrorGlass = new THREE.Mesh(
-    new THREE.BoxGeometry(3.74, 1.06, 0.03),
-    new THREE.MeshStandardMaterial({
-      color: 0xdbeafe,
-      roughness: 0.06,
-      metalness: 0.92,
-      emissive: 0x1e3a5f,
-      emissiveIntensity: 0.16,
-    }),
-  );
+
+  let mirrorGlass: THREE.Mesh | Reflector;
+  try {
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      mirrorGlass = new Reflector(new THREE.PlaneGeometry(3.74, 1.06), {
+        clipBias: 0.003,
+        textureWidth: 512,
+        textureHeight: 512,
+        color: 0x8a9ba8,
+      });
+    } else {
+      throw new Error('Headless Vitest environment');
+    }
+  } catch {
+    // Graceful fallback for headless/non-WebGL Vitest environments so unit tests never crash
+    mirrorGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(3.74, 1.06, 0.03),
+      new THREE.MeshStandardMaterial({
+        color: 0xdbeafe,
+        roughness: 0.06,
+        metalness: 0.92,
+        emissive: 0x1e3a5f,
+        emissiveIntensity: 0.16,
+      }),
+    );
+  }
   mirrorGlass.name = 'restroom-mirror-glass';
   mirrorGlass.position.set(38.4, RESTROOM_FLOOR_Y + 1.72, 13.76);
   vanityGroup.add(mirrorFrame, mirrorGlass);
@@ -581,17 +617,27 @@ export function buildRestrooms(
   return group;
 }
 
+const DOOR_OPEN_YAW = Math.PI * 0.44;
+const DOOR_CLOSED_YAW = 0;
+
 /**
  * Wires interactive Floor 2 Restroom behaviors (usable stall tracking, Sink/Mirror
- * Russian Cleaner Moscow intellectual Easter egg, and direct Russian Cleaner dialogue)
- * onto InteractionManager and DialogueManager.
+ * Russian Cleaner Moscow intellectual Easter egg, direct Russian Cleaner dialogue,
+ * and interactive stall door with exterior camera).
  */
 export function setupRestroomInteractions(
   interactions: InteractionManager,
   dialogue: DialogueManager,
+  eventBus?: EventBus<GameEvents>,
+  collision?: CollisionManager,
+  doorPivot?: THREE.Group,
 ): RestroomEasterEgg {
   let inStall = false;
   let exitedStall = false;
+  let doorClosed = false;
+  let targetDoorYaw = DOOR_OPEN_YAW;
+  let cameraPhase: 'none' | 'cinematic_entering' | 'exterior_holding' = 'none';
+  let cinematicTimer = 0;
 
   const isInsideStall = (pos: THREE.Vector3, floor: number): boolean =>
     floor === 2 &&
@@ -599,6 +645,58 @@ export function setupRestroomInteractions(
     pos.x <= RESTROOM_USABLE_STALL_BOUNDS.maxX &&
     pos.z >= RESTROOM_USABLE_STALL_BOUNDS.minZ &&
     pos.z <= RESTROOM_USABLE_STALL_BOUNDS.maxZ;
+
+  const toggleDoor = (): boolean => {
+    if (doorClosed) {
+      doorClosed = false;
+      targetDoorYaw = DOOR_OPEN_YAW;
+      if (collision) {
+        collision.setColliderEnabled('f2-restroom-stall-door-2', false);
+      }
+      cameraPhase = 'none';
+      cinematicTimer = 0;
+      if (inStall) {
+        exitedStall = true;
+        eventBus?.emit('restroom:stallExited', {});
+      }
+      return false;
+    } else {
+      doorClosed = true;
+      targetDoorYaw = DOOR_CLOSED_YAW;
+      if (collision) {
+        collision.setColliderEnabled('f2-restroom-stall-door-2', true);
+      }
+      if (inStall) {
+        eventBus?.emit('restroom:stallClosed', {});
+        cameraPhase = 'cinematic_entering';
+        cinematicTimer = 0;
+      }
+      return true;
+    }
+  };
+
+  const stallDoorInteractable: Interactable = {
+    id: 'restroom-usable-stall-door',
+    type: 'interact',
+    radius: 3.2,
+    floor: 2,
+    colliderIds: ['f2-restroom-stall-door-2', 'f2-restroom-stall-div-1'],
+    getWorldPosition: () => new THREE.Vector3(41.8, RESTROOM_FLOOR_Y + 1.0, 16.56),
+    getPromptText: () => {
+      const isHe = i18n.getLanguage() === 'he';
+      return doorClosed
+        ? isHe
+          ? 'פתח דלת תא'
+          : 'Open stall door'
+        : isHe
+          ? 'סגור דלת תא'
+          : 'Close stall door';
+    },
+    canInteract: () => !dialogue.isActive(),
+    onInteract: () => {
+      toggleDoor();
+    },
+  };
 
   const sinkInteractable: Interactable = {
     id: 'restroom-sink-mirror',
@@ -656,24 +754,63 @@ export function setupRestroomInteractions(
 
   interactions.register(sinkInteractable);
   interactions.register(cleanerInteractable);
+  interactions.register(stallDoorInteractable);
 
   return {
-    update(playerPos: THREE.Vector3, playerFloor: number): void {
+    update(playerPos: THREE.Vector3, playerFloor: number, dt = 0.016): void {
       const currentlyInStall = isInsideStall(playerPos, playerFloor);
-      if (currentlyInStall) {
+      if (currentlyInStall && !inStall) {
         inStall = true;
-      } else if (inStall) {
+        eventBus?.emit('restroom:stallEntered', {});
+      } else if (!currentlyInStall && inStall) {
         inStall = false;
         exitedStall = true;
+        if (cameraPhase !== 'none') {
+          cameraPhase = 'none';
+          cinematicTimer = 0;
+          eventBus?.emit('restroom:stallExited', {});
+        }
+      }
+
+      // Smooth hinge rotation animation
+      if (doorPivot) {
+        doorPivot.rotation.y = THREE.MathUtils.damp(doorPivot.rotation.y, targetDoorYaw, 8.5, dt);
+      }
+
+      // Handle entering cinematic & holding exterior camera phases
+      if (cameraPhase === 'cinematic_entering') {
+        cinematicTimer += dt;
+        if (cinematicTimer >= 1.4) {
+          cameraPhase = 'exterior_holding';
+        }
       }
     },
     isInStall: () => inStall,
     hasExitedStall: () => exitedStall,
+    isDoorClosed: () => doorClosed,
+    toggleDoor,
+    isStallCameraActive: () => cameraPhase !== 'none',
+    getStallCameraPose: () => {
+      if (cameraPhase === 'cinematic_entering') {
+        // Briefly frame Kfir entering/stepping inside and pulling the door shut
+        return {
+          position: new THREE.Vector3(41.2, RESTROOM_FLOOR_Y + 1.7, 16.2),
+          lookAt: new THREE.Vector3(43.1, RESTROOM_FLOOR_Y + 1.2, 17.15),
+        };
+      }
+      // Clear exterior camera angle outside the stall door looking at the closed stall
+      return {
+        position: new THREE.Vector3(39.2, RESTROOM_FLOOR_Y + 1.65, 17.15),
+        lookAt: new THREE.Vector3(41.8, RESTROOM_FLOOR_Y + 1.25, 17.15),
+      };
+    },
     sinkInteractable,
     cleanerInteractable,
+    stallDoorInteractable,
     dispose(): void {
       interactions.unregister(sinkInteractable.id);
       interactions.unregister(cleanerInteractable.id);
+      interactions.unregister(stallDoorInteractable.id);
     },
   };
 }

@@ -302,8 +302,8 @@ export class WorldManager {
     }
   }
 
-  setTimeOfDay(mode: TimeOfDay, immediate = false): void {
-    this.dayNight.setMode(mode, immediate);
+  setTimeOfDay(mode: TimeOfDay, immediate = false, isManual = false): void {
+    this.dayNight.setMode(mode, immediate, isManual);
   }
 
   getTimeOfDay(): TimeOfDay {

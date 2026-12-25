@@ -115,6 +115,11 @@ export class DayNightSystem {
   private mode: TimeOfDay = 'day';
   private nightFactor = 0;
   private lampsScanned = false;
+  private autoTransitionDone = false;
+  private manualOverride = false;
+  private elapsedShiftTimeSec = 0;
+  private shiftTransitioning = false;
+  private readonly transitionDurationSec = 16.0;
 
   constructor() {
     this.skyGroup.name = 'SkyDomeRoot';
@@ -186,13 +191,57 @@ export class DayNightSystem {
     addNightPool(0xe2ecff, 47.4, 8.4, 22.2, 16, 1.7);
   }
 
-  setMode(mode: TimeOfDay, immediate = false): void {
+  setMode(mode: TimeOfDay, immediate = false, isManual = false): void {
     this.mode = mode;
+    if (isManual) {
+      this.manualOverride = true;
+      this.shiftTransitioning = false;
+    }
     if (immediate) {
+      this.shiftTransitioning = false;
       this.nightFactor = mode === 'night' ? 1 : 0;
       this.nightDomeMat.opacity = this.nightFactor;
       this.syncLampVisuals();
     }
+  }
+
+  /**
+   * One-time shift day-to-night auto transition:
+   * Transitions from day to night after 300 seconds (5 minutes) of gameplay
+   * OR after >= 6 completed missions, and NEVER auto-switches back or again.
+   */
+  checkShiftAutoTransition(dt: number, completedMissionsCount: number): boolean {
+    if (this.autoTransitionDone || this.manualOverride || this.mode !== 'day') {
+      return false;
+    }
+    this.elapsedShiftTimeSec += Math.max(0, dt);
+    if (this.elapsedShiftTimeSec >= 300 || completedMissionsCount >= 6) {
+      this.autoTransitionDone = true;
+      this.mode = 'night';
+      this.shiftTransitioning = true;
+      return true;
+    }
+    return false;
+  }
+
+  isAutoTransitionDone(): boolean {
+    return this.autoTransitionDone;
+  }
+
+  isManualOverride(): boolean {
+    return this.manualOverride;
+  }
+
+  getElapsedShiftTime(): number {
+    return this.elapsedShiftTimeSec;
+  }
+
+  resetShift(): void {
+    this.autoTransitionDone = false;
+    this.manualOverride = false;
+    this.elapsedShiftTimeSec = 0;
+    this.shiftTransitioning = false;
+    this.setMode('day', true, false);
   }
 
   getMode(): TimeOfDay {
@@ -236,10 +285,23 @@ export class DayNightSystem {
     }
 
     const targetNight = this.mode === 'night' ? 1 : 0;
-    const skyBlend = 1 - Math.exp(-3.8 * dt);
-    this.nightFactor += (targetNight - this.nightFactor) * skyBlend;
-    if (Math.abs(this.nightFactor - targetNight) < 0.002) {
-      this.nightFactor = targetNight;
+    if (this.shiftTransitioning) {
+      const step = dt / this.transitionDurationSec;
+      if (this.nightFactor < targetNight) {
+        this.nightFactor = Math.min(targetNight, this.nightFactor + step);
+      } else {
+        this.nightFactor = Math.max(targetNight, this.nightFactor - step);
+      }
+      if (Math.abs(this.nightFactor - targetNight) < 0.002) {
+        this.nightFactor = targetNight;
+        this.shiftTransitioning = false;
+      }
+    } else {
+      const skyBlend = 1 - Math.exp(-3.8 * dt);
+      this.nightFactor += (targetNight - this.nightFactor) * skyBlend;
+      if (Math.abs(this.nightFactor - targetNight) < 0.002) {
+        this.nightFactor = targetNight;
+      }
     }
 
     this.nightDomeMat.opacity = this.nightFactor;

@@ -234,7 +234,8 @@ export class SoundEffects {
       this.ambienceGain = ctx.createGain();
       this.ambienceGain.connect(ctx.destination);
     }
-    const buffer = this.makeNoiseBuffer(ctx, 1.6);
+    // Ambience noise is silenced so there is NO harsh/static white noise anywhere on the map
+    const buffer = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * 1.6)), ctx.sampleRate);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
@@ -282,11 +283,7 @@ export class SoundEffects {
       this.engineGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.05);
     }
     if (this.ambienceGain) {
-      const peak =
-        silent || this.ambienceKind === 'none' || this.ambienceKind === 'stairs'
-          ? 0.0001
-          : 0.022 * this.volume;
-      this.ambienceGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.08);
+      this.ambienceGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
     }
     if (this.sizzleGain) {
       const peak = silent || !this.sizzleSrc ? 0.0001 : 0.03 * this.volume;

@@ -268,7 +268,8 @@ export function buildShowroomFloor2(
   group.add(restFloor);
 
   const restSign = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.05, 0.14), palette.restaurantSign);
-  restSign.position.set(37.6, FLOOR2_Y + 3.8, -13.6);
+  // Mounted cleanly proud of the showroom-north-e partition wall (south face at z = -14.00)
+  restSign.position.set(37.6, FLOOR2_Y + 3.8, -13.9);
   group.add(restSign);
 
   placeProp(group, collision, 'f2-rest-counter', createRestaurantCounter(palette), 37.6, -12.1, 0, FLOOR2_Y);
@@ -299,14 +300,14 @@ export function buildShowroomFloor2(
   posScreen.rotation.x = -0.25;
   group.add(posBase, posScreen);
 
-  // American Soft-Serve Ice Cream Machine (מכונת גלידה אמריקאית) beside the counter
+  // American Soft-Serve Ice Cream Machine (מכונת גלידה אמריקאית) beside the west end of counter
   const iceCreamMachine = createSoftServeIceCreamMachine(palette);
-  iceCreamMachine.position.set(41.0, FLOOR2_Y, -12.85);
+  iceCreamMachine.position.set(34.2, FLOOR2_Y, -12.85);
   group.add(iceCreamMachine);
   collision.addBox(
     'f2-rest-ice-cream-machine',
-    new THREE.Vector3(40.62, FLOOR2_Y, -13.22),
-    new THREE.Vector3(41.38, FLOOR2_Y + 1.85, -12.48),
+    new THREE.Vector3(33.82, FLOOR2_Y, -13.22),
+    new THREE.Vector3(34.58, FLOOR2_Y + 1.85, -12.48),
     true,
   );
 

@@ -858,9 +858,12 @@ function buildCheckoutHall(
   group.name = 'CheckoutHall';
   const { minX, maxX, minZ, maxZ } = WORLD_ZONES.checkout;
   const w = maxX - minX; // 38 (x [7..45])
-  const d = maxZ - minZ; // 10 (z [14..24])
+  // Offset slab edges by 0.02m so it abuts showroom-floor (z=14) and parking-asphalt (z=24) without coplanar z-fighting
+  const floorZMin = minZ + 0.02;
+  const floorZMax = maxZ - 0.02;
+  const d = floorZMax - floorZMin; // 9.96
   const cx = (minX + maxX) / 2; // 26
-  const cz = (minZ + maxZ) / 2; // 19
+  const cz = (floorZMin + floorZMax) / 2; // 19
 
   addBox(group, collision, 'chk-floor', cx, -0.5, cz, w, 1.0, d, palette.floor, {
     castShadow: false,
