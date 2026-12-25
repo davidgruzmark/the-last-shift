@@ -281,7 +281,7 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
 
     mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('active');
-    expect(mm.getActiveMission()?.id).toBe('mission-09');
+    expect(mm.getActiveMission()?.id).toBe('mission-10');
     expect(mm.getSnapshot().campaignOrdinal).toBe(6);
     expect(mm.getSnapshot().money).toBe(2900);
     expect(mm.getSnapshot().completedMissions).toEqual([
@@ -290,6 +290,26 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
       'mission-08',
       'mission-05',
       'mission-07',
+    ]);
+
+    // Complete mission-10 (Urgent Call of Nature / מצוקקה) -> advances to mission-09
+    mm.notifyInteract('restroom-stall-used');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getStatus()).toBe('completed_screen');
+    expect(mm.getSnapshot().money).toBe(3400);
+
+    mm.continueAfterCompletion();
+    expect(mm.getStatus()).toBe('active');
+    expect(mm.getActiveMission()?.id).toBe('mission-09');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(7);
+    expect(mm.getSnapshot().money).toBe(3400);
+    expect(mm.getSnapshot().completedMissions).toEqual([
+      'mission-00',
+      'mission-03',
+      'mission-08',
+      'mission-05',
+      'mission-07',
+      'mission-10',
     ]);
     // Campaign continues into Mission 6 without playing optional football
     expect(collectibles.hasCollected('personal-football')).toBe(false);

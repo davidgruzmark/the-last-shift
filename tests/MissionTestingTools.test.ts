@@ -148,9 +148,10 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       'mission-08',
       'mission-05',
       'mission-07',
+      'mission-10',
       'mission-09',
     ]);
-    expect(CAMPAIGN_MISSIONS.map((m) => m.number)).toEqual([0, 3, 8, 5, 7, 9]);
+    expect(CAMPAIGN_MISSIONS.map((m) => m.number)).toEqual([0, 3, 8, 5, 7, 10, 9]);
     expect(SKIPPED_MISSION_IDS.has('mission-01')).toBe(true);
     expect(SKIPPED_MISSION_IDS.has('mission-02')).toBe(true);
     expect(SKIPPED_MISSION_IDS.has('mission-04')).toBe(true);
@@ -255,6 +256,7 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       'mission-08',
       'mission-05',
       'mission-07',
+      'mission-10',
       'mission-09',
       'mission-01',
       'mission-02',
@@ -411,7 +413,8 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     expect(resolveNextSkipMissionId('mission-08')).toBe('mission-05');
     expect(resolveNextSkipMissionId('mission-05')).toBe('mission-07');
     expect(resolveNextSkipMissionId('mission-06')).toBe('mission-07');
-    expect(resolveNextSkipMissionId('mission-07')).toBe('mission-09');
+    expect(resolveNextSkipMissionId('mission-07')).toBe('mission-10');
+    expect(resolveNextSkipMissionId('mission-10')).toBe('mission-09');
     expect(resolveNextSkipMissionId('mission-09')).toBe('mission-00');
   });
 
@@ -519,7 +522,8 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       i18n.setLanguage('he');
       expect(hudContainer.innerHTML).toContain('בדיקת משימות');
       expect(hudContainer.innerHTML).toContain('בוטלה — לא זמינה');
-      expect(hudContainer.innerHTML).toContain('משימה 6 (mission-09)');
+      expect(hudContainer.innerHTML).toContain('משימה 7 (mission-09)');
+      expect(hudContainer.innerHTML).toContain('משימה 6 (mission-10)');
       expect(hudContainer.innerHTML).not.toContain('טרם מומשה');
 
       hud.dispose();

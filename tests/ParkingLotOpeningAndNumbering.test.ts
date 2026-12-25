@@ -190,14 +190,15 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       'mission-08',
       'mission-05',
       'mission-07',
+      'mission-10',
       'mission-09',
     ]);
-    expect(CAMPAIGN_MISSIONS.map((m) => getCampaignOrdinal(m.id))).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(CAMPAIGN_MISSIONS.map((m) => getCampaignOrdinal(m.id))).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(getCampaignOrdinal('mission-01')).toBeNull();
     expect(getCampaignOrdinal('mission-02')).toBeNull();
     expect(getCampaignOrdinal('mission-04')).toBeNull();
     expect(getCampaignOrdinal('mission-06')).toBeNull();
-    expect(getCampaignOrdinal('mission-09')).toBe(6);
+    expect(getCampaignOrdinal('mission-09')).toBe(7);
 
     expect(resolveNextSkipMissionId('mission-00')).toBe('mission-03');
     expect(resolveNextSkipMissionId('mission-01')).toBe('mission-00');

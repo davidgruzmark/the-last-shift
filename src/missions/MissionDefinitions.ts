@@ -943,13 +943,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm7-check-wolt',
         type: 'interact',
-        title: 'Check your Wolt lunch order at the Floor 2 staff table ([E])',
+        title: 'Check your Wolt lunch order at the upstairs staff corridor table ([E])',
         titleKey: 'm7.obj.wolt',
         phaseTitle: 'LUNCH BREAK',
         phaseTitleKey: 'm7.phase.lunch',
         targetId: 'm7-wolt-bag',
-        targetPos: WORLD_ANCHORS.restaurantF2.woltOrder.position.clone(),
-        floor: 2,
+        targetPos: WORLD_ANCHORS.floor3.woltOrder.position.clone(),
+        floor: WORLD_ANCHORS.floor3.woltOrder.floor,
         completionDialogue: {
           speaker: 'KFIR',
           speakerKey: 'speaker.KFIR',
@@ -1267,6 +1267,72 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     completionMessage: 'KFIR HAS SURVIVED ANOTHER SHIFT.',
     completionMessageKey: 'ending.survived',
   },
+  {
+    id: 'mission-10',
+    number: 10,
+    title: 'CODE BROWN',
+    titleKey: 'm10.title',
+    description:
+      'A sudden stomach emergency strikes! Rush to the Floor 2 restroom before catastrophe strikes.',
+    descriptionKey: 'm10.desc',
+    openingPhoneMessage: {
+      sender: 'KFIR',
+      senderKey: 'speaker.KFIR',
+      text: 'Ugh... that food is not sitting well. Code Brown! Need to get to the Floor 2 restroom right now!',
+      textKey: 'm10.phone',
+    },
+    openingDialogue: {
+      title: 'Sudden Emergency',
+      titleKey: 'm10.openTitle',
+      lines: [
+        {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          text: 'Ugh... my stomach is making sounds that violate building codes. I need a restroom NOW!',
+          textKey: 'm10.open.1',
+        },
+      ],
+    },
+    objectives: [
+      {
+        id: 'm10-use-stall',
+        type: 'interact',
+        title: 'Rush to the Floor 2 restroom and use the open stall ([E])',
+        titleKey: 'm10.obj.stall',
+        targetId: 'restroom-stall-used',
+        targetPos: new THREE.Vector3(43.0, 5.8, 17.15),
+        floor: 2,
+        radius: 3.0,
+      },
+      {
+        id: 'm10-wash-hands',
+        type: 'interact',
+        title: 'Wash hands at the restroom sink ([E])',
+        titleKey: 'm10.obj.wash',
+        targetId: 'restroom-sink-mirror',
+        targetPos: new THREE.Vector3(38.4, 5.8, 14.35),
+        floor: 2,
+        radius: 2.6,
+        completionDialogue: {
+          speaker: 'RUSSIAN CLEANER',
+          speakerKey: 'speaker.RUSSIAN CLEANER',
+          lines: [
+            {
+              speaker: 'RUSSIAN CLEANER',
+              speakerKey: 'speaker.RUSSIAN CLEANER',
+              text: 'Oh, an intellectual from Moscow!',
+              textKey: 'restroom.cleaner.moscow',
+            },
+          ],
+        },
+      },
+    ],
+    reward: {
+      money: 500,
+    },
+    completionMessage: 'Crisis averted! You survived the urgent call of nature and washed your hands.',
+    completionMessageKey: 'm10.complete',
+  },
 ] as const;
 
 const MISSION_BY_ID = new Map(ALL_CAMPAIGN_MISSIONS.map((m) => [m.id, m]));
@@ -1288,7 +1354,7 @@ export function getMissionById(id: string): MissionDefinition | undefined {
  * Active campaign progression order:
  * mission-00 (Suspicious Activity in the Parking Lot) opens the shift as Mission 1, followed by
  * mission-03 (Mission 2), mission-08 (Mission 3), mission-05 (Mission 4), mission-07 (Mission 5),
- * and mission-09 (Mission 6 — The Last Shift).
+ * mission-10 (Mission 6 — Urgent Call of Nature / מצוקקה), and mission-09 (Mission 7 — The Last Shift).
  * M01 (Cart Incident) & M02 (Warehouse Incident) remain preserved/excluded; M04 remains removed; M06 remains optional.
  */
 export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
@@ -1297,6 +1363,7 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
   MISSION_BY_ID.get('mission-08')!,
   MISSION_BY_ID.get('mission-05')!,
   MISSION_BY_ID.get('mission-07')!,
+  MISSION_BY_ID.get('mission-10')!,
   MISSION_BY_ID.get('mission-09')!,
 ] as const;
 
@@ -1414,6 +1481,20 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
     },
   },
   {
+    id: 'mission-10',
+    number: 10,
+    titleKey: 'm10.title',
+    fallbackTitle: 'CODE BROWN',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: new THREE.Vector3(33.0, 5.8, 17.0),
+      floor: 2,
+      facingYaw: 0,
+    },
+  },
+  {
     id: 'mission-09',
     number: 9,
     titleKey: 'm9.title',
@@ -1498,7 +1579,14 @@ export function getMissionDisplayInfo(
   const id = missionId ?? '';
   const catalogEntry = MISSION_TEST_CATALOG.find((entry) => entry.id === id);
   const defEntry = catalogEntry ?? MISSION_BY_ID.get(id);
-  const internalCode = id === 'mission-06' ? 'M06' : defEntry ? `M0${defEntry.number}` : id;
+  const internalCode =
+    id === 'mission-06'
+      ? 'M06'
+      : defEntry
+        ? defEntry.number < 10
+          ? `M0${defEntry.number}`
+          : `M${defEntry.number}`
+        : id;
   const campaignOrdinal =
     overrideOrdinal !== undefined ? overrideOrdinal : getCampaignOrdinal(id, campaignMissions);
 

@@ -576,6 +576,16 @@ export function buildExteriorEmergencyStairwell(
   // Industrial HVAC compressor unit at (32.8, FLOOR3_Y, 23.0)
   addBox(group, collision, 'f3-hvac-unit', 32.8, FLOOR3_Y + 0.72, 23.0, 1.8, 1.44, 1.1, structuralSteelMat);
 
+  // Upstairs staff corridor break table and two chairs (along North wall at x=39.5, z=19.1)
+  addBox(group, collision, 'f3-break-table', 39.5, FLOOR3_Y + 0.375, 19.1, 1.4, 0.75, 0.8, palette.wood);
+  addBox(group, collision, 'f3-break-chair-1', 38.3, FLOOR3_Y + 0.24, 19.1, 0.48, 0.48, 0.48, palette.ikeaBlue);
+  addBox(group, collision, 'f3-break-chair-2', 40.7, FLOOR3_Y + 0.24, 19.1, 0.48, 0.48, 0.48, palette.ikeaBlue);
+  const backrest1 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.42, 0.05), palette.ikeaBlue);
+  backrest1.position.set(38.3, FLOOR3_Y + 0.69, 18.88);
+  const backrest2 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.42, 0.05), palette.ikeaBlue);
+  backrest2.position.set(40.7, FLOOR3_Y + 0.69, 18.88);
+  group.add(backrest1, backrest2);
+
   // Subtle floor safety striping spaced cleanly off corridor floor & walls
   const stripeS = new THREE.Mesh(new THREE.BoxGeometry(19.6, 0.014, 0.12), safetyAccentMat);
   stripeS.position.set(34.5, FLOOR3_Y + 0.015, 23.4);

@@ -810,12 +810,12 @@ export class MissionPropsController {
     this.m7WoltBagProp = new SimpleMissionProp({
       id: 'm7-wolt-bag',
       type: 'interact',
-      position: WORLD_ANCHORS.restaurantF2.woltOrder.position,
-      floor: WORLD_ANCHORS.restaurantF2.woltOrder.floor,
+      position: WORLD_ANCHORS.floor3.woltOrder.position,
+      floor: WORLD_ANCHORS.floor3.woltOrder.floor,
       promptText: 'PRESS E TO CHECK YOUR WOLT ORDER',
       radius: 2.9,
       ringY: 0.775,
-      colliderIds: ['f2-staff-lunch-table'],
+      colliderIds: ['f3-break-table'],
       mesh: woltStage,
       isEligible: () => {
         const objId = this.missions.getActiveObjective()?.id;
