@@ -772,11 +772,9 @@ export function setupRestroomInteractions(
       } else if (!currentlyInStall && inStall) {
         inStall = false;
         exitedStall = true;
-        if (cameraPhase !== 'none') {
-          cameraPhase = 'none';
-          cinematicTimer = 0;
-          eventBus?.emit('restroom:stallExited', {});
-        }
+        cameraPhase = 'none';
+        cinematicTimer = 0;
+        eventBus?.emit('restroom:stallExited', {});
       }
 
       // Smooth hinge rotation animation

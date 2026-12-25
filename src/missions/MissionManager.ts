@@ -952,6 +952,9 @@ export class MissionManager {
       (obj.type === 'interact' || obj.type === 'collect' || obj.type === 'activate_switch') &&
       obj.targetId === targetId
     ) {
+      if (targetId === 'm7-wolt-bag') {
+        this.eventBus.emit('mission:scriptEvent', { eventId: 'm7_wolt_bag_cutscene' });
+      }
       this.completeCurrentObjective();
       return;
     }
@@ -962,7 +965,10 @@ export class MissionManager {
     }
 
     if (mission.id === 'mission-10') {
-      if (targetId === 'restroom-stall-used' && obj.id === 'm10-use-stall') {
+      if (
+        (targetId === 'restroom-stall-used' || targetId === 'restroom-usable-stall-door') &&
+        obj.id === 'm10-use-stall'
+      ) {
         this.completeCurrentObjective();
         return;
       }
@@ -1046,6 +1052,7 @@ export class MissionManager {
       targetId === 'm7-wolt-bag' &&
       obj.id === 'm7-return-control'
     ) {
+      this.eventBus.emit('mission:scriptEvent', { eventId: 'm7_wolt_bag_cutscene' });
       const woltIdx = mission.objectives.findIndex((o) => o.id === 'm7-check-wolt');
       if (woltIdx >= 0) {
         this.objectiveIndex = woltIdx;

@@ -176,6 +176,11 @@ export class SoundEffects {
     this.playNoise(0.18, 0.04, 2200);
   }
 
+  playWaterWash(): void {
+    this.playTone(320, 180, 0.25, 'sine', 0.05);
+    this.playNoise(0.35, 0.035, 800);
+  }
+
   setEngine(active: boolean, speed: number): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

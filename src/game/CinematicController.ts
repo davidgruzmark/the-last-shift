@@ -369,7 +369,7 @@ export class CinematicController {
     this.lunchElapsed = 0;
     this.lunchOnComplete = onComplete ?? null;
 
-    const baseTable = tableAnchor?.position ?? WORLD_ANCHORS.restaurantF2.woltOrder.position;
+    const baseTable = tableAnchor?.position ?? WORLD_ANCHORS.floor3.woltOrder.position;
     this.lunchTablePos.copy(baseTable);
     this.lunchTableYaw = tableAnchor?.facingYaw ?? 0;
 

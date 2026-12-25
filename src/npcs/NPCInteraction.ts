@@ -196,6 +196,14 @@ export class NPCInteraction implements Interactable {
     return this.controlRoomAuthorized;
   }
 
+  getNpcName(): string {
+    return this.npcName;
+  }
+
+  getFacingYaw(): number {
+    return this.meshGroup.rotation.y;
+  }
+
   getWorldPosition(): THREE.Vector3 {
     return this.worldPos;
   }
@@ -222,6 +230,8 @@ export class NPCInteraction implements Interactable {
       typeof this.missionLines === 'function' ? this.missionLines() : this.missionLines;
     const activeLines = resolvedMission ?? this.ambientResolver?.() ?? this.defaultLines;
     const cb = this.onTalkFinished;
+    this.dialogue.registerSpeaker(this.npcName, this.worldPos.clone(), this.getFacingYaw(), 1.6);
+    this.dialogue.registerSpeaker(this.id, this.worldPos.clone(), this.getFacingYaw(), 1.6);
     this.dialogue.start(this.npcName, activeLines, () => {
       cb?.(this.id);
     });

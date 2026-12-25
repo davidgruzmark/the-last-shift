@@ -709,6 +709,7 @@ touch.weapon,touch,,GUN,נשק,
 touch.fire,touch,,FIRE,ירי,
 touch.pause,touch,,PAUSE,השהיה,
 prompt.restroomSinkMirror,prompt,,Wash hands / Look in mirror,שטוף ידיים / הבט במראה,Floor 2 restroom sink & mirror interaction
+prompt.sitChair,prompt,,Sit on chair,שב על הכיסא,Sit on restaurant or corridor chair
 npc.RussianCleaner,npc,RUSSIAN CLEANER,Cleaner,מנקה,Floor 2 restroom cleaner NPC name
 speaker.RUSSIAN CLEANER,speaker,RUSSIAN CLEANER,CLEANER,מנקה,Floor 2 restroom cleaner speaker label
 restroom.cleaner.moscow,restroom,RUSSIAN CLEANER,"Oh, an intellectual from Moscow!","או, אינטליגנט ממוסקבה!",Floor 2 restroom Easter egg after exiting stall & using sink/mirror

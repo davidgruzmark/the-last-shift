@@ -68,9 +68,13 @@ import { HitscanSystem } from '../weapons/HitscanSystem';
 import { WeaponController } from '../weapons/WeaponController';
 import { WeaponHUD } from '../weapons/WeaponHUD';
 import { WeaponModel } from '../weapons/WeaponModel';
-import { CollisionManager } from '../world/CollisionManager';
+import { CollisionManager, type FloorId } from '../world/CollisionManager';
 import { EmergencyStairFloor2Trigger } from '../world/EmergencyStairFloor2Trigger';
-import { setupRestroomInteractions, type RestroomEasterEgg } from '../world/RestroomBuilder';
+import {
+  setupRestroomInteractions,
+  type RestroomEasterEgg,
+  RESTROOM_CLEANER_POS,
+} from '../world/RestroomBuilder';
 import { RoadTrafficSystem } from '../world/RoadTrafficSystem';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import { WorldManager } from '../world/WorldManager';
@@ -489,6 +493,64 @@ export class GameEngine {
       scene: this.scene,
       kfirRig: this.kfirRig,
     });
+    for (const npc of this.npcs) {
+      this.cinematicController.registerSpeaker(npc.getNpcName(), npc.getWorldPosition(), npc.getFacingYaw(), 1.6);
+      this.cinematicController.registerSpeaker(npc.id, npc.getWorldPosition(), npc.getFacingYaw(), 1.6);
+    }
+    this.cinematicController.registerSpeaker('RUSSIAN CLEANER', RESTROOM_CLEANER_POS, 0, 1.55);
+    this.cinematicController.registerSpeaker('CLEANER', RESTROOM_CLEANER_POS, 0, 1.55);
+    this.cinematicController.registerSpeaker('מנקה', RESTROOM_CLEANER_POS, 0, 1.55);
+
+    const chairDefs: Array<{
+      id: string;
+      position: THREE.Vector3;
+      floor: FloorId;
+      facingYaw: number;
+    }> = [
+      {
+        id: 'chair-f2-restaurant-1',
+        position: new THREE.Vector3(34.0, 5.8, -7.52),
+        floor: 2,
+        facingYaw: Math.PI,
+      },
+      {
+        id: 'chair-f2-staff-lunch',
+        position: new THREE.Vector3(33.4, 5.8, -1.35),
+        floor: 2,
+        facingYaw: Math.PI / 2,
+      },
+      {
+        id: 'chair-f3-break-1',
+        position: new THREE.Vector3(38.3, 11.4, 19.1),
+        floor: 3,
+        facingYaw: Math.PI / 2,
+      },
+      {
+        id: 'chair-f3-break-2',
+        position: new THREE.Vector3(40.7, 11.4, 19.1),
+        floor: 3,
+        facingYaw: -Math.PI / 2,
+      },
+    ];
+
+    for (const def of chairDefs) {
+      this.interactions.register({
+        id: def.id,
+        type: 'interact',
+        radius: 2.2,
+        floor: def.floor,
+        getWorldPosition: () => def.position.clone(),
+        getPromptText: () => i18n.t('prompt.sitChair'),
+        canInteract: () =>
+          !this.playerController.isSeated() &&
+          !this.dialogue.isActive() &&
+          !this.cinematicController.isCutsceneActive() &&
+          !this.vehicleManager.isInVehicle(),
+        onInteract: () => {
+          this.playerController.setSeated(true, def.position, def.facingYaw);
+        },
+      });
+    }
     this.collectionUI = new CollectionUI(
       hudRoot,
       this.perfumeCollection,
@@ -880,6 +942,12 @@ export class GameEngine {
     this.eventBus.on('mission:scriptEvent', ({ eventId }) => {
       this.missionProps.handleScriptEvent(eventId);
       this.parkingIntroSystem.handleScriptEvent(eventId);
+      if (eventId === 'm7_wolt_bag_cutscene') {
+        this.cinematicController.startLunchDiscoveryCutscene({
+          position: WORLD_ANCHORS.floor3.woltOrder.position,
+          facingYaw: 0,
+        });
+      }
       if (eventId === 'm9_start_ending') {
         if (!this.sessionActive) return;
         this.beginHomeSweetHomeEnding();
@@ -911,11 +979,15 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:interact', () => {
+      if (this.cinematicController.isCutsceneActive()) {
+        this.cinematicController.skipOrAdvance();
+        return;
+      }
       if (this.dialogue.isActive()) {
         const now = performance.now();
         if (now - this.lastDialogueKeyAdvanceMs < 180) return;
         this.lastDialogueKeyAdvanceMs = now;
-        this.dialogue.advance();
+        this.cinematicController.skipOrAdvance();
         return;
       }
       if (this.state.activeOverlay === 'none') {
@@ -1197,6 +1269,13 @@ export class GameEngine {
       if (snap.won) {
         this.cinematicController.startSteakEatingCutscene();
       }
+    });
+
+    this.eventBus.on('restroom:autoWashHands', () => {
+      this.playerController.position.set(38.4, 5.8, 15.15);
+      this.playerController.facingYaw = 0;
+      this.playerController.velocity.set(0, 0, 0);
+      sfx.playWaterWash();
     });
 
     this.eventBus.on('dialogue:changed', ({ active }) => {
@@ -1508,8 +1587,13 @@ export class GameEngine {
       : this.playerController.getFloorState();
     const onFootInteractActive = controlsActive && !this.vehicleManager.isInVehicle();
 
+    const npcDt = worldFrozen ? 0 : rawDt * worldScale;
+    for (const npc of this.npcs) {
+      npc.update(npcDt, this.playerController.position);
+    }
+
     this.customerAI.update(
-      worldFrozen ? 0 : rawDt * worldScale,
+      npcDt,
       focusPos,
       playerFloor?.committedFloor ?? 1,
       this.npcs,
