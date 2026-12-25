@@ -106,6 +106,15 @@ export class NPCInteraction implements Interactable {
       new THREE.Vector3(def.position.x + 0.34, def.position.y + 1.8, def.position.z + 0.34),
       false,
     );
+    collision.setDynamicActor(
+      def.id,
+      def.position.x,
+      def.position.y,
+      def.position.z,
+      0.38,
+      1.8,
+      this.floor,
+    );
     if (def.seated) {
       this.setSeated(true, def.position, def.facingYaw);
     }
@@ -233,13 +242,14 @@ export class NPCInteraction implements Interactable {
   }
 
   update(dt: number, playerPos?: THREE.Vector3): void {
+    const sameFloor = playerPos !== undefined && Math.abs(playerPos.y - this.worldPos.y) < 1.8;
     const playerNearby =
-      playerPos !== undefined &&
-      Math.abs(playerPos.y - this.worldPos.y) < 2.2 &&
+      sameFloor &&
       Math.hypot(playerPos.x - this.worldPos.x, playerPos.z - this.worldPos.z) < 2.6;
 
     if (this.seated) {
-      this.idleTime += dt * 3.0;
+      const speed = this.id === 'npc-giant' ? 0.75 : 3.0;
+      this.idleTime += dt * speed;
       this.meshGroup.position.copy(this.worldPos);
       this.meshGroup.rotation.y = this.seatedYaw;
       this.applyArticulatedPose('sit', dt, 0);
@@ -337,6 +347,14 @@ export class NPCInteraction implements Interactable {
       return;
     }
 
+    if (playerNearby && playerPos && !this.hasActivePath()) {
+      const pDx = playerPos.x - this.worldPos.x;
+      const pDz = playerPos.z - this.worldPos.z;
+      if (Math.hypot(pDx, pDz) > 0.05) {
+        this.rotateToward(Math.atan2(pDx, pDz), dt);
+      }
+    }
+
     this.meshGroup.position.copy(this.worldPos);
     this.applyArticulatedPose('idle', dt, 0);
   }
@@ -353,6 +371,15 @@ export class NPCInteraction implements Interactable {
       this.colliderIds[0],
       new THREE.Vector3(this.worldPos.x - 0.34, this.worldPos.y, this.worldPos.z - 0.34),
       new THREE.Vector3(this.worldPos.x + 0.34, this.worldPos.y + 1.8, this.worldPos.z + 0.34),
+    );
+    this.collision.setDynamicActor(
+      this.id,
+      this.worldPos.x,
+      this.worldPos.y,
+      this.worldPos.z,
+      0.38,
+      1.8,
+      this.floor,
     );
   }
 
@@ -373,7 +400,9 @@ export class NPCInteraction implements Interactable {
     const k = 1 - Math.exp(-14 * dt);
     this.rig.torso.rotation.x += (0 - this.rig.torso.rotation.x) * k;
     if (mode === 'sit') {
-      const typing = Math.sin(this.idleTime * 2.4) * 0.08;
+      const armFreq = this.id === 'npc-giant' ? 0.8 : 2.4;
+      const armAmp = this.id === 'npc-giant' ? 0.03 : 0.08;
+      const typing = Math.sin(this.idleTime * armFreq) * armAmp;
       this.rig.hips.position.y += (0.56 * hs - this.rig.hips.position.y) * k;
       this.rig.leftLeg.rotation.x += (-1.22 - this.rig.leftLeg.rotation.x) * k;
       this.rig.rightLeg.rotation.x += (-1.22 - this.rig.rightLeg.rotation.x) * k;

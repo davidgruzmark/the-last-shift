@@ -48,6 +48,15 @@ export interface ConveyorZone {
   conveyorVelocity: THREE.Vector3;
 }
 
+export interface DynamicActor {
+  id: string;
+  position: THREE.Vector3;
+  radius: number;
+  height: number;
+  floor?: FloorId;
+  enabled: boolean;
+}
+
 export interface MovementResult {
   position: THREE.Vector3;
   grounded: boolean;
@@ -79,6 +88,76 @@ export class CollisionManager {
   private colliders: ColliderBox[] = [];
   private slopes: SlopeCollider[] = [];
   private conveyorZones: ConveyorZone[] = [];
+  private dynamicActors = new Map<string, DynamicActor>();
+
+  setDynamicActor(
+    id: string,
+    x: number,
+    y: number,
+    z: number,
+    radius = 0.38,
+    height = 1.8,
+    floor?: FloorId,
+  ): void {
+    const existing = this.dynamicActors.get(id);
+    if (existing) {
+      existing.position.set(x, y, z);
+      existing.radius = radius;
+      existing.height = height;
+      existing.floor = floor;
+      existing.enabled = true;
+    } else {
+      this.dynamicActors.set(id, {
+        id,
+        position: new THREE.Vector3(x, y, z),
+        radius,
+        height,
+        floor,
+        enabled: true,
+      });
+    }
+  }
+
+  removeDynamicActor(id: string): void {
+    this.dynamicActors.delete(id);
+  }
+
+  getDynamicActor(id: string): DynamicActor | undefined {
+    return this.dynamicActors.get(id);
+  }
+
+  getDynamicActors(): readonly DynamicActor[] {
+    return Array.from(this.dynamicActors.values());
+  }
+
+  resolveDynamicActorCollisions(
+    pos: THREE.Vector3,
+    radius: number,
+    height = 1.75,
+    ignoreId?: string,
+  ): { position: THREE.Vector3; hit: boolean } {
+    const outPos = pos.clone();
+    let hit = false;
+    for (const actor of this.dynamicActors.values()) {
+      if (!actor.enabled || actor.id === ignoreId) continue;
+      if (Math.abs(outPos.y - actor.position.y) > Math.min(height, actor.height)) continue;
+      const dx = outPos.x - actor.position.x;
+      const dz = outPos.z - actor.position.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = radius + actor.radius;
+      if (dist < minDist) {
+        hit = true;
+        if (dist > 1e-4) {
+          const push = minDist - dist;
+          outPos.x += (dx / dist) * push;
+          outPos.z += (dz / dist) * push;
+        } else {
+          outPos.z += minDist;
+        }
+      }
+    }
+    return { position: outPos, hit };
+  }
 
   addBox(
     id: string,
@@ -264,6 +343,7 @@ export class CollisionManager {
     desiredDelta: THREE.Vector3,
     radius: number,
     height: number,
+    ignoreActorId?: string,
   ): MovementResult {
     const nextPos = currentPos.clone();
     let hitWall = false;
@@ -317,6 +397,34 @@ export class CollisionManager {
           if (this.resolveCircleAABB(nextPos, radius, box)) {
             hitWall = true;
           }
+        }
+      }
+    }
+
+    // 1.5. Dynamic Actor Separation (NPCs, shoppers, carts)
+    for (const actor of this.dynamicActors.values()) {
+      if (!actor.enabled) continue;
+      if (
+        ignoreActorId &&
+        (actor.id === ignoreActorId ||
+          actor.id === `cart-${ignoreActorId}` ||
+          (ignoreActorId.startsWith('cart-') && actor.id === ignoreActorId.replace('cart-', '')))
+      ) {
+        continue;
+      }
+      if (Math.abs(nextPos.y - actor.position.y) > 1.6) continue;
+      const dx = nextPos.x - actor.position.x;
+      const dz = nextPos.z - actor.position.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = radius + actor.radius;
+      if (dist < minDist) {
+        hitWall = true;
+        if (dist > 1e-4) {
+          const push = minDist - dist;
+          nextPos.x += (dx / dist) * push;
+          nextPos.z += (dz / dist) * push;
+        } else {
+          nextPos.z += minDist;
         }
       }
     }

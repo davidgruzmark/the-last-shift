@@ -271,8 +271,8 @@ npc.GuardOmer,npc,,Omer,עומר,
 npc.David,npc,,David,דוד,
 npc.Mor,npc,,Mor,מור,
 npc.Lior,npc,,Lior,ליאור,
-npc.Giant,npc,,The Giant,הג׳איינט,
-speaker.THE GIANT,speaker,,THE GIANT,הג׳איינט,
+npc.Giant,npc,,The Giant,ה-giant,
+speaker.THE GIANT,speaker,,THE GIANT,ה-giant,
 npc.Kfir,npc,,Kfir,כפיר,
 speaker.DANNY (SHOWROOM),speaker,DANNY,DANNY (SHOWROOM),דני (אולם תצוגה),
 speaker.MAYA (LIVING ROOM),speaker,MAYA,MAYA (LIVING ROOM),מאיה (סלון),
@@ -305,8 +305,7 @@ ambient.yossi.1,ambient,YOSSI,Kfir! Good timing. Forklift #2 has been acting up 
 ambient.yossi.2,ambient,YOSSI,I saw something on CAM 04. Everything secure in the aisles?,ראיתי תנועה ב-CAM 04. הכול תקין במעברים?,
 ambient.yossi.3,ambient,YOSSI,"For now, yeah. Let me know if you spot any stray KALLAX pallets blocking the exit.",בינתיים כן. תעדכן אם תראה משטחי KALLAX חוסמים את המעבר.,
 ambient.giant.1,ambient,,"Easy, Kfir. Short break. This landing is the only quiet spot I get.","לאט, כפיר. הפסקה קצרה. המדרגה הזאת היא המקום השקט היחיד שיש לי.",
-ambient.giant.2,ambient,,Fair. Enjoy it while it lasts.,הוגן. תהנה מזה כל עוד זה נמשך.,
-ambient.giant.3,ambient,,"If you are heading inside, the door is right there. Mind the smoke.","אם אתה נכנס, הדלת ממש שם. שים לב לעשן.",
+ambient.giant.2,ambient,,Fair. Enjoy it while it lasts.,פייר. תהנה מזה כל עוד זה נמשך.,
 ambient.yossi.m2.1,ambient,YOSSI,Thanks for halting that runaway furniture cart earlier. Watch out though—Forklift #2 is still acting weird.,תודה שעצרת את עגלת הריהוט הדוהרת קודם. רק תיזהר — מלגזה מס׳ 2 עדיין מתנהגת מוזר.,
 ambient.yossi.m2.2,ambient,YOSSI,"I will keep an eye on the forklift aisles, Yossi.","אמשיך לפקוח עין על מעבר המלגזות, יוסי.",
 ambient.yossi.m4.1,ambient,YOSSI,"Forklift #2 is finally shut down and tagged for maintenance—hitting that emergency stop saved our shelves, Kfir.","מלגזה מס׳ 2 סוף סוף כבויה ומסומנת לטיפול טכני — עצירת החירום שלך הצילה לנו את המדפים, כפיר.",
@@ -699,8 +698,8 @@ touch.weapon,touch,,GUN,נשק,
 touch.fire,touch,,FIRE,ירי,
 touch.pause,touch,,PAUSE,השהיה,
 prompt.restroomSinkMirror,prompt,,Wash hands / Look in mirror,שטוף ידיים / הבט במראה,Floor 2 restroom sink & mirror interaction
-npc.RussianCleaner,npc,RUSSIAN CLEANER,Russian Cleaner,מנקה רוסייה,Floor 2 restroom cleaner NPC name
-speaker.RUSSIAN CLEANER,speaker,RUSSIAN CLEANER,RUSSIAN CLEANER,מנקה רוסייה,Floor 2 restroom cleaner speaker label
+npc.RussianCleaner,npc,RUSSIAN CLEANER,Cleaner,מנקה,Floor 2 restroom cleaner NPC name
+speaker.RUSSIAN CLEANER,speaker,RUSSIAN CLEANER,CLEANER,מנקה,Floor 2 restroom cleaner speaker label
 restroom.cleaner.moscow,restroom,RUSSIAN CLEANER,"Oh, an intellectual from Moscow!","או, אינטליגנט ממוסקבה!",Floor 2 restroom Easter egg after exiting stall & using sink/mirror
 restroom.cleaner.ambient,restroom,RUSSIAN CLEANER,"Watch the floor, I just mopped! And don't forget to wash your hands.","זהירות על הרצפה, הרגע שטפתי! ואל תשכח לשטוף ידיים.",Floor 2 restroom cleaner ambient line
 restroom.kfir.freshenUp,restroom,KFIR,Quick freshen up. Still looking sharp.,התרעננות קצרה. עדיין נראה חד.,Floor 2 restroom sink/mirror casual line when stall was not used
