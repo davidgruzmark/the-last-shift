@@ -572,12 +572,19 @@ export function buildRestrooms(
   // --- 5. Russian Cleaner NPC + Mop & Yellow Bucket + Wet Floor Sign ---
   const cleanerRig = createNpcModel(palette, {
     variant: 'female',
-    hairStyle: 'ponytail',
-    skinColor: 0xf1d2bc,
-    hairColor: 0x8b6b4c,
+    hairStyle: 'short',
+    skinColor: 0xead0be,
+    hairColor: 0x9ca3af, // Salt-and-pepper / silver-gray mature hair
     shirtColor: 0x2b7cb3,
     pantsColor: 0x1e293b,
     casual: true,
+    glasses: 'round',
+    glassesScale: 1.05,
+    glassesColor: 0xc4c7cc,
+    glassesMetalness: 0.82,
+    glassesRoughness: 0.28,
+    mature: true,
+    buildScale: { width: 1.04, depth: 1.06, height: 0.94 },
   });
   cleanerRig.root.name = 'npc-restroom-cleaner';
   cleanerRig.root.position.copy(RESTROOM_CLEANER_POS);

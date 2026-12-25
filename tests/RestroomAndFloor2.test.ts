@@ -181,12 +181,12 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     interactions.update(0.25, inFrontOfSink, Math.PI, true, undefined, f2FloorState);
     expect(interactions.getActiveTarget()?.id).toBe('restroom-sink-mirror');
     expect(interactions.interact()).toBe(true);
-    expect(dialogue.getCurrentLine()?.speaker).toBe('RUSSIAN CLEANER');
+    expect(dialogue.getCurrentLine()?.speaker).toBe('CLEANER');
     expect(dialogue.getCurrentLine()?.text).toBe('Oh, an intellectual from Moscow!');
 
     // Live switch to Hebrew updates the line to exact Hebrew text
     i18n.setLanguage('he');
-    expect(dialogue.getCurrentLine()?.speaker).toBe('מנקה רוסייה');
+    expect(dialogue.getCurrentLine()?.speaker).toBe('מנקה');
     expect(dialogue.getCurrentLine()?.text).toBe('או, אינטליגנט ממוסקבה!');
     dialogue.close();
 
@@ -212,7 +212,7 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     interactions.update(0.25, nearCleaner, yawToCleaner, true, undefined, f2FloorState);
     expect(interactions.getActiveTarget()?.id).toBe('npc-restroom-cleaner');
     expect(interactions.interact()).toBe(true);
-    expect(dialogue.getCurrentLine()?.speaker).toBe('מנקה רוסייה');
+    expect(dialogue.getCurrentLine()?.speaker).toBe('מנקה');
     expect(dialogue.getCurrentLine()?.text).toContain('שטפתי');
     dialogue.close();
 

@@ -22,6 +22,11 @@ export interface NpcVisualConfig {
   kippahColor?: number;
   jacketColor?: number;
   glasses?: 'round';
+  glassesScale?: number;
+  glassesColor?: number;
+  glassesMetalness?: number;
+  glassesRoughness?: number;
+  mature?: boolean;
   securityUniform?: boolean;
   buildScale?: NpcBuildScale;
 }
@@ -146,6 +151,55 @@ export function createNpcModel(
     return armPivot;
   };
 
+  const buildGlasses = (headScaleVal: number, targetHeadGroup: THREE.Group): THREE.Group => {
+    const gScale = config.glassesScale ?? 1.0;
+    const wireMat = new THREE.MeshStandardMaterial({
+      color: config.glassesColor ?? 0x262930,
+      roughness: config.glassesRoughness ?? 0.32,
+      metalness: config.glassesMetalness ?? 0.72,
+      flatShading: true,
+    });
+    const glasses = new THREE.Group();
+    glasses.name = 'NpcGlasses';
+    const rimRadius = 0.042 * headScaleVal * gScale;
+    const rimTube = 0.0055 * headScaleVal;
+    const rimGeo = new THREE.TorusGeometry(rimRadius, rimTube, 8, 20);
+    const leftRim = new THREE.Mesh(rimGeo, wireMat);
+    leftRim.position.set(0.065 * headScaleVal, 0.19 * headScaleVal, 0.168 * headScaleVal);
+    const rightRim = new THREE.Mesh(rimGeo, wireMat);
+    rightRim.position.set(-0.065 * headScaleVal, 0.19 * headScaleVal, 0.168 * headScaleVal);
+    const bridge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.046 * headScaleVal, 0.009 * headScaleVal, 0.009 * headScaleVal),
+      wireMat,
+    );
+    bridge.position.set(0, 0.195 * headScaleVal, 0.168 * headScaleVal);
+    const endPieceGeo = new THREE.BoxGeometry(
+      0.066 * headScaleVal,
+      0.009 * headScaleVal,
+      0.009 * headScaleVal,
+    );
+    const leftEnd = new THREE.Mesh(endPieceGeo, wireMat);
+    leftEnd.position.set(0.137 * headScaleVal, 0.195 * headScaleVal, 0.168 * headScaleVal);
+    const rightEnd = new THREE.Mesh(endPieceGeo, wireMat);
+    rightEnd.position.set(-0.137 * headScaleVal, 0.195 * headScaleVal, 0.168 * headScaleVal);
+    const templeGeo = new THREE.BoxGeometry(
+      0.009 * headScaleVal,
+      0.009 * headScaleVal,
+      0.192 * headScaleVal,
+    );
+    const leftTemple = new THREE.Mesh(templeGeo, wireMat);
+    leftTemple.position.set(0.168 * headScaleVal, 0.195 * headScaleVal, 0.074 * headScaleVal);
+    const rightTemple = new THREE.Mesh(templeGeo, wireMat);
+    rightTemple.position.set(-0.168 * headScaleVal, 0.195 * headScaleVal, 0.074 * headScaleVal);
+    glasses.add(leftRim, rightRim, bridge, leftEnd, rightEnd, leftTemple, rightTemple);
+    targetHeadGroup.add(glasses);
+    return glasses;
+  };
+
+  if (config.mature) {
+    torso.rotation.x = 0.06;
+  }
+
   let leftLeg: THREE.Group;
   let rightLeg: THREE.Group;
   let leftArm: THREE.Group;
@@ -164,8 +218,10 @@ export function createNpcModel(
     torso.add(chest);
     if (!isCasual) {
       const collar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.065, 0.18), palette.ikeaBlue);
+      collar.name = 'NpcCollar';
       collar.position.set(0, 0.505, 0.01);
-      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.055, 0.02), palette.ikeaBlue);
+      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.055, 0.02), palette.kfirBadge);
+      badge.name = 'NpcBadge';
       badge.position.set(0.1, 0.34, 0.112);
       torso.add(collar, badge);
     }
@@ -240,6 +296,10 @@ export function createNpcModel(
       ponytailTip.position.set(0, -0.11, -0.305);
       ponytailTip.rotation.x = 0.14;
       headGroup.add(hairTie, ponytail, ponytailTip);
+    }
+
+    if (config.glasses === 'round') {
+      buildGlasses(0.95, headGroup);
     }
   } else {
     leftLeg = buildLeg(0.11, 0.15, 0.16, 0.65);
@@ -397,11 +457,13 @@ export function createNpcModel(
         new THREE.BoxGeometry(0.26 * wScale, 0.07 * hScale, 0.2 * dScale),
         palette.ikeaBlue,
       );
+      collar.name = 'NpcCollar';
       collar.position.set(0, 0.52 * hScale, 0.01 * dScale);
       const badge = new THREE.Mesh(
-        new THREE.BoxGeometry(0.11, 0.06, 0.02),
-        palette.ikeaBlue,
+        new THREE.BoxGeometry(0.11 * wScale, 0.06 * hScale, 0.02),
+        palette.kfirBadge,
       );
+      badge.name = 'NpcBadge';
       badge.position.set(0.12 * wScale, 0.36 * hScale, 0.125 * dScale);
       torso.add(collar, badge);
     }
@@ -598,44 +660,7 @@ export function createNpcModel(
     }
 
     if (config.glasses === 'round') {
-      const wireMat = new THREE.MeshStandardMaterial({
-        color: 0x262930,
-        roughness: 0.32,
-        metalness: 0.72,
-        flatShading: true,
-      });
-      const glasses = new THREE.Group();
-      glasses.name = 'NpcGlasses';
-      const rimGeo = new THREE.TorusGeometry(0.042 * headScale, 0.0055 * headScale, 8, 20);
-      const leftRim = new THREE.Mesh(rimGeo, wireMat);
-      leftRim.position.set(0.065 * headScale, 0.19 * headScale, 0.168 * headScale);
-      const rightRim = new THREE.Mesh(rimGeo, wireMat);
-      rightRim.position.set(-0.065 * headScale, 0.19 * headScale, 0.168 * headScale);
-      const bridge = new THREE.Mesh(
-        new THREE.BoxGeometry(0.046 * headScale, 0.009 * headScale, 0.009 * headScale),
-        wireMat,
-      );
-      bridge.position.set(0, 0.195 * headScale, 0.168 * headScale);
-      const endPieceGeo = new THREE.BoxGeometry(
-        0.066 * headScale,
-        0.009 * headScale,
-        0.009 * headScale,
-      );
-      const leftEnd = new THREE.Mesh(endPieceGeo, wireMat);
-      leftEnd.position.set(0.137 * headScale, 0.195 * headScale, 0.168 * headScale);
-      const rightEnd = new THREE.Mesh(endPieceGeo, wireMat);
-      rightEnd.position.set(-0.137 * headScale, 0.195 * headScale, 0.168 * headScale);
-      const templeGeo = new THREE.BoxGeometry(
-        0.009 * headScale,
-        0.009 * headScale,
-        0.192 * headScale,
-      );
-      const leftTemple = new THREE.Mesh(templeGeo, wireMat);
-      leftTemple.position.set(0.168 * headScale, 0.195 * headScale, 0.074 * headScale);
-      const rightTemple = new THREE.Mesh(templeGeo, wireMat);
-      rightTemple.position.set(-0.168 * headScale, 0.195 * headScale, 0.074 * headScale);
-      glasses.add(leftRim, rightRim, bridge, leftEnd, rightEnd, leftTemple, rightTemple);
-      headGroup.add(glasses);
+      buildGlasses(headScale, headGroup);
     }
 
     if (config.kippahColor !== undefined) {

@@ -42,6 +42,14 @@ export interface CustomerRouteDef {
   readonly multiFloorEscalator?: EscalatorWaypoints;
 }
 
+export type CheckoutPhase =
+  | 'none'
+  | 'approach_lane'
+  | 'queuing'
+  | 'paying'
+  | 'exiting_to_parking'
+  | 'parking_lot';
+
 export interface CustomerStateSnapshot {
   id: string;
   floor: FloorId;
@@ -52,6 +60,10 @@ export interface CustomerStateSnapshot {
   seated: boolean;
   escalatorPhase: CustomerEscalatorPhase;
   waypointIndex: number;
+  checkoutPhase?: CheckoutPhase;
+  checkoutLane?: number;
+  checkoutSlot?: number;
+  inParkingLot?: boolean;
 }
 
 interface CustomerActor {
@@ -74,6 +86,11 @@ interface CustomerActor {
   escalatorPhase: CustomerEscalatorPhase;
   escalatorProgress: number;
   escalatorTargetPhase: 'approach_up' | 'approach_down' | null;
+  checkoutPhase: CheckoutPhase;
+  checkoutLaneIndex: number;
+  checkoutSlot: number;
+  checkoutPayTimer: number;
+  parkingWaypointIdx: number;
 }
 
 const CUSTOMER_RADIUS = 0.34;
@@ -439,6 +456,41 @@ export class CustomerAISystem {
   private readonly occupiedSeats = new Set<string>();
   private readonly collision: CollisionManager;
 
+  private readonly checkoutLanes = [
+    {
+      id: 1,
+      laneX: 13.5,
+      slots: [
+        [13.5, 18.4],
+        [13.5, 16.5],
+        [13.5, 14.7],
+      ] as [number, number][],
+      queue: [] as CustomerActor[],
+    },
+    {
+      id: 2,
+      laneX: 25.2,
+      slots: [
+        [25.2, 18.4],
+        [25.2, 16.5],
+        [25.2, 14.7],
+      ] as [number, number][],
+      queue: [] as CustomerActor[],
+    },
+  ];
+
+  private readonly parkingExitPath: readonly [number, number][] = [
+    [21.0, 21.0],
+    [21.0, 25.0],
+    [21.0, 31.0],
+    [18.0, 31.0],
+    [18.0, 25.0],
+    [20.0, 22.0],
+  ];
+
+  private parkingExitCount = 0;
+  private parkingExitsCompleted = 0;
+
   constructor(palette: MaterialPalette, collision: CollisionManager) {
     this.group.name = 'CivilianCustomersGroup';
     this.collision = collision;
@@ -487,6 +539,27 @@ export class CustomerAISystem {
         this.group.add(cartGroup);
       }
 
+      this.collision.setDynamicActor(
+        def.id,
+        position.x,
+        position.y,
+        position.z,
+        CUSTOMER_RADIUS,
+        1.75,
+        def.floor,
+      );
+      if (def.hasCart) {
+        this.collision.setDynamicActor(
+          `cart-${def.id}`,
+          cartPosition.x,
+          cartPosition.y,
+          cartPosition.z,
+          0.42,
+          1.0,
+          def.floor,
+        );
+      }
+
       const escalatorTargetPhase = def.multiFloorEscalator
         ? def.floor === 1
           ? 'approach_up'
@@ -513,6 +586,11 @@ export class CustomerAISystem {
         escalatorPhase: 'none',
         escalatorProgress: 0,
         escalatorTargetPhase,
+        checkoutPhase: 'none',
+        checkoutLaneIndex: -1,
+        checkoutSlot: -1,
+        checkoutPayTimer: 0,
+        parkingWaypointIdx: 0,
       };
       if (seated) {
         this.applySeatedPose(actor, 1);
@@ -540,7 +618,60 @@ export class CustomerAISystem {
       seated: a.seated,
       escalatorPhase: a.escalatorPhase,
       waypointIndex: a.waypointIndex,
+      checkoutPhase: a.checkoutPhase,
+      checkoutLane:
+        a.checkoutLaneIndex >= 0 ? this.checkoutLanes[a.checkoutLaneIndex]?.id : undefined,
+      checkoutSlot: a.checkoutSlot >= 0 ? a.checkoutSlot : undefined,
+      inParkingLot:
+        a.checkoutPhase === 'parking_lot' || (a.position.z >= 24.5 && a.currentFloor === 1),
     }));
+  }
+
+  assignActorToCheckout(actor: CustomerActor, preferredLaneIndex?: number): boolean {
+    if (
+      actor.currentFloor !== 1 ||
+      actor.checkoutPhase !== 'none' ||
+      actor.seated ||
+      actor.escalatorPhase !== 'none'
+    ) {
+      return false;
+    }
+    let laneIdx = preferredLaneIndex ?? 1;
+    if (preferredLaneIndex === undefined) {
+      laneIdx = this.checkoutLanes[0].queue.length < this.checkoutLanes[1].queue.length ? 0 : 1;
+    }
+    const lane = this.checkoutLanes[laneIdx];
+    if (lane.queue.length >= lane.slots.length) {
+      return false;
+    }
+    actor.checkoutLaneIndex = laneIdx;
+    actor.checkoutSlot = lane.queue.length;
+    lane.queue.push(actor);
+    actor.checkoutPhase = actor.checkoutSlot === 0 ? 'approach_lane' : 'queuing';
+    return true;
+  }
+
+  sendShopperToCheckout(actorId: string, laneIndex = 1): boolean {
+    const actor = this.actors.find((a) => a.def.id === actorId);
+    if (!actor) return false;
+    return this.assignActorToCheckout(actor, laneIndex);
+  }
+
+  getCheckoutQueues(): Array<{ lane: number; actors: string[]; paying?: string }> {
+    return this.checkoutLanes.map((l) => ({
+      lane: l.id,
+      actors: l.queue.map((a) => a.def.id),
+      paying: l.queue.find((a) => a.checkoutPhase === 'paying')?.def.id,
+    }));
+  }
+
+  hasShopperExitedToParkingLot(): boolean {
+    return (
+      this.parkingExitsCompleted > 0 ||
+      this.actors.some(
+        (a) => a.checkoutPhase === 'parking_lot' || (a.position.z >= 24.5 && a.currentFloor === 1),
+      )
+    );
   }
 
   update(
@@ -595,6 +726,33 @@ export class CustomerAISystem {
     if (actor.escalatorPhase !== 'none' && actor.def.multiFloorEscalator) {
       this.stepEscalatorRide(actor, dt);
       return;
+    }
+
+    // 2.5. Checkout Queuing, Paying & Parking Lot Cart Exit
+    if (actor.checkoutPhase !== 'none') {
+      this.stepCheckoutActor(actor, dt, playerPos, playerFloor, employeeNpcs);
+      return;
+    }
+
+    // Approach checkout lanes when reaching checkout area
+    if (
+      actor.currentFloor === 1 &&
+      actor.checkoutPhase === 'none' &&
+      !actor.seated &&
+      actor.escalatorPhase === 'none'
+    ) {
+      if (actor.def.id === 'cust-f1-checkout-cart' && actor.waypointIndex === 1) {
+        this.assignActorToCheckout(actor, 1);
+        return;
+      }
+      if (
+        actor.def.id === 'cust-f1-entrance-cart' &&
+        actor.waypointIndex === 1 &&
+        this.checkoutLanes[1].queue.length > 0
+      ) {
+        this.assignActorToCheckout(actor, 1);
+        return;
+      }
     }
 
     // 3. Approaching Restaurant Seat or Escalator Boarding Point
@@ -684,6 +842,19 @@ export class CustomerAISystem {
           this.animateCustomer(actor, dt, false);
           return;
         }
+
+        // Periodically cycle Floor 1 shoppers through checkout
+        if (
+          actor.currentFloor === 1 &&
+          actor.checkoutPhase === 'none' &&
+          actor.loopCycles > 0 &&
+          (actor.def.id === 'cust-f1-checkout-cart' ||
+            actor.def.id === 'cust-f1-entrance-cart' ||
+            actor.def.id === 'cust-f1-west-cart')
+        ) {
+          this.assignActorToCheckout(actor);
+          return;
+        }
       }
       if (actor.waypointIndex % 2 === 1) {
         actor.pauseTimer = actor.def.pauseDuration;
@@ -693,6 +864,89 @@ export class CustomerAISystem {
     }
 
     this.steerMoveActor(actor, tx, tz, dt, playerPos, playerFloor, employeeNpcs);
+  }
+
+  private stepCheckoutActor(
+    actor: CustomerActor,
+    dt: number,
+    playerPos: THREE.Vector3,
+    playerFloor: FloorId,
+    employeeNpcs: readonly NPCInteraction[],
+  ): void {
+    const lane = this.checkoutLanes[actor.checkoutLaneIndex];
+    if (!lane) {
+      actor.checkoutPhase = 'none';
+      return;
+    }
+
+    if (actor.checkoutPhase === 'approach_lane' || actor.checkoutPhase === 'queuing') {
+      const slotIdx = Math.min(actor.checkoutSlot, lane.slots.length - 1);
+      const [slotX, slotZ] = lane.slots[slotIdx];
+      const dist = Math.hypot(slotX - actor.position.x, slotZ - actor.position.z);
+      if (dist < 0.65) {
+        actor.position.x = slotX;
+        actor.position.z = slotZ;
+        actor.facingYaw = 0; // Face register (+Z South)
+        actor.rig.root.position.copy(actor.position);
+        actor.rig.root.rotation.y = actor.facingYaw;
+        if (actor.checkoutSlot === 0) {
+          actor.checkoutPhase = 'paying';
+          actor.checkoutPayTimer = 2.8; // Brief pause to pay / scan items
+        } else {
+          actor.checkoutPhase = 'queuing';
+          this.animateCustomer(actor, dt, false);
+        }
+        return;
+      }
+      this.steerMoveActor(actor, slotX, slotZ, dt, playerPos, playerFloor, employeeNpcs);
+      return;
+    }
+
+    if (actor.checkoutPhase === 'paying') {
+      actor.checkoutPayTimer -= dt;
+      actor.walkCycle += dt * 3.5;
+      // Active pay/scan arm animation at register
+      actor.rig.leftArm.rotation.x = -0.55 + Math.sin(actor.walkCycle) * 0.14;
+      actor.rig.rightArm.rotation.x = -0.55 - Math.sin(actor.walkCycle) * 0.14;
+      if (actor.checkoutPayTimer <= 0) {
+        // Paying finished! Advance the queue for the lane
+        lane.queue.splice(0, 1);
+        for (let i = 0; i < lane.queue.length; i++) {
+          const waiting = lane.queue[i];
+          waiting.checkoutSlot = i;
+          waiting.checkoutPhase = i === 0 ? 'approach_lane' : 'queuing';
+        }
+
+        this.parkingExitCount++;
+        if (actor.def.hasCart) {
+          actor.checkoutPhase = 'exiting_to_parking';
+          actor.parkingWaypointIdx = 0;
+        } else {
+          actor.checkoutPhase = 'none';
+          actor.waypointIndex = 0;
+        }
+      }
+      return;
+    }
+
+    if (actor.checkoutPhase === 'exiting_to_parking' || actor.checkoutPhase === 'parking_lot') {
+      const [px, pz] = this.parkingExitPath[actor.parkingWaypointIdx];
+      const dist = Math.hypot(px - actor.position.x, pz - actor.position.z);
+      if (actor.position.z >= 24.5) {
+        actor.checkoutPhase = 'parking_lot';
+      }
+      if (dist < 0.5) {
+        actor.parkingWaypointIdx++;
+        if (actor.parkingWaypointIdx >= this.parkingExitPath.length) {
+          this.parkingExitsCompleted++;
+          actor.checkoutPhase = 'none';
+          actor.waypointIndex = 0;
+          return;
+        }
+      }
+      this.steerMoveActor(actor, px, pz, dt, playerPos, playerFloor, employeeNpcs);
+      return;
+    }
   }
 
   private leaveRestaurantSeat(actor: CustomerActor): void {
@@ -765,10 +1019,16 @@ export class CustomerAISystem {
       const kDx = actor.position.x - playerPos.x;
       const kDz = actor.position.z - playerPos.z;
       const kDist = Math.hypot(kDx, kDz);
+      const minKfirDist = CUSTOMER_RADIUS + 0.38; // 0.72m
+      if (kDist < minKfirDist && kDist > 1e-4) {
+        const pushK = minKfirDist - kDist;
+        actor.position.x += (kDx / kDist) * pushK;
+        actor.position.z += (kDz / kDist) * pushK;
+      }
       if (kDist > 1e-4 && kDist < 2.2) {
         const aheadDot = (-kDx * dirX - kDz * dirZ) / kDist;
-        if (kDist < 1.25 && aheadDot > 0.25) {
-          speedFactor = 0.25;
+        if (kDist < 1.35 && aheadDot > 0.15) {
+          speedFactor = 0;
         }
         const push = ((2.2 - kDist) / 2.2) * 1.45;
         steerX += (kDx / kDist) * push;
@@ -778,8 +1038,14 @@ export class CustomerAISystem {
         const cDx = actor.cartPosition.x - playerPos.x;
         const cDz = actor.cartPosition.z - playerPos.z;
         const cDist = Math.hypot(cDx, cDz);
-        if (cDist > 1e-4 && cDist < 1.35) {
-          speedFactor = Math.min(speedFactor, 0.15);
+        const minCartDist = 0.42 + 0.38; // 0.80m
+        if (cDist < minCartDist && cDist > 1e-4) {
+          const pushC = minCartDist - cDist;
+          actor.cartPosition.x += (cDx / cDist) * pushC;
+          actor.cartPosition.z += (cDz / cDist) * pushC;
+        }
+        if (cDist > 1e-4 && cDist < 1.45) {
+          speedFactor = 0;
           steerX += (cDx / cDist) * 1.2;
           steerZ += (cDz / cDist) * 1.2;
         }
@@ -842,7 +1108,13 @@ export class CustomerAISystem {
     const desiredDelta = new THREE.Vector3(steerX * stepDist, 0, steerZ * stepDist);
     const resolved = actor.headingToSeat
       ? { position: probePos.clone().add(desiredDelta) }
-      : this.collision.resolvePlayerMovement(probePos, desiredDelta, CUSTOMER_RADIUS, 1.75);
+      : this.collision.resolvePlayerMovement(
+          probePos,
+          desiredDelta,
+          CUSTOMER_RADIUS,
+          1.75,
+          actor.def.id,
+        );
     actor.position.x = resolved.position.x;
     actor.position.z = resolved.position.z;
     actor.position.y = floorY;
@@ -870,6 +1142,7 @@ export class CustomerAISystem {
         cartDelta,
         0.38,
         1.0,
+        `cart-${actor.def.id}`,
       );
       actor.cartPosition.set(cartResolved.position.x, floorY, cartResolved.position.z);
       actor.cartGroup.position.copy(actor.cartPosition);
@@ -877,6 +1150,27 @@ export class CustomerAISystem {
         actor.cartGroup.rotation.y,
         actor.facingYaw,
         Math.min(1, 9.0 * dt),
+      );
+    }
+
+    this.collision.setDynamicActor(
+      actor.def.id,
+      actor.position.x,
+      actor.position.y,
+      actor.position.z,
+      CUSTOMER_RADIUS,
+      1.75,
+      actor.currentFloor,
+    );
+    if (actor.cartGroup) {
+      this.collision.setDynamicActor(
+        `cart-${actor.def.id}`,
+        actor.cartPosition.x,
+        actor.cartPosition.y,
+        actor.cartPosition.z,
+        0.42,
+        1.0,
+        actor.currentFloor,
       );
     }
 

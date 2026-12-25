@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IKEA_COLORS } from './constants';
 import type { CollectibleDefinition } from '../collectibles/CollectibleManager';
 import type { MissionManager } from '../missions/MissionManager';
 import type { NpcDefinition, NPCInteraction } from '../npcs/NPCInteraction';
@@ -93,10 +94,8 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
     visual: {
       skinColor: 0xf0c9b2,
       hairColor: 0x1b1410,
-      shirtColor: 0x2f3b4a,
-      pantsColor: 0x1a1f27,
-      jacketColor: 0x243140,
-      casual: true,
+      shirtColor: IKEA_COLORS.yellow,
+      pantsColor: 0x1f2b3a,
       buildScale: { width: 1.38, depth: 1.32, height: 1.24 },
     },
     lines: [
@@ -112,12 +111,6 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
         text: 'Fair. Enjoy it while it lasts.',
         textKey: 'ambient.giant.2',
       },
-      {
-        speaker: 'THE GIANT',
-        speakerKey: 'speaker.THE GIANT',
-        text: 'If you are heading inside, the door is right there. Mind the smoke.',
-        textKey: 'ambient.giant.3',
-      },
     ],
   },
 ];
@@ -130,6 +123,13 @@ export const FRIEND_NPCS: NpcDefinition[] = [
     position: WORLD_ANCHORS.friends.david.position.clone(),
     floor: WORLD_ANCHORS.friends.david.floor,
     facingYaw: WORLD_ANCHORS.friends.david.facingYaw ?? 0.4,
+    patrolPoints: [
+      WORLD_ANCHORS.friends.david.position.clone(),
+      new THREE.Vector3(37.2, 5.8, -1.6),
+      new THREE.Vector3(33.0, 5.8, -0.5),
+      new THREE.Vector3(37.2, 5.8, -1.6),
+    ],
+    patrolSpeed: 1.15,
     visual: {
       skinColor: 0xe3b695,
       hairColor: 0xa38252, // Blonde leaning toward natural light brown
@@ -137,6 +137,10 @@ export const FRIEND_NPCS: NpcDefinition[] = [
       beardAccentColor: 0xa6633c,
       beardStyle: 'light',
       glasses: 'round',
+      glassesScale: 1.18,
+      glassesColor: 0xd0d6de,
+      glassesMetalness: 0.88,
+      glassesRoughness: 0.22,
       shirtColor: 0x334155,
       pantsColor: 0x1e293b,
       casual: true,
@@ -169,6 +173,13 @@ export const FRIEND_NPCS: NpcDefinition[] = [
     position: WORLD_ANCHORS.friends.mor.position.clone(),
     floor: WORLD_ANCHORS.friends.mor.floor,
     facingYaw: WORLD_ANCHORS.friends.mor.facingYaw ?? -0.4,
+    patrolPoints: [
+      WORLD_ANCHORS.friends.mor.position.clone(),
+      new THREE.Vector3(18.2, 5.8, 10.2),
+      new THREE.Vector3(18.2, 5.8, 5.5),
+      new THREE.Vector3(15.2, 5.8, 5.5),
+    ],
+    patrolSpeed: 1.1,
     visual: {
       skinColor: 0xe8bfa2,
       hairColor: 0x16161a, // Black hair
@@ -209,6 +220,13 @@ export const FRIEND_NPCS: NpcDefinition[] = [
     position: WORLD_ANCHORS.friends.lior.position.clone(),
     floor: WORLD_ANCHORS.friends.lior.floor,
     facingYaw: WORLD_ANCHORS.friends.lior.facingYaw ?? Math.PI * 0.85,
+    patrolPoints: [
+      WORLD_ANCHORS.friends.lior.position.clone(),
+      new THREE.Vector3(16.8, 0, 15.0),
+      new THREE.Vector3(17.6, 0, 12.2),
+      new THREE.Vector3(16.8, 0, 15.0),
+    ],
+    patrolSpeed: 1.2,
     visual: {
       skinColor: 0xddb08d,
       hairColor: 0x1b191d, // Short top hair with high-fade haircut

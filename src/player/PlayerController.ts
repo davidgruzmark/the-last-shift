@@ -144,6 +144,14 @@ export class PlayerController {
     );
 
     this.position.copy(result.position);
+    const dyn = this.collision.resolveDynamicActorCollisions(
+      this.position,
+      PLAYER_CONFIG.radius,
+      PLAYER_CONFIG.height,
+    );
+    if (dyn.hit) {
+      this.position.copy(dyn.position);
+    }
     this.grounded = result.grounded;
 
     if (result.conveyorVelocity) {
