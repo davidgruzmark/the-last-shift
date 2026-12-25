@@ -161,6 +161,7 @@ export class GameEngine {
   private readonly hitscan: HitscanSystem;
   private readonly weaponHUD: WeaponHUD;
   private readonly sunLight: THREE.DirectionalLight;
+  private readonly hemiLight: THREE.HemisphereLight | null;
 
   private rafId = 0;
   private lastTime = 0;
@@ -234,6 +235,11 @@ export class GameEngine {
     this.roadTraffic = new RoadTrafficSystem(this.worldManager.palette, this.collision);
     this.scene.add(this.roadTraffic.group);
     this.sunLight = this.worldManager.sunLight;
+    this.hemiLight =
+      this.worldManager.root.children.find(
+        (child): child is THREE.HemisphereLight =>
+          (child as THREE.HemisphereLight).isHemisphereLight === true,
+      ) ?? null;
 
     const handles = this.worldManager.populateInteractions(
       this.interactions,
@@ -1535,6 +1541,9 @@ export class GameEngine {
     this.syncVisuals(worldFrozen ? 0 : rawDt * playerScale);
     this.worldManager.updateAtmosphere(worldFrozen ? 0 : rawDt, this.state.currentZone, this.scene);
 
+    const cctvLights = this.hemiLight ? { hemi: this.hemiLight, sun: this.sunLight } : undefined;
+    const isNight = this.worldManager.getTimeOfDay() === 'night';
+
     if (this.computer.isOpen()) {
       const canvases = this.interactionUI.getSurveillanceCanvases();
       this.surveillance.update(
@@ -1545,6 +1554,8 @@ export class GameEngine {
         this.computer.getActiveCamera(),
         canvases.main,
         canvases.thumbs,
+        cctvLights,
+        isNight,
       );
       this.interactionUI.updateSurveillanceClock();
     } else {
@@ -1557,6 +1568,8 @@ export class GameEngine {
         0,
         canvases.main,
         canvases.thumbs,
+        cctvLights,
+        isNight,
       );
       this.surveillance.updateWallMonitors(
         rawDt,
@@ -1564,6 +1577,8 @@ export class GameEngine {
         this.scene,
         this.state.currentZone === 'Control Room',
         false,
+        cctvLights,
+        isNight,
       );
     }
 
@@ -2263,7 +2278,7 @@ export class GameEngine {
     if (zone !== this.lastAudioZone) {
       this.lastAudioZone = zone;
       if (zone === 'Warehouse') sfx.setAmbience('warehouse');
-      else if (zone === 'Emergency Stairwell') sfx.setAmbience('stairs');
+      else if (zone === 'Emergency Stairwell') sfx.setAmbience('none');
       else if (
         zone === 'Control Room' ||
         zone === 'Staff Break Room' ||

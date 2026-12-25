@@ -206,13 +206,17 @@ export class SoundEffects {
   }
 
   setAmbience(kind: 'none' | 'store' | 'warehouse' | 'stairs'): void {
+    const effectiveKind: 'none' | 'store' | 'warehouse' = kind === 'stairs' ? 'none' : kind;
     const ctx = this.ensureContext();
-    if (!ctx) return;
-    if (kind === this.ambienceKind && (kind === 'none' || this.ambienceSrc)) {
+    if (!ctx) {
+      this.ambienceKind = effectiveKind;
+      return;
+    }
+    if (effectiveKind === this.ambienceKind && (effectiveKind === 'none' || this.ambienceSrc)) {
       this.applyLoopGains();
       return;
     }
-    this.ambienceKind = kind;
+    this.ambienceKind = effectiveKind;
     if (this.ambienceSrc) {
       try {
         this.ambienceSrc.stop();
@@ -222,7 +226,7 @@ export class SoundEffects {
       this.ambienceSrc.disconnect();
       this.ambienceSrc = null;
     }
-    if (kind === 'none') {
+    if (effectiveKind === 'none') {
       if (this.ambienceGain) this.ambienceGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
       return;
     }
@@ -236,7 +240,7 @@ export class SoundEffects {
     src.loop = true;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = kind === 'warehouse' ? 420 : kind === 'stairs' ? 900 : 680;
+    filter.frequency.value = effectiveKind === 'warehouse' ? 420 : 680;
     src.connect(filter);
     filter.connect(this.ambienceGain);
     src.start();
@@ -279,9 +283,9 @@ export class SoundEffects {
     }
     if (this.ambienceGain) {
       const peak =
-        silent || this.ambienceKind === 'none'
+        silent || this.ambienceKind === 'none' || this.ambienceKind === 'stairs'
           ? 0.0001
-          : (this.ambienceKind === 'stairs' ? 0.03 : 0.022) * this.volume;
+          : 0.022 * this.volume;
       this.ambienceGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.08);
     }
     if (this.sizzleGain) {

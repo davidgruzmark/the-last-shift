@@ -93,9 +93,9 @@ export function buildControlRoom(
     metalness: 0.08,
   });
   const dimFixtureMat = new THREE.MeshStandardMaterial({
-    color: 0x7ca7cc,
-    emissive: 0x3874a8,
-    emissiveIntensity: 0.35,
+    color: 0x9ec5e6,
+    emissive: 0x4b8cc4,
+    emissiveIntensity: 0.55,
     roughness: 0.4,
   });
 
@@ -309,14 +309,16 @@ export function buildControlRoom(
   extinguisher.position.set(halfW - 0.32, 0, 1.8);
   group.add(extinguisher);
 
-  // Atmospheric cool cyan/blue monitor glow lighting inside Control Room
-  const monitorGlowMain = new THREE.PointLight(0x38bdf8, 2.2, 11.0, 1.4);
+  // Atmospheric cool cyan/blue monitor glow + soft cool-white overhead fill inside Control Room
+  const monitorGlowMain = new THREE.PointLight(0x38bdf8, 2.35, 11.5, 1.4);
   monitorGlowMain.position.set(0, 2.1, -2.7);
-  const monitorGlowSide = new THREE.PointLight(0x60a5fa, 1.35, 8.5, 1.5);
+  const monitorGlowSide = new THREE.PointLight(0x60a5fa, 1.45, 9.0, 1.5);
   monitorGlowSide.position.set(1.6, 1.9, -2.5);
-  const serverAmber = new THREE.PointLight(0xf59e0b, 0.55, 4.5, 1.6);
+  const ceilingFill = new THREE.PointLight(0xdbeafe, 1.65, 16.0, 1.35);
+  ceilingFill.position.set(0, 4.15, 0.6);
+  const serverAmber = new THREE.PointLight(0xf59e0b, 0.6, 4.8, 1.6);
   serverAmber.position.set(-5.6, 1.5, -4.3);
-  group.add(monitorGlowMain, monitorGlowSide, serverAmber);
+  group.add(monitorGlowMain, monitorGlowSide, ceilingFill, serverAmber);
 
   // Connected Staff Break & Locker Room South of Control Room (x in [-7, 7], z in [6.3, 12.0])
   const staffFloor = new THREE.Mesh(new THREE.BoxGeometry(width, 0.2, 6.0), palette.showroomFloor);
