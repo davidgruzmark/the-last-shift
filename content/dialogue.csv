@@ -698,3 +698,9 @@ touch.vehicle,touch,,CAR,רכב,
 touch.weapon,touch,,GUN,נשק,
 touch.fire,touch,,FIRE,ירי,
 touch.pause,touch,,PAUSE,השהיה,
+prompt.restroomSinkMirror,prompt,,Wash hands / Look in mirror,שטוף ידיים / הבט במראה,Floor 2 restroom sink & mirror interaction
+npc.RussianCleaner,npc,RUSSIAN CLEANER,Russian Cleaner,מנקה רוסייה,Floor 2 restroom cleaner NPC name
+speaker.RUSSIAN CLEANER,speaker,RUSSIAN CLEANER,RUSSIAN CLEANER,מנקה רוסייה,Floor 2 restroom cleaner speaker label
+restroom.cleaner.moscow,restroom,RUSSIAN CLEANER,"Oh, an intellectual from Moscow!","או, אינטליגנט ממוסקבה!",Floor 2 restroom Easter egg after exiting stall & using sink/mirror
+restroom.cleaner.ambient,restroom,RUSSIAN CLEANER,"Watch the floor, I just mopped! And don't forget to wash your hands.","זהירות על הרצפה, הרגע שטפתי! ואל תשכח לשטוף ידיים.",Floor 2 restroom cleaner ambient line
+restroom.kfir.freshenUp,restroom,KFIR,Quick freshen up. Still looking sharp.,התרעננות קצרה. עדיין נראה חד.,Floor 2 restroom sink/mirror casual line when stall was not used
