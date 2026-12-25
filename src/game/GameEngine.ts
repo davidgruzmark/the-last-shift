@@ -69,6 +69,7 @@ import { WeaponHUD } from '../weapons/WeaponHUD';
 import { WeaponModel } from '../weapons/WeaponModel';
 import { CollisionManager } from '../world/CollisionManager';
 import { EmergencyStairFloor2Trigger } from '../world/EmergencyStairFloor2Trigger';
+import { setupRestroomInteractions, type RestroomEasterEgg } from '../world/RestroomBuilder';
 import { RoadTrafficSystem } from '../world/RoadTrafficSystem';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import { WorldManager } from '../world/WorldManager';
@@ -137,6 +138,7 @@ export class GameEngine {
   private readonly timeScale: TimeScaleController;
   private readonly worldProgression = new WorldProgressionManager();
   private readonly stairFloor2Trigger = new EmergencyStairFloor2Trigger();
+  private readonly restroomEasterEgg: RestroomEasterEgg;
   private readonly worldManager: WorldManager;
   private readonly interactions: InteractionManager;
   private readonly dialogue: DialogueManager;
@@ -272,6 +274,7 @@ export class GameEngine {
     this.computer = handles.computer;
     this.controlRoomDoor = handles.doors[0];
     this.npcs = handles.npcs;
+    this.restroomEasterEgg = setupRestroomInteractions(this.interactions, this.dialogue);
     this.staffingSystem = new ControlRoomStaffingSystem({
       guards: handles.staffGuards,
       staffDoor: handles.staffDoor,
@@ -1485,6 +1488,10 @@ export class GameEngine {
         playerFloor?.supportingSurfaceId ?? null,
         this.dialogue,
         controlsActive && !this.dialogue.isActive(),
+      );
+      this.restroomEasterEgg.update(
+        this.playerController.position,
+        playerFloor?.committedFloor ?? 1,
       );
     }
     if (
