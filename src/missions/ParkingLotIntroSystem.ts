@@ -55,6 +55,33 @@ const CONFRONT_LINES: DialogueLine[] = [
   },
 ];
 
+const CONFRONT_LINES_OUT_OF_ORDER: DialogueLine[] = [
+  {
+    speaker: 'KFIR',
+    speakerKey: 'speaker.KFIR',
+    text: "Hey, guys—IKEA security. What are you doing hanging around customers' cars here?",
+    textKey: 'm0.confront.1',
+  },
+  {
+    speaker: 'SUSPECT IN BLACK',
+    speakerKey: 'speaker.SUSPECT IN BLACK',
+    text: "Wait—how did you find us so fast?! You didn't even check the control room!",
+    textKey: 'm0.confront.outOfOrder',
+  },
+  {
+    speaker: 'KFIR',
+    speakerKey: 'speaker.KFIR',
+    text: 'Nobody checks four rows of bumpers in matching black jackets. Show me some ID.',
+    textKey: 'm0.confront.3',
+  },
+  {
+    speaker: 'SUSPECT IN BLACK',
+    speakerKey: 'speaker.SUSPECT IN BLACK',
+    text: 'Yeah—catch us if you want one! Split up and run!',
+    textKey: 'm0.confront.4',
+  },
+];
+
 export type SuspectIntroPhase = 'huddle' | 'fleeing' | 'stopped';
 
 interface SuspectActorConfig {
@@ -733,7 +760,12 @@ export class ParkingLotIntroSystem {
   private startQuestionDialogue(): void {
     if (this.dialogue.isActive() || this.phase !== 'huddle') return;
     const token = this.sessionToken;
-    this.dialogue.start(i18n.t('speaker.SUSPECT IN BLACK'), CONFRONT_LINES, () => {
+    const outOfOrder = !this.missions.hasCheckedControlRoomCctv('mission-00');
+    if (outOfOrder) {
+      this.missions.setConfrontedOutOfOrder('mission-00', true);
+    }
+    const lines = outOfOrder ? CONFRONT_LINES_OUT_OF_ORDER : CONFRONT_LINES;
+    this.dialogue.start(i18n.t('speaker.SUSPECT IN BLACK'), lines, () => {
       if (token !== this.sessionToken) return;
       if (this.missions.getActiveMission()?.id !== 'mission-00') return;
       const objId = this.missions.getActiveObjective()?.id;

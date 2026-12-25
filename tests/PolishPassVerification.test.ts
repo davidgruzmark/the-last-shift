@@ -53,6 +53,7 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
       'mission-08',
       'mission-05',
       'mission-07',
+      'mission-10',
       'mission-09',
     ]);
     expect(SKIPPED_MISSION_IDS.has('mission-01')).toBe(true);

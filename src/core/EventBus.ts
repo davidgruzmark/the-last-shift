@@ -126,6 +126,8 @@ export interface GameEvents {
     isCampaignEnd: boolean;
   };
   'mission:scriptEvent': { eventId: string };
+  'restroom:stallExited': Record<string, never>;
+  'restroom:autoWashHands': Record<string, never>;
 }
 
 type Listener<T> = (payload: T) => void;

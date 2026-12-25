@@ -651,13 +651,19 @@ export class BreachIntruderSystem {
 
     const canConfront = (): boolean =>
       this.missions.getActiveMission()?.id === 'mission-08' &&
-      this.missions.getActiveObjective()?.id === 'm8-confront-intruders';
+      this.missions.getStatus() === 'active';
 
     const onSurrender = (actor: BreachIntruderActor): void => {
+      if (!this.missions.hasCheckedControlRoomCctv('mission-08')) {
+        this.missions.setConfrontedOutOfOrder('mission-08', true);
+      }
       if (actor.id === 'm8-intruder-leader') {
         this.duffelProp.setPosition(
           new THREE.Vector3(actor.getWorldPosition().x + 0.55, 0, actor.getWorldPosition().z),
         );
+        if (!this.missions.hasCheckedControlRoomCctv('mission-08')) {
+          this.lookout.forceNeutralized();
+        }
       }
       this.missions.refreshObjectiveHud();
       this.onIntruderStateChange?.();

@@ -192,11 +192,21 @@ export class SteakMiniGame {
     const interactable = new SteakStationInteractable(
       pos,
       this.visuals,
-      () => this.phase === 'idle',
+      () => this.canInteract(),
       () => this.startSession(),
     );
     interactions.register(interactable);
     this.syncVisuals(0);
+  }
+
+  canInteract(): boolean {
+    if (this.phase !== 'idle') return false;
+    const activeMission = this.missions.getActiveMission();
+    const activeObj = this.missions.getActiveObjective();
+    const isCookActive =
+      activeMission?.id === 'mission-07' && activeObj?.id === 'm7-cook-steak';
+    const isCompleted = this.missions.isMissionCompleted('mission-07');
+    return isCookActive || isCompleted;
   }
 
   isActive(): boolean {

@@ -146,6 +146,8 @@ export const WORLD_ANCHORS = {
     corridorEast: anchor('floor3.corridorEast', 42.6, 11.4, 21.4, 3, 'Service Corridor', -Math.PI / 2),
     corridorWest: anchor('floor3.corridorWest', 27.5, 11.4, 21.4, 3, 'Service Corridor', Math.PI / 2),
     secretFridge: anchor('floor3.secretFridge', 26.2, 11.4, 18.72, 3, 'Service Corridor'),
+    staffCorridorTable: anchor('floor3.staffCorridorTable', 39.5, 12.15, 19.1, 3, 'Service Corridor'),
+    woltOrder: anchor('floor3.woltOrder', 39.5, 12.15, 19.1, 3, 'Service Corridor'),
   },
   staffBreakRoom: {
     center: anchor('staffBreak.center', -0.5, 0, 9.2, 1, 'Staff Break Room'),

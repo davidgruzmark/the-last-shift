@@ -71,17 +71,18 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     i18n.setLanguage('en');
   });
 
-  it('ends the active campaign with mission-09 as player-facing Mission 6', () => {
+  it('ends the active campaign with mission-09 as player-facing Mission 7', () => {
     expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
       'mission-00',
       'mission-03',
       'mission-08',
       'mission-05',
       'mission-07',
+      'mission-10',
       'mission-09',
     ]);
     expect(CAMPAIGN_MISSIONS.at(-1)?.id).toBe('mission-09');
-    expect(getCampaignOrdinal('mission-09')).toBe(6);
+    expect(getCampaignOrdinal('mission-09')).toBe(7);
     expect(getMissionById('mission-09')?.objectives.map((o) => o.id)).toEqual([
       'm9-hang-up',
       'm9-leave-store',
@@ -90,7 +91,7 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     ]);
   });
 
-  it('starts mission-09 after Mission 5 / mission-07 instead of campaign_complete', () => {
+  it('starts mission-10 and progresses to mission-09 after Mission 5 / mission-07 instead of campaign_complete', () => {
     const { mm, dialogue } = makeHarness();
     mm.startCampaign(4);
     expect(mm.getActiveMission()?.id).toBe('mission-07');
@@ -118,14 +119,24 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
 
     mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('active');
-    expect(mm.getActiveMission()?.id).toBe('mission-09');
+    expect(mm.getActiveMission()?.id).toBe('mission-10');
     expect(mm.getSnapshot().campaignOrdinal).toBe(6);
     expect(mm.getStatus()).not.toBe('campaign_complete');
+
+    // Complete mission-10 -> advances to mission-09
+    mm.notifyInteract('restroom-stall-used');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getStatus()).toBe('completed_screen');
+
+    mm.continueAfterCompletion();
+    expect(mm.getStatus()).toBe('active');
+    expect(mm.getActiveMission()?.id).toBe('mission-09');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(7);
   });
 
   it('delivers Shiran m9-trigger and the Shift Manager call when mission-09 starts', () => {
     const { mm, phone } = makeHarness();
-    mm.startCampaign(5);
+    mm.startCampaign(6);
     expect(mm.getActiveMission()?.id).toBe('mission-09');
     expect(phone.hasMilestoneSent('m9-trigger')).toBe(true);
     expect(phone.getMessages('shiran').some((m) => m.textKey === 'shiran.msg.m9')).toBe(true);
@@ -137,13 +148,13 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
 
   it('advances the mission when the Shift Manager call is declined or hung up', () => {
     const declined = makeHarness();
-    declined.mm.startCampaign(5);
+    declined.mm.startCampaign(6);
     declined.phone.declineCall();
     expect(declined.mm.getActiveObjective()?.id).toBe('m9-leave-store');
     expect(declined.phone.getActiveCall()).toBeNull();
 
     const hungUp = makeHarness();
-    hungUp.mm.startCampaign(5);
+    hungUp.mm.startCampaign(6);
     hungUp.phone.answerCall();
     expect(hungUp.dialogue.isActive()).toBe(true);
     hungUp.phone.endCall();
@@ -156,7 +167,7 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     const events: string[] = [];
     bus.on('mission:scriptEvent', ({ eventId }) => events.push(eventId));
 
-    mm.startCampaign(5);
+    mm.startCampaign(6);
     mm.update(0.016, WORLD_ANCHORS.home.frontDoor.position.clone());
     expect(mm.getStatus()).toBe('active');
     expect(mm.getActiveObjective()?.id).toBe('m9-hang-up');
@@ -215,7 +226,7 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     ).toBe(true);
     expect(mm.getActiveMission()?.id).toBe('mission-09');
     expect(mm.getStatus()).toBe('active');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(6);
+    expect(mm.getSnapshot().campaignOrdinal).toBe(7);
     expect(mm.hasCompletedMission('mission-07')).toBe(true);
     expect(mm.hasCompletedMission('mission-09')).toBe(false);
 
