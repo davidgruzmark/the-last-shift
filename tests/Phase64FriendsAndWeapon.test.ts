@@ -53,10 +53,12 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     const davidBeard = david.meshGroup.getObjectByName('NpcBeard');
     expect(davidBeard).toBeDefined();
     expect(david.meshGroup.getObjectByName('NpcBeardTint')).toBeDefined();
+    expect(david.meshGroup.getObjectByName('NpcGlasses')).toBeDefined();
     expect(david.meshGroup.getObjectByName('NpcKippah')).toBeUndefined();
     expect(mor.meshGroup.getObjectByName('NpcKippah')).toBeDefined();
     expect(mor.meshGroup.getObjectByName('NpcBeard')).toBeDefined();
     expect(mor.meshGroup.getObjectByName('NpcBeardTint')).toBeDefined();
+    expect(mor.meshGroup.getObjectByName('NpcGlasses')).toBeUndefined();
     expect(lior.meshGroup.getObjectByName('NpcHighFadeTop')).toBeDefined();
     expect(lior.meshGroup.getObjectByName('NpcHighFadeSides')).toBeDefined();
     expect(lior.meshGroup.getObjectByName('NpcBeard')).toBeDefined();
@@ -92,9 +94,23 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     expect(davidBox.min.y).toBeGreaterThanOrEqual(-0.02);
     expect(liorBox.min.y).toBeGreaterThanOrEqual(-0.02);
     expect(morBox.max.x - morBox.min.x).toBeGreaterThan(davidBox.max.x - davidBox.min.x);
+    expect(morBox.max.x - morBox.min.x).toBeGreaterThan(liorBox.max.x - liorBox.min.x);
+    expect(morBox.max.z - morBox.min.z).toBeGreaterThan(davidBox.max.z - davidBox.min.z);
     expect(liorBox.max.x - liorBox.min.x).toBeGreaterThan(davidBox.max.x - davidBox.min.x);
     expect(liorBox.max.y).toBeLessThan(davidBox.max.y);
     expect(liorBox.max.y).toBeLessThan(morBox.max.y);
+
+    // Verify all security guards wear Kfir's exact security uniform (badge, collar, belt, buckle, holster)
+    expect(handles.staffGuards.length).toBeGreaterThanOrEqual(2);
+    for (const guard of handles.staffGuards) {
+      const badge = guard.meshGroup.getObjectByName('NpcSecurityBadge') as THREE.Mesh | undefined;
+      expect(badge).toBeDefined();
+      expect(badge!.material).toBe(world.palette.kfirBadge);
+      expect(guard.meshGroup.getObjectByName('NpcSecurityCollar')).toBeDefined();
+      expect(guard.meshGroup.getObjectByName('NpcSecurityBelt')).toBeDefined();
+      expect(guard.meshGroup.getObjectByName('NpcSecurityBuckle')).toBeDefined();
+      expect(guard.meshGroup.getObjectByName('NpcSecurityHolster')).toBeDefined();
+    }
 
     // Bind reactive mission dialogue and test progression awareness
     const phone = new PhoneManager(bus, true);

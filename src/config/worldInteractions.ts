@@ -136,6 +136,7 @@ export const FRIEND_NPCS: NpcDefinition[] = [
       beardColor: 0x9c6b43, // Light warm brown-blonde beard with subtle reddish-brown tint
       beardAccentColor: 0xa6633c,
       beardStyle: 'light',
+      glasses: 'round',
       shirtColor: 0x334155,
       pantsColor: 0x1e293b,
       casual: true,
@@ -174,7 +175,7 @@ export const FRIEND_NPCS: NpcDefinition[] = [
       beardColor: 0x1a1718, // Black beard with subtle reddish tint
       beardAccentColor: 0x6b281c,
       kippahColor: 0x141418, // Black kippah
-      buildScale: { width: 1.21, depth: 1.17, height: 1.0 },
+      buildScale: { width: 1.32, depth: 1.28, height: 1.0 },
       shirtColor: 0xf8fafc, // White shirt
       jacketColor: 0x111827, // Black jacket over white shirt
       pantsColor: 0x27272a,

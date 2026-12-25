@@ -250,6 +250,8 @@ describe('Phase 2D: Exterior Emergency Stairwell, Floor 2 Trigger & Floor 3 Serv
     expect(f3Door!.getIsOpen()).toBe(true);
 
     // Kfir walks from Floor 3 landing straight through opened door into Floor 3 Service Corridor
+    expect(WORLD_ANCHORS.emergencyStair.giant.floor).toBe(3);
+    expect(WORLD_ANCHORS.emergencyStair.giant.position.y).toBeCloseTo(FLOOR3_Y, 4);
     const player = new PlayerController(
       WORLD_ANCHORS.emergencyStair.landing3.position.clone(),
       collision,

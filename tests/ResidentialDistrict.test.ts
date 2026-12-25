@@ -92,9 +92,11 @@ describe('Residential district, road, and Shiran home', () => {
 
     expect(world.root.getObjectByName('ResidentialDistrict')).toBeDefined();
     expect(world.root.getObjectByName('ShiranHome')).toBeDefined();
-    expect(world.root.getObjectByName('npc-shiran')).toBeDefined();
-    expect(world.root.getObjectByName('FemaleCurlyHair')).toBeDefined();
-    const shiranHead = world.root.getObjectByName('npc-shiran')!.getObjectByName('NpcHead') as THREE.Mesh;
+    const shiran = world.root.getObjectByName('npc-shiran')!;
+    expect(shiran).toBeDefined();
+    expect(shiran.getObjectByName('FemalePonytail')).toBeDefined();
+    expect(shiran.getObjectByName('FemaleCurlyHair')).toBeUndefined();
+    const shiranHead = shiran.getObjectByName('NpcHead') as THREE.Mesh;
     expect((shiranHead.material as THREE.MeshStandardMaterial).color.getHex()).toBe(0xb88462);
     expect(world.root.getObjectByName('home-front-door')).toBeDefined();
     expect(world.root.getObjectByName('home-pan')).toBeDefined();
@@ -173,7 +175,7 @@ describe('Residential district, road, and Shiran home', () => {
     expect(car.position.y).toBe(0);
   });
 
-  it('places the Giant on the outdoor Floor 2 landing and the Wolt bag on the upstairs staff table', () => {
+  it('places the Giant on the outdoor Floor 3 landing and the Wolt bag on the upstairs staff table', () => {
     const assets = new AssetManager();
     const collision = new CollisionManager();
     const world = new WorldManager(assets, collision);
@@ -184,9 +186,13 @@ describe('Residential district, road, and Shiran home', () => {
 
     expect(world.root.getObjectByName('f2-staff-lunch-table')).toBeDefined();
     expect(world.root.getObjectByName('f2-staff-lunch-chair')).toBeDefined();
-    expect(world.root.getObjectByName('stair-giant-chair')).toBeDefined();
+    const giantChair = world.root.getObjectByName('stair-giant-chair');
+    expect(giantChair).toBeDefined();
+    expect(giantChair!.position.y).toBeCloseTo(11.4 + 0.24, 4);
     const giant = handles.npcs.find((n) => n.id === 'npc-giant');
     expect(giant).toBeDefined();
+    expect(giant!.floor).toBe(3);
+    expect(giant!.getWorldPosition().y).toBeCloseTo(11.4, 4);
     expect(giant!.isSeated()).toBe(true);
     expect(giant!.meshGroup.getObjectByName('giant-smoke')).toBeDefined();
     const giantHead = giant!.meshGroup.getObjectByName('NpcHead') as THREE.Mesh;
