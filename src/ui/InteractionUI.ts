@@ -37,8 +37,12 @@ export class InteractionUI {
   private dialogueSpeakerEl!: HTMLElement;
   private dialogueTextEl!: HTMLElement;
   private dialogueProgressEl!: HTMLElement;
+  private dialogueAutoAdvanceFillEl!: HTMLElement;
   private dialogueNextBtnEl!: HTMLButtonElement;
   private dialogueCloseBtnEl!: HTMLButtonElement;
+  private cinematicBarTopEl!: HTMLElement;
+  private cinematicBarBottomEl!: HTMLElement;
+  private cinematicActive = false;
   private terminalBadgeEl!: HTMLElement;
   private terminalTitleEl!: HTMLElement;
   private terminalCloseBtnEl!: HTMLButtonElement;
@@ -102,6 +106,9 @@ export class InteractionUI {
     this.container.innerHTML = `
       <div class="toast-stack" id="toast-stack"></div>
 
+      <div class="cinematic-letterbox cinematic-letterbox-top hidden" id="cinematic-bar-top" aria-hidden="true"></div>
+      <div class="cinematic-letterbox cinematic-letterbox-bottom hidden" id="cinematic-bar-bottom" aria-hidden="true"></div>
+
       <div class="hud-panel interaction-prompt hidden" id="interaction-prompt"></div>
 
       <div class="hud-panel dialogue-panel hidden" id="dialogue-panel" role="dialog" aria-label="NPC Dialogue">
@@ -110,6 +117,9 @@ export class InteractionUI {
           <span class="dialogue-progress" id="dialogue-progress">1 / 3</span>
         </div>
         <div class="dialogue-text" id="dialogue-text"></div>
+        <div class="dialogue-auto-advance-bar" id="dialogue-auto-advance-bar" aria-hidden="true">
+          <div class="dialogue-auto-advance-fill" id="dialogue-auto-advance-fill"></div>
+        </div>
         <div class="dialogue-actions">
           <button type="button" class="hud-btn active" id="btn-dialogue-next"></button>
           <button type="button" class="hud-btn" id="btn-dialogue-close"></button>
@@ -209,11 +219,14 @@ export class InteractionUI {
     `;
 
     this.toastStackEl = this.container.querySelector('#toast-stack')!;
+    this.cinematicBarTopEl = this.container.querySelector('#cinematic-bar-top')!;
+    this.cinematicBarBottomEl = this.container.querySelector('#cinematic-bar-bottom')!;
     this.promptEl = this.container.querySelector('#interaction-prompt')!;
     this.dialogueEl = this.container.querySelector('#dialogue-panel')!;
     this.dialogueSpeakerEl = this.container.querySelector('#dialogue-speaker')!;
     this.dialogueTextEl = this.container.querySelector('#dialogue-text')!;
     this.dialogueProgressEl = this.container.querySelector('#dialogue-progress')!;
+    this.dialogueAutoAdvanceFillEl = this.container.querySelector('#dialogue-auto-advance-fill')!;
     this.dialogueNextBtnEl = this.container.querySelector('#btn-dialogue-next')!;
     this.dialogueCloseBtnEl = this.container.querySelector('#btn-dialogue-close')!;
     this.terminalBadgeEl = this.container.querySelector('#terminal-badge')!;
@@ -309,6 +322,11 @@ export class InteractionUI {
     this.updateComputerSelection(this.computer.getActiveCamera());
   }
 
+  private syncCinematicLetterboxes(active: boolean): void {
+    this.cinematicBarTopEl?.classList.toggle('hidden', !active);
+    this.cinematicBarBottomEl?.classList.toggle('hidden', !active);
+  }
+
   private bindEvents(): void {
     this.unsubscribers.push(
       this.eventBus.on('interaction:promptChanged', ({ prompt }) => {
@@ -322,13 +340,27 @@ export class InteractionUI {
       this.eventBus.on('dialogue:changed', (payload) => {
         this.dialogueEl.classList.toggle('hidden', !payload.active);
         this.syncDialoguePhoneLayout();
+        this.syncCinematicLetterboxes(payload.active || this.cinematicActive);
         if (payload.active) {
           this.dialogueSpeakerEl.textContent = payload.speaker;
           this.dialogueTextEl.textContent = payload.text;
           this.dialogueProgressEl.textContent = `${payload.index + 1} / ${payload.total}`;
           this.dialogueNextBtnEl.textContent =
             payload.index + 1 < payload.total ? i18n.t('dialogue.next') : i18n.t('dialogue.finish');
+        } else {
+          if (this.dialogueAutoAdvanceFillEl) {
+            this.dialogueAutoAdvanceFillEl.style.width = '0%';
+          }
         }
+      }),
+      this.eventBus.on('dialogue:progress', ({ progress }) => {
+        if (this.dialogueAutoAdvanceFillEl) {
+          this.dialogueAutoAdvanceFillEl.style.width = `${Math.min(100, Math.max(0, progress * 100))}%`;
+        }
+      }),
+      this.eventBus.on('cinematic:stateChanged', ({ active }) => {
+        this.cinematicActive = active;
+        this.syncCinematicLetterboxes(this.dialogue.isActive() || this.cinematicActive);
       }),
       this.eventBus.on('computer:changed', ({ open, activeCam }) => {
         this.computerEl.classList.toggle('hidden', !open);

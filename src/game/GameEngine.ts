@@ -26,6 +26,7 @@ import type { ComputerInteraction } from '../interaction/ComputerInteraction';
 import type { DoorInteraction } from '../interaction/DoorInteraction';
 import { InteractionManager } from '../interaction/InteractionManager';
 import { DialogueManager } from '../npcs/DialogueManager';
+import { CinematicController } from './CinematicController';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
 import { HomeSweetHomeEnding } from '../missions/HomeSweetHomeEnding';
 import { BreachIntruderSystem } from '../missions/BreachIntruderSystem';
@@ -116,6 +117,7 @@ export class GameEngine {
   private readonly missionUI: MissionUI;
   private readonly endingUI: EndingUI;
   private readonly homeEnding: HomeSweetHomeEnding;
+  readonly cinematicController: CinematicController;
   private readonly roadTraffic: RoadTrafficSystem;
   private readonly collectionUI: CollectionUI;
   private readonly settingsUI: SettingsUI;
@@ -477,6 +479,15 @@ export class GameEngine {
         this.playerController.facingYaw = 0;
         this.thirdPersonCamera.snapBehind(0);
       },
+    });
+    this.cinematicController = new CinematicController({
+      thirdPersonCamera: this.thirdPersonCamera,
+      playerController: this.playerController,
+      playerAnimation: this.playerAnimation,
+      dialogue: this.dialogue,
+      eventBus: this.eventBus,
+      scene: this.scene,
+      kfirRig: this.kfirRig,
     });
     this.collectionUI = new CollectionUI(
       hudRoot,
@@ -1183,6 +1194,9 @@ export class GameEngine {
     this.eventBus.on('steak:stateChanged', (snap) => {
       this.achievements.noteSteakResult(snap.won, snap.reasonKey);
       this.syncOverlayState();
+      if (snap.won) {
+        this.cinematicController.startSteakEatingCutscene();
+      }
     });
 
     this.eventBus.on('dialogue:changed', ({ active }) => {
@@ -1383,7 +1397,9 @@ export class GameEngine {
       this.hitscan.update(worldDt);
       this.input.setLaptopAimActive(this.weaponController.isAiming());
 
-      if (this.homeEnding.isActive()) {
+      if (this.cinematicController.isCutsceneActive()) {
+        this.cinematicController.update(worldDt);
+      } else if (this.homeEnding.isActive()) {
         this.homeEnding.update(worldDt);
         this.playerAnimation.update(worldDt, 'idle', 0, {
           drawn: false,
@@ -1436,6 +1452,8 @@ export class GameEngine {
             this.thirdPersonCamera.getYaw(),
             aimFaceYaw,
           );
+        } else if (this.dialogue.isActive()) {
+          this.cinematicController.update(worldDt);
         } else {
           this.thirdPersonCamera.update(
             PHYSICS_STEP,

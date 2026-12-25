@@ -1,7 +1,7 @@
 import type { GraphicsQuality } from '../config/graphicsPresets';
 import type { SteakSnapshot } from '../minigames/SteakMiniGame';
 
-export type PlayerAnimState = 'idle' | 'walk' | 'run' | 'sprint' | 'jump';
+export type PlayerAnimState = 'idle' | 'walk' | 'run' | 'sprint' | 'jump' | 'sit' | 'eat';
 
 export interface GameEvents {
   'player:stateChanged': { state: PlayerAnimState; grounded: boolean };
@@ -78,6 +78,15 @@ export interface GameEvents {
     text: string;
     index: number;
     total: number;
+  };
+  'dialogue:progress': {
+    progress: number;
+    remainingSec: number;
+    durationSec: number;
+  };
+  'cinematic:stateChanged': {
+    active: boolean;
+    mode?: string;
   };
   'collectible:collected': {
     id: string;

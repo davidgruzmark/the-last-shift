@@ -30,6 +30,8 @@ export class PlayerController {
   grounded = true;
   animState: PlayerAnimState = 'idle';
 
+  private seated = false;
+  private seatedYaw = 0;
   private actualHorizontalSpeed = 0;
   private sprintHoldTime = 0;
   private readonly lastConveyorVelocity = new THREE.Vector3();
@@ -53,6 +55,16 @@ export class PlayerController {
       lastGroundedFloor: initialFloor,
       supportingSurfaceId: null,
     };
+
+    this.eventBus?.on('input:interact', () => {
+      if (this.seated) {
+        this.setSeated(false);
+      }
+    });
+  }
+
+  getSeatedYaw(): number {
+    return this.seatedYaw;
   }
 
   getFloorState(): FloorState {
@@ -65,7 +77,59 @@ export class PlayerController {
     };
   }
 
+  isSeated(): boolean {
+    return this.seated;
+  }
+
+  setSeated(seated: boolean, seatPos?: THREE.Vector3, seatYaw?: number): void {
+    this.seated = seated;
+    if (seated) {
+      if (seatPos) {
+        this.position.copy(seatPos);
+      }
+      if (seatYaw !== undefined) {
+        this.facingYaw = seatYaw;
+        this.seatedYaw = seatYaw;
+      }
+      this.velocity.set(0, 0, 0);
+      this.actualHorizontalSpeed = 0;
+      this.grounded = true;
+      if (this.animState !== 'sit' && this.animState !== 'eat') {
+        this.animState = 'sit';
+        this.eventBus?.emit('player:stateChanged', {
+          state: 'sit',
+          grounded: true,
+        });
+      }
+    } else {
+      if (this.animState === 'sit' || this.animState === 'eat') {
+        this.animState = 'idle';
+        this.eventBus?.emit('player:stateChanged', {
+          state: 'idle',
+          grounded: true,
+        });
+      }
+    }
+  }
+
   update(dt: number, input: InputState, cameraYaw: number, forceFaceYaw?: number): void {
+    // If seated, standing up is triggered by movement input, jump, or interact (E via event)
+    if (this.seated) {
+      const wantsStandUp =
+        Math.hypot(input.moveX, input.moveZ) > 0.05 ||
+        input.jumpPressed;
+      if (wantsStandUp) {
+        this.setSeated(false);
+      } else {
+        this.velocity.set(0, 0, 0);
+        this.actualHorizontalSpeed = 0;
+        if (this.animState !== 'sit' && this.animState !== 'eat') {
+          this.animState = 'sit';
+        }
+        return;
+      }
+    }
+
     const forwardX = -Math.sin(cameraYaw);
     const forwardZ = -Math.cos(cameraYaw);
     const rightX = Math.cos(cameraYaw);
