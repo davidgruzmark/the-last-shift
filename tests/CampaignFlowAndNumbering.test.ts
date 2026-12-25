@@ -144,8 +144,8 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     i18n.setLanguage('en');
   });
 
-  it('derives consistent player-facing Mission 1–5 numbering with zero M0x leaks in EN & HE', () => {
-    const activeIds = ['mission-00', 'mission-03', 'mission-08', 'mission-05', 'mission-07'];
+  it('derives consistent player-facing Mission 1–6 numbering with zero M0x leaks in EN & HE', () => {
+    const activeIds = ['mission-00', 'mission-03', 'mission-08', 'mission-05', 'mission-07', 'mission-09'];
 
     activeIds.forEach((id, idx) => {
       const expectedOrd = idx + 1;
@@ -225,7 +225,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
       const hudContainer = (hud as unknown as { container: MockDomElement }).container;
       const uiContainer = (missionUI as unknown as { container: MockDomElement }).container;
 
-      // Verify F3 dropdown lists Mission 1..5 sequentially BEFORE M01/M02/M06/M04/M09
+      // Verify F3 dropdown lists Mission 1..6 sequentially BEFORE M01/M02/M06/M04
       const optionValues = [...hudContainer.innerHTML.matchAll(/<option value="([^"]+)"/g)].map(
         (m) => m[1],
       );
@@ -235,14 +235,15 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
         'mission-08',
         'mission-05',
         'mission-07',
+        'mission-09',
         'mission-01',
         'mission-02',
         'mission-06',
         'mission-04',
-        'mission-09',
       ]);
       expect(hudContainer.innerHTML).toContain('Mission 1 (mission-00)');
       expect(hudContainer.innerHTML).toContain('Mission 5 (mission-07)');
+      expect(hudContainer.innerHTML).toContain('Mission 6 (mission-09)');
 
       // Start Mission 5 (index 4): banner & tracker must say Mission 5 + LUNCH BREAK (NOT Steak Emergency!)
       mm.startCampaign(4);

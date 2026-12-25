@@ -183,20 +183,21 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
     i18n.setLanguage('en');
   });
 
-  it('uses sequential Mission 1–5 ordinals across HUD, banners, modals, and Collections in EN & HE without gaps', () => {
+  it('uses sequential Mission 1–6 ordinals across HUD, banners, modals, and Collections in EN & HE without gaps', () => {
     expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
       'mission-00',
       'mission-03',
       'mission-08',
       'mission-05',
       'mission-07',
+      'mission-09',
     ]);
-    expect(CAMPAIGN_MISSIONS.map((m) => getCampaignOrdinal(m.id))).toEqual([1, 2, 3, 4, 5]);
+    expect(CAMPAIGN_MISSIONS.map((m) => getCampaignOrdinal(m.id))).toEqual([1, 2, 3, 4, 5, 6]);
     expect(getCampaignOrdinal('mission-01')).toBeNull();
     expect(getCampaignOrdinal('mission-02')).toBeNull();
     expect(getCampaignOrdinal('mission-04')).toBeNull();
     expect(getCampaignOrdinal('mission-06')).toBeNull();
-    expect(getCampaignOrdinal('mission-09')).toBeNull();
+    expect(getCampaignOrdinal('mission-09')).toBe(6);
 
     expect(resolveNextSkipMissionId('mission-00')).toBe('mission-03');
     expect(resolveNextSkipMissionId('mission-01')).toBe('mission-00');

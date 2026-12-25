@@ -750,6 +750,7 @@ export class ParkingLotIntroSystem {
     this.fleeGraceTimer = fromInteraction ? 0.5 : 0;
     this.fleeBurstTimer = 1.0;
     sfx.playSecurityAlert();
+    sfx.playRadio();
   }
 
   handleScriptEvent(eventId: string): void {

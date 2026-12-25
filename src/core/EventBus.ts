@@ -16,6 +16,10 @@ export interface GameEvents {
   'input:slowmo': Record<string, never>;
   'input:headlights': Record<string, never>;
   'input:cancel': Record<string, never>;
+  'input:map': Record<string, never>;
+  'input:inventory': Record<string, never>;
+  'input:pause': Record<string, never>;
+  'achievement:unlocked': { id: string; title: string; description: string };
   'input:weaponToggle': Record<string, never>;
   'input:aimToggle': Record<string, never>;
   'input:reload': Record<string, never>;
@@ -23,6 +27,7 @@ export interface GameEvents {
   'input:steakKey': { code: string };
   'aimMode:changed': { mode: 'toggle' | 'hold' };
   'save:reset': Record<string, never>;
+  'audio:changed': { musicVolume: number; sfxVolume: number; musicMuted: boolean; sfxMuted: boolean };
   'steak:stateChanged': SteakSnapshot;
   'weapon:stateChanged': {
     drawn: boolean;
@@ -92,7 +97,7 @@ export interface GameEvents {
     objectiveTitle: string;
     progressText: string;
     money: number;
-    status: 'idle' | 'active' | 'completed_screen' | 'campaign_complete';
+    status: 'idle' | 'active' | 'completed_screen' | 'campaign_complete' | 'ending';
     completedMissions: string[];
     testingMode: boolean;
     testingActivityId: string | null;

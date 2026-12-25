@@ -297,7 +297,7 @@ export class InteractionUI {
   }
 
   private syncDialoguePhoneLayout(): void {
-    this.dialogueEl.classList.toggle('phone-open-shift', this.phone.isOpen());
+    this.dialogueEl.classList.toggle('phone-open-shift', this.phone.isUiVisible());
   }
 
   private syncStaticLabels(): void {
@@ -343,12 +343,12 @@ export class InteractionUI {
         }
       }),
       this.eventBus.on('phone:changed', ({ open, latestNotification }) => {
-        this.phoneEl.classList.toggle('hidden', !open);
+        this.phoneEl.classList.toggle('hidden', !open || !this.phone.isUiVisible());
         this.syncDialoguePhoneLayout();
         this.updateStatusClock();
         this.renderPhoneMessages();
         this.renderCallOverlay();
-        if (latestNotification && !open) {
+        if (latestNotification && !open && !this.phone.isUiSuppressed()) {
           this.showToast(
             i18n.t('phone.toast.newMessage', { sender: latestNotification.sender }),
             latestNotification.text,
@@ -357,7 +357,7 @@ export class InteractionUI {
         }
       }),
       this.eventBus.on('phone:callChanged', () => {
-        this.phoneEl.classList.toggle('hidden', !this.phone.isOpen());
+        this.phoneEl.classList.toggle('hidden', !this.phone.isUiVisible());
         this.syncDialoguePhoneLayout();
         this.renderCallOverlay();
       }),

@@ -39,7 +39,7 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     expect(phone.getMessages('shiran').some((m) => m.sender === 'SHIFT MANAGER')).toBe(false);
   });
 
-  it('triggers M08/M05 Shiran milestones, archived M04 milestone, and M05 Incoming Call via MissionManager while keeping M07/M09 dormant', () => {
+  it('triggers M08/M05 Shiran milestones, archived M04 milestone, and M05 Incoming Call via MissionManager while keeping M07/M09 dormant until those missions', () => {
     const bus = new EventBus<GameEvents>();
     const dialogue = new DialogueManager(bus);
     const phone = new PhoneManager(bus, true);
@@ -88,7 +88,7 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     expect(phone.getActiveCall()?.status).toBe('ringing');
     expect(phone.getActiveCall()?.callerName).toBe('Shift Manager');
 
-    // Complete M05 -> delivers Shiran m5-complete, keeps M07/M09 hooks dormant
+    // Complete M05 -> delivers Shiran m5-complete, keeps M07/M09 hooks dormant until those missions start/complete
     phone.declineCall();
     manager.update(0.1, CAMPAIGN_MISSIONS[3].objectives[0].targetPos!, {
       committedFloor: 2,

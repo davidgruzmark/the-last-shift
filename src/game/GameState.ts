@@ -11,7 +11,12 @@ export type ActiveOverlay =
   | 'collection'
   | 'settings'
   | 'steak'
-  | 'mission_complete';
+  | 'mission_complete'
+  | 'ending'
+  | 'menu'
+  | 'pause'
+  | 'map'
+  | 'missions';
 
 export interface GameState {
   graphicsQuality: GraphicsQuality;

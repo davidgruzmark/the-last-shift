@@ -28,7 +28,7 @@ import {
   createWarehouseAisleSign,
 } from '../assets/environments/IkeaFurnitureAssets';
 import type { MaterialPalette } from '../assets/materials/Palette';
-import { WORLD_ZONES } from '../config/constants';
+import { PARKING_ROAD_EXIT, WORLD_ZONES } from '../config/constants';
 import type { CollisionManager } from './CollisionManager';
 import { buildExteriorEmergencyStairwell } from './EmergencyStairwellBuilder';
 import { addBox, addWallSegment, placeProp } from './WorldGeometryHelpers';
@@ -1018,12 +1018,45 @@ function buildParkingLot(
   // Back customer lot parked car in restored bays away from pitch
   placeProp(group, collision, 'car-8', createParkedCar(palette, palette.carColors[2]), 34.0, 43.0, Math.PI);
 
-  const grassStrip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 1.8), palette.grass);
-  grassStrip.position.set(cx, 0.03, maxZ - 0.9);
-  grassStrip.receiveShadow = true;
-  group.add(grassStrip);
+  const exitMinX = PARKING_ROAD_EXIT.minX;
+  const exitMaxX = PARKING_ROAD_EXIT.maxX;
+  const grassWestW = exitMinX - minX;
+  const grassEastW = maxX - exitMaxX;
+  const grassWest = new THREE.Mesh(new THREE.BoxGeometry(grassWestW, 0.06, 1.8), palette.grass);
+  grassWest.position.set(minX + grassWestW / 2, 0.03, maxZ - 0.9);
+  grassWest.receiveShadow = true;
+  const grassEast = new THREE.Mesh(new THREE.BoxGeometry(grassEastW, 0.06, 1.8), palette.grass);
+  grassEast.position.set(exitMaxX + grassEastW / 2, 0.03, maxZ - 0.9);
+  grassEast.receiveShadow = true;
+  group.add(grassWest, grassEast);
 
-  addBox(group, collision, 'parking-bound-s', cx, 1.5, maxZ + 0.25, w, 3, 0.5, palette.metalDark);
+  const southWallZ = maxZ + 0.25;
+  const southWestW = exitMinX - minX;
+  const southEastW = maxX - exitMaxX;
+  addBox(
+    group,
+    collision,
+    'parking-bound-s',
+    minX + southWestW / 2,
+    1.5,
+    southWallZ,
+    southWestW,
+    3,
+    0.5,
+    palette.metalDark,
+  );
+  addBox(
+    group,
+    collision,
+    'parking-bound-s-e',
+    exitMaxX + southEastW / 2,
+    1.5,
+    southWallZ,
+    southEastW,
+    3,
+    0.5,
+    palette.metalDark,
+  );
   addBox(group, collision, 'parking-bound-w', minX - 0.25, 1.5, cz, 0.5, 3, d, palette.metalDark);
   addBox(group, collision, 'parking-bound-e', maxX + 0.25, 1.5, cz, 0.5, 3, d, palette.metalDark);
   // North boundary wings outside store building (keep x [45.0..51.4] open for Exterior Emergency Stairwell apron)

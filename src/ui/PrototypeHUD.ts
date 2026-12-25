@@ -69,9 +69,19 @@ export class PrototypeHUD {
     });
   }
 
+  setPlayHudVisible(visible: boolean): void {
+    this.container.classList.toggle('hidden', !visible);
+  }
+
   update(state: GameState): void {
     this.lastState = state;
-    const hidePointerPrompt = state.isPointerLocked || state.activeOverlay !== 'none';
+    const hidePlayHud =
+      state.activeOverlay === 'ending' ||
+      state.activeOverlay === 'menu' ||
+      state.activeOverlay === 'pause';
+    this.container.classList.toggle('cinematic-hidden', hidePlayHud);
+    const hidePointerPrompt =
+      hidePlayHud || state.isPointerLocked || state.activeOverlay !== 'none';
     this.pointerPrompt.classList.toggle('hidden', hidePointerPrompt);
     this.debugPanel.classList.toggle('hidden', !state.debugVisible);
     const zoneKey = `zone.${state.currentZone}`;

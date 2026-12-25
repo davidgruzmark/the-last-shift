@@ -1,5 +1,9 @@
 import type { EventBus, GameEvents } from './EventBus';
 
+function THREE_CLAMP(value: number): number {
+  return Math.max(-1, Math.min(1, value));
+}
+
 export interface InputState {
   moveX: number;
   moveZ: number;
@@ -25,6 +29,11 @@ export class InputManager {
   private isAimingHeld = false;
   private laptopAimLatched = false;
   private pointerLocked = false;
+  private touchMoveX = 0;
+  private touchMoveZ = 0;
+  private touchSprint = false;
+  private touchJumpQueued = false;
+  private touchHandbrake = false;
 
   private readonly targetElement: HTMLElement;
   private readonly eventBus: EventBus<GameEvents>;
@@ -83,6 +92,50 @@ export class InputManager {
     this.isAimingHeld = false;
     this.lookDeltaX = 0;
     this.lookDeltaY = 0;
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
+    this.touchSprint = false;
+    this.touchJumpQueued = false;
+    this.touchHandbrake = false;
+  }
+
+  setTouchMove(x: number, z: number): void {
+    this.touchMoveX = THREE_CLAMP(x);
+    this.touchMoveZ = THREE_CLAMP(z);
+  }
+
+  addTouchLook(dx: number, dy: number): void {
+    this.lookDeltaX += dx;
+    this.lookDeltaY += dy;
+  }
+
+  setTouchSprint(active: boolean): void {
+    this.touchSprint = active;
+  }
+
+  queueTouchJump(): void {
+    this.touchJumpQueued = true;
+    this.jumpQueued = true;
+  }
+
+  setTouchHandbrake(active: boolean): void {
+    this.touchHandbrake = active;
+  }
+
+  emitTouchInteract(): void {
+    this.eventBus.emit('input:interact', {});
+  }
+
+  emitTouchWeaponToggle(): void {
+    this.eventBus.emit('input:weaponToggle', {});
+  }
+
+  emitTouchFire(): void {
+    this.eventBus.emit('input:fire', {});
+  }
+
+  emitTouchPause(): void {
+    this.eventBus.emit('input:pause', {});
   }
 
   getInputState(): InputState {
@@ -94,6 +147,9 @@ export class InputManager {
     if (this.pressedKeys.has('KeyD') || this.pressedKeys.has('ArrowRight')) moveX += 1;
     if (this.pressedKeys.has('KeyA') || this.pressedKeys.has('ArrowLeft')) moveX -= 1;
 
+    moveX += this.touchMoveX;
+    moveZ += this.touchMoveZ;
+
     // Normalize diagonal input so diagonal movement isn't faster.
     const length = Math.hypot(moveX, moveZ);
     if (length > 1) {
@@ -102,14 +158,16 @@ export class InputManager {
     }
 
     const sprint =
-      this.pressedKeys.has('ShiftLeft') || this.pressedKeys.has('ShiftRight');
+      this.pressedKeys.has('ShiftLeft') ||
+      this.pressedKeys.has('ShiftRight') ||
+      this.touchSprint;
 
     return {
       moveX,
       moveZ,
       sprint,
-      jumpPressed: this.jumpQueued,
-      handbrake: this.pressedKeys.has('Space'),
+      jumpPressed: this.jumpQueued || this.touchJumpQueued,
+      handbrake: this.pressedKeys.has('Space') || this.touchHandbrake,
       aiming: this.isAimingHeld,
       keyAimHeld: this.pressedKeys.has('KeyV'),
       lookDeltaX: this.lookDeltaX,
@@ -119,6 +177,7 @@ export class InputManager {
 
   consumeFrameDeltas(): void {
     this.jumpQueued = false;
+    this.touchJumpQueued = false;
     this.lookDeltaX = 0;
     this.lookDeltaY = 0;
   }
@@ -181,6 +240,12 @@ export class InputManager {
     }
     if (event.code === 'Escape' && isFreshPress) {
       this.eventBus.emit('input:cancel', {});
+    }
+    if (event.code === 'KeyM' && isFreshPress) {
+      this.eventBus.emit('input:map', {});
+    }
+    if (event.code === 'KeyI' && isFreshPress) {
+      this.eventBus.emit('input:inventory', {});
     }
     if (event.code === 'F3' && isFreshPress) {
       event.preventDefault();

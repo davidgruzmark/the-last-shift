@@ -16,7 +16,20 @@ export interface CampaignSaveData {
   m0StoppedSuspects?: string[];
   m8NeutralizedIntruders?: string[];
   controlRoomLockState?: ControlRoomLockState;
+  playerX?: number;
+  playerY?: number;
+  playerZ?: number;
+  playerFacingYaw?: number;
+  vehicleId?: string;
+  vehicleX?: number;
+  vehicleY?: number;
+  vehicleZ?: number;
+  vehicleYaw?: number;
   savedAt: number;
+}
+
+function optionalFinite(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
 export interface SaveStorage {
@@ -40,7 +53,8 @@ function isValidStatus(value: unknown): value is CampaignStatus {
     value === 'idle' ||
     value === 'active' ||
     value === 'completed_screen' ||
-    value === 'campaign_complete'
+    value === 'campaign_complete' ||
+    value === 'ending'
   );
 }
 
@@ -105,6 +119,15 @@ export class SaveManager {
           ? parsed.m8NeutralizedIntruders.filter((v): v is string => typeof v === 'string')
           : [],
         controlRoomLockState: lockState,
+        playerX: optionalFinite(parsed.playerX),
+        playerY: optionalFinite(parsed.playerY),
+        playerZ: optionalFinite(parsed.playerZ),
+        playerFacingYaw: optionalFinite(parsed.playerFacingYaw),
+        vehicleId: typeof parsed.vehicleId === 'string' ? parsed.vehicleId : undefined,
+        vehicleX: optionalFinite(parsed.vehicleX),
+        vehicleY: optionalFinite(parsed.vehicleY),
+        vehicleZ: optionalFinite(parsed.vehicleZ),
+        vehicleYaw: optionalFinite(parsed.vehicleYaw),
         savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : 0,
       };
     } catch {

@@ -280,7 +280,9 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
     expect(mm.getSnapshot().money).toBe(2900);
 
     mm.continueAfterCompletion();
-    expect(mm.getStatus()).toBe('campaign_complete');
+    expect(mm.getStatus()).toBe('active');
+    expect(mm.getActiveMission()?.id).toBe('mission-09');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(6);
     expect(mm.getSnapshot().money).toBe(2900);
     expect(mm.getSnapshot().completedMissions).toEqual([
       'mission-00',
@@ -289,7 +291,7 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
       'mission-05',
       'mission-07',
     ]);
-    // Campaign finishes cleanly through M07 without playing optional football
+    // Campaign continues into Mission 6 without playing optional football
     expect(collectibles.hasCollected('personal-football')).toBe(false);
   });
 

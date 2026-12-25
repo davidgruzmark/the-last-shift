@@ -1,3 +1,4 @@
+import { sfx } from '../audio/SoundEffects';
 import { getFriendDisplayName, type FriendMemberId } from '../config/friendsProfiles';
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
@@ -24,6 +25,7 @@ export interface IncomingCallOptions {
   subtitleKey: string;
   onAnswer?: () => void;
   onDecline?: () => void;
+  onEnd?: () => void;
 }
 
 export interface ActiveCallState {
@@ -125,6 +127,7 @@ export class PhoneManager {
   private messages: PhoneMessage[] = [];
   private activeThread: PhoneThreadId = 'shiran';
   private open = false;
+  private uiSuppressed = false;
   private msgCounter = 0;
   private readonly sentMilestones = new Set<string>();
   private readonly sentGroupEvents = new Set<string>();
@@ -163,6 +166,20 @@ export class PhoneManager {
 
   isOpen(): boolean {
     return this.open;
+  }
+
+  isUiVisible(): boolean {
+    return this.open && !this.uiSuppressed;
+  }
+
+  isUiSuppressed(): boolean {
+    return this.uiSuppressed;
+  }
+
+  setUiSuppressed(suppressed: boolean): void {
+    if (this.uiSuppressed === suppressed) return;
+    this.uiSuppressed = suppressed;
+    this.emitState(null);
   }
 
   getActiveThread(): PhoneThreadId {
@@ -329,6 +346,7 @@ export class PhoneManager {
     this.activeCallOptions = options;
     this.callStatus = 'ringing';
     this.open = true;
+    sfx.playPhoneRing();
     this.emitCallChanged();
     this.emitState(null);
   }
@@ -352,18 +370,22 @@ export class PhoneManager {
 
   declineCall(): void {
     if (!this.activeCallOptions) return;
-    const cb = this.activeCallOptions.onDecline;
+    const decline = this.activeCallOptions.onDecline;
+    const ended = this.activeCallOptions.onEnd;
     this.activeCallOptions = null;
     this.callStatus = null;
     this.emitCallChanged();
-    cb?.();
+    decline?.();
+    ended?.();
   }
 
   endCall(): void {
     if (!this.activeCallOptions) return;
+    const ended = this.activeCallOptions.onEnd;
     this.activeCallOptions = null;
     this.callStatus = null;
     this.emitCallChanged();
+    ended?.();
   }
 
   openPhone(): void {
@@ -455,9 +477,9 @@ export class PhoneManager {
 
   private emitState(latestNotification: { sender: string; text: string } | null): void {
     this.eventBus?.emit('phone:changed', {
-      open: this.open,
+      open: this.isUiVisible(),
       unreadCount: this.getUnreadCount(),
-      latestNotification,
+      latestNotification: this.uiSuppressed ? null : latestNotification,
     });
   }
 }

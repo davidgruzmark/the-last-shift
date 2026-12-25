@@ -90,7 +90,7 @@ export class MissionUI {
 
   private formatBadgeText(snap: {
     missionId: string | null;
-    status: 'idle' | 'active' | 'completed_screen' | 'campaign_complete';
+    status: 'idle' | 'active' | 'completed_screen' | 'campaign_complete' | 'ending';
     campaignOrdinal: number | null;
   }): string {
     return formatMissionBadgeText(snap.missionId, snap.status, snap.campaignOrdinal);
@@ -156,7 +156,10 @@ export class MissionUI {
     this.unsubscribers.push(
       this.eventBus.on('mission:stateChanged', (snap) => {
         const showTestingActivity = snap.testingMode && Boolean(snap.testingActivityId);
-        this.trackerEl.classList.toggle('hidden', snap.status === 'idle' && !showTestingActivity);
+        this.trackerEl.classList.toggle(
+          'hidden',
+          snap.status === 'ending' || (snap.status === 'idle' && !showTestingActivity),
+        );
         this.missionBadgeEl.textContent = this.formatBadgeText(snap);
         this.missionTestPillEl.textContent = i18n.t('mission.badge.test');
         this.missionTestPillEl.classList.toggle('hidden', !snap.testingMode);
@@ -217,11 +220,7 @@ export class MissionUI {
           let bannerSub = this.lastBanner.subtitle;
           const bannerMissionId = this.lastBanner.missionId ?? snap.missionId;
           if (this.lastBanner.kind === 'started' || this.lastBanner.kind === 'completed') {
-            bannerTitle = formatMissionBannerTitle(
-              bannerMissionId,
-              this.lastBanner.kind,
-              bannerMissionId === snap.missionId ? snap.campaignOrdinal : undefined,
-            );
+            bannerTitle = formatMissionBannerTitle(bannerMissionId, this.lastBanner.kind);
           } else if (this.lastBanner.kind === 'new_objective') {
             bannerTitle = i18n.t('mission.banner.objectiveDone');
           }
@@ -272,12 +271,24 @@ export class MissionUI {
     );
   }
 
+  setHudVisible(visible: boolean): void {
+    this.container.classList.toggle('hidden', !visible);
+  }
+
+  private resolveBannerTitle(payload: GameEvents['mission:notification']): string {
+    if ((payload.kind === 'started' || payload.kind === 'completed') && payload.missionId) {
+      return formatMissionBannerTitle(payload.missionId, payload.kind);
+    }
+    return payload.title;
+  }
+
   private showBanner(payload: GameEvents['mission:notification']): void {
     window.clearTimeout(this.bannerTimer);
     this.lastBanner = payload;
+    const title = this.resolveBannerTitle(payload);
     this.bannerEl.className = `hud-panel mission-banner mission-banner-${payload.kind}`;
     this.bannerEl.innerHTML = `
-      <div class="mission-banner-title">${escapeHtml(payload.title)}</div>
+      <div class="mission-banner-title">${escapeHtml(title)}</div>
       <div class="mission-banner-sub">${escapeHtml(payload.subtitle)}</div>
     `;
     this.bannerEl.classList.remove('hidden');

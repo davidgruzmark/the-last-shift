@@ -243,8 +243,9 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, collectibles);
     mm.registerNpcs(world.populateInteractions(interactions, dialogue, bus).npcs);
 
-    // M07 is final active campaign entry at index 4 (mission-00 -> M03 -> M08 -> M05 -> M07)
+    // M07 is Mission 5 at index 4; Mission 6 (mission-09) follows it
     expect(CAMPAIGN_MISSIONS[4].id).toBe('mission-07');
+    expect(CAMPAIGN_MISSIONS[5].id).toBe('mission-09');
     mm.startCampaign(4);
     expect(mm.getActiveMission()?.id).toBe('mission-07');
     expect(mm.getActiveObjective()?.id).toBe('m7-return-control');

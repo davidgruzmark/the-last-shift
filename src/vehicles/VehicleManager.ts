@@ -117,6 +117,38 @@ export class VehicleManager {
     return true;
   }
 
+  parkVehicle(vehicleId: string, pos: THREE.Vector3, yaw: number): void {
+    const vehicle = this.vehicles.find((entry) => entry.id === vehicleId);
+    if (!vehicle) return;
+    if (this.activeVehicle === vehicle) {
+      this.forceExitToPosition(this.playerController.position.clone(), this.playerController.facingYaw);
+    }
+    vehicle.teleport(pos, yaw);
+  }
+
+  /** Instantly seats Kfir in the named vehicle, used by Continue and menu restore. */
+  forceEnterDriving(vehicleId: string): boolean {
+    const vehicle = this.vehicles.find((entry) => entry.id === vehicleId);
+    if (!vehicle) return false;
+    if (this.activeVehicle && this.activeVehicle !== vehicle) {
+      this.forceExitToPosition(this.playerController.position.clone(), this.playerController.facingYaw);
+    }
+    this.activeVehicle = vehicle;
+    vehicle.setOccupied(true);
+    this.mode = 'driving';
+    this.transitionTimer = 0;
+    this.statusToast = undefined;
+    const seatPos = vehicle.getDriverSeatWorldPosition();
+    this.playerController.position.copy(seatPos);
+    this.playerController.velocity.set(0, 0, 0);
+    this.playerController.facingYaw = vehicle.yaw;
+    this.kfirRig.root.position.copy(seatPos);
+    this.kfirRig.root.rotation.y = vehicle.yaw;
+    this.applySeatedPose(1);
+    this.emitState();
+    return true;
+  }
+
   forceExitToPosition(pos: THREE.Vector3, yaw: number): void {
     if (!this.activeVehicle && this.mode === 'on_foot') return;
     this.resetKfirPose();
@@ -254,7 +286,7 @@ export class VehicleManager {
   }
 
   private resetKfirPose(): void {
-    this.kfirRig.hips.position.y = 0;
+    this.kfirRig.hips.position.y = 0.78;
     this.kfirRig.leftLeg.rotation.x = 0;
     this.kfirRig.rightLeg.rotation.x = 0;
     this.kfirRig.leftArm.rotation.x = 0;

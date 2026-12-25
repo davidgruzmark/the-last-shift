@@ -181,6 +181,25 @@ export class ThirdPersonCamera {
     this.camera.lookAt(this.smoothedPivot);
   }
 
+  /** Places the camera for a scripted cinematic shot and resets follow smoothing afterward. */
+  applyCinematic(position: THREE.Vector3, lookAt: THREE.Vector3): void {
+    this.camera.position.copy(position);
+    this.camera.lookAt(lookAt);
+    this.initialized = false;
+  }
+
+  /**
+   * Restores the follow camera behind a character facing `facingYaw`.
+   * Character local forward is +Z, and camera yaw 0 sits on +Z, so behind is facingYaw + PI.
+   * facingYaw 0 → camera yaw PI → camera south of the player, looking north.
+   */
+  snapBehind(facingYaw: number): void {
+    this.yaw = facingYaw + Math.PI;
+    this.pitch = 0.24;
+    this.currentDistance = CAMERA_CONFIG.distance;
+    this.initialized = false;
+  }
+
   /** Smoothly frames the Steak Master 3D skillet while active. */
   focusStation(dt: number, stationPos: THREE.Vector3): void {
     const blend = 1 - Math.exp(-8.5 * Math.max(0.016, dt));

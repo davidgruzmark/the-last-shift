@@ -1216,6 +1216,57 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       'Security Breach resolved! You neutralized the break-in across the store, earned $1,000, and unlocked the IKEA Chief Security Badge!',
     completionMessageKey: 'm8.complete',
   },
+  {
+    id: 'mission-09',
+    number: 9,
+    title: 'THE LAST SHIFT',
+    titleKey: 'm9.title',
+    description: 'The shift is ending. Get home to Shiran.',
+    descriptionKey: 'm9.desc',
+    objectives: [
+      {
+        id: 'm9-hang-up',
+        type: 'interact',
+        title: 'Hang up or decline the Shift Manager call',
+        titleKey: 'm9.obj.hangup',
+        hideMarker: true,
+        targetId: 'm9-manager-call',
+      },
+      {
+        id: 'm9-leave-store',
+        type: 'reach_location',
+        title: 'Leave the store',
+        titleKey: 'm9.obj.leave',
+        targetPos: WORLD_ANCHORS.checkout.mainEntrance.position.clone(),
+        floor: 1,
+        radius: 6.0,
+      },
+      {
+        id: 'm9-find-car',
+        type: 'reach_location',
+        title: "Find Kfir's car in the Parking Lot",
+        titleKey: 'm9.obj.car',
+        targetPos: WORLD_ANCHORS.parking.kfirCar.position.clone(),
+        floor: 1,
+        radius: 4.8,
+      },
+      {
+        id: 'm9-drive-home',
+        type: 'reach_location',
+        title: 'Drive home to Shiran',
+        titleKey: 'm9.obj.home',
+        targetPos: WORLD_ANCHORS.home.frontDoor.position.clone(),
+        floor: 1,
+        radius: 4.6,
+        minPlayerZ: 90,
+      },
+    ],
+    reward: {
+      money: 1000,
+    },
+    completionMessage: 'KFIR HAS SURVIVED ANOTHER SHIFT.',
+    completionMessageKey: 'ending.survived',
+  },
 ] as const;
 
 const MISSION_BY_ID = new Map(ALL_CAMPAIGN_MISSIONS.map((m) => [m.id, m]));
@@ -1236,7 +1287,8 @@ export function getMissionById(id: string): MissionDefinition | undefined {
 /**
  * Active campaign progression order:
  * mission-00 (Suspicious Activity in the Parking Lot) opens the shift as Mission 1, followed by
- * mission-03 (Mission 2), mission-08 (Mission 3), mission-05 (Mission 4), and mission-07 (Mission 5).
+ * mission-03 (Mission 2), mission-08 (Mission 3), mission-05 (Mission 4), mission-07 (Mission 5),
+ * and mission-09 (Mission 6 — The Last Shift).
  * M01 (Cart Incident) & M02 (Warehouse Incident) remain preserved/excluded; M04 remains removed; M06 remains optional.
  */
 export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
@@ -1245,6 +1297,7 @@ export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
   MISSION_BY_ID.get('mission-08')!,
   MISSION_BY_ID.get('mission-05')!,
   MISSION_BY_ID.get('mission-07')!,
+  MISSION_BY_ID.get('mission-09')!,
 ] as const;
 
 /**
@@ -1287,7 +1340,7 @@ export interface MissionTestCatalogEntry {
 
 /**
  * Complete catalog of missions exposed in the F3 Developer Mission Testing selector.
- * Removed (M04) and unimplemented (M09) entries are intentionally flagged `playable: false`.
+ * Removed (M04) entries are intentionally flagged `playable: false`.
  */
 export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
   {
@@ -1361,6 +1414,20 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
     },
   },
   {
+    id: 'mission-09',
+    number: 9,
+    titleKey: 'm9.title',
+    fallbackTitle: 'THE LAST SHIFT',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: new THREE.Vector3(41.8, 5.8, -9.8),
+      floor: 2,
+      facingYaw: Math.PI,
+    },
+  },
+  {
     id: 'mission-01',
     number: 1,
     titleKey: 'm1.title',
@@ -1411,15 +1478,6 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
     playable: false,
     launchKind: 'none',
   },
-  {
-    id: 'mission-09',
-    number: 9,
-    titleKey: 'debug.test.m9Title',
-    fallbackTitle: 'THE LAST SHIFT',
-    status: 'unimplemented',
-    playable: false,
-    launchKind: 'none',
-  },
 ] as const;
 
 export type MissionDisplayCategory = 'campaign' | 'archive' | 'optional' | 'removed' | 'planned';
@@ -1451,8 +1509,6 @@ export function getMissionDisplayInfo(
     category = 'optional';
   } else if (id === 'mission-04') {
     category = 'removed';
-  } else if (id === 'mission-09') {
-    category = 'planned';
   } else {
     category = 'archive';
   }
@@ -1467,7 +1523,7 @@ export function getMissionDisplayInfo(
 
 export function formatMissionBadgeText(
   missionId: string | null | undefined,
-  status: 'idle' | 'active' | 'completed_screen' | 'completed' | 'campaign_complete',
+  status: 'idle' | 'active' | 'completed_screen' | 'completed' | 'campaign_complete' | 'ending',
   campaignOrdinal?: number | null,
   campaignMissions: readonly MissionDefinition[] = CAMPAIGN_MISSIONS,
 ): string {

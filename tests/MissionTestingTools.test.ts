@@ -148,8 +148,9 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       'mission-08',
       'mission-05',
       'mission-07',
+      'mission-09',
     ]);
-    expect(CAMPAIGN_MISSIONS.map((m) => m.number)).toEqual([0, 3, 8, 5, 7]);
+    expect(CAMPAIGN_MISSIONS.map((m) => m.number)).toEqual([0, 3, 8, 5, 7, 9]);
     expect(SKIPPED_MISSION_IDS.has('mission-01')).toBe(true);
     expect(SKIPPED_MISSION_IDS.has('mission-02')).toBe(true);
     expect(SKIPPED_MISSION_IDS.has('mission-04')).toBe(true);
@@ -247,18 +248,18 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     expect(c3.hasCollected('warehouse-hero-badge')).toBe(true);
   });
 
-  it('exposes accurate mission-00 & M01–M09 status catalog, disables M04 & M09, and ensures every playable spawn is collision-clear', () => {
+  it('exposes accurate mission-00 & M01–M09 status catalog, disables M04, and ensures every playable spawn is collision-clear', () => {
     expect(MISSION_TEST_CATALOG.map((e) => e.id)).toEqual([
       'mission-00',
       'mission-03',
       'mission-08',
       'mission-05',
       'mission-07',
+      'mission-09',
       'mission-01',
       'mission-02',
       'mission-06',
       'mission-04',
-      'mission-09',
     ]);
 
     const m4Entry = MISSION_TEST_CATALOG.find((e) => e.id === 'mission-04')!;
@@ -268,8 +269,8 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     expect(m4Entry.playable).toBe(false);
     expect(m6Entry.status).toBe('optional');
     expect(m6Entry.playable).toBe(true);
-    expect(m9Entry.status).toBe('unimplemented');
-    expect(m9Entry.playable).toBe(false);
+    expect(m9Entry.status).toBe('campaign');
+    expect(m9Entry.playable).toBe(true);
 
     // Build real WorldManager geometry and assert every playable spawn coordinate is unobstructed
     const assets = new AssetManager();
@@ -325,7 +326,7 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
 
     const saveSpy = vi.spyOn(saveManager, 'save');
 
-    // Removed M04 & unimplemented M09 cannot be launched in testing mode
+    // Removed M04 cannot be launched in testing mode
     expect(mm.startTestMission(ARCHIVED_M04_MISSION)).toBe(false);
     expect(mm.isTestingMode()).toBe(false);
 
@@ -338,6 +339,7 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       'mission-05',
       'mission-07',
       'mission-08',
+      'mission-09',
     ];
     for (const id of playableStoryIds) {
       const def = getMissionById(id)!;
@@ -409,10 +411,11 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     expect(resolveNextSkipMissionId('mission-08')).toBe('mission-05');
     expect(resolveNextSkipMissionId('mission-05')).toBe('mission-07');
     expect(resolveNextSkipMissionId('mission-06')).toBe('mission-07');
-    expect(resolveNextSkipMissionId('mission-07')).toBe('mission-00');
+    expect(resolveNextSkipMissionId('mission-07')).toBe('mission-09');
+    expect(resolveNextSkipMissionId('mission-09')).toBe('mission-00');
   });
 
-  it('renders F3 Debug Overlay MISSION TESTING controls with M04/M09 disabled, preserves selection, and emits debug actions in EN/HE', () => {
+  it('renders F3 Debug Overlay MISSION TESTING controls with M04 disabled, preserves selection, and emits debug actions in EN/HE', () => {
     const prevDoc = (globalThis as Record<string, unknown>).document;
     const prevWin = (globalThis as Record<string, unknown>).window;
     const hudRoot = createMockElement('hud-root');
@@ -448,7 +451,8 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       expect(hudContainer.innerHTML).toContain('value="mission-06"');
       expect(hudContainer.innerHTML).toContain('value="mission-07"');
       expect(hudContainer.innerHTML).toContain('value="mission-08"');
-      expect(hudContainer.innerHTML).toContain('value="mission-09" disabled');
+      expect(hudContainer.innerHTML).toContain('value="mission-09"');
+      expect(hudContainer.innerHTML).not.toContain('value="mission-09" disabled');
 
       const startedIds: string[] = [];
       let skipped = 0;
@@ -515,7 +519,8 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       i18n.setLanguage('he');
       expect(hudContainer.innerHTML).toContain('בדיקת משימות');
       expect(hudContainer.innerHTML).toContain('בוטלה — לא זמינה');
-      expect(hudContainer.innerHTML).toContain('טרם מומשה');
+      expect(hudContainer.innerHTML).toContain('משימה 6 (mission-09)');
+      expect(hudContainer.innerHTML).not.toContain('טרם מומשה');
 
       hud.dispose();
       missionUI.dispose();

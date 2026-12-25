@@ -13,12 +13,14 @@ import { SECURITY_ROSTER_DEFS } from '../npcs/ControlRoomStaffingSystem';
 import type { DialogueManager } from '../npcs/DialogueManager';
 import { NPCInteraction } from '../npcs/NPCInteraction';
 import { i18n } from '../i18n/LocalizationManager';
+import { sfx } from '../audio/SoundEffects';
 import type { CollisionManager, FloorId } from './CollisionManager';
 import { FLOOR3_Y } from './EmergencyStairwellBuilder';
 import { buildControlRoom } from './ControlRoomBuilder';
 import { DayNightSystem, type TimeOfDay } from './DayNightSystem';
 import { buildDistantHorizon, type DistantHorizonHandle } from './DistantHorizonBuilder';
 import { buildStoreWorld } from './EnvironmentBuilder';
+import { buildResidentialDistrict } from './ResidentialDistrictBuilder';
 import { buildShowroomFloor2 } from './ShowroomFloor2Builder';
 import { resolveFloorRegion, WORLD_ANCHORS } from './WorldAnchors';
 
@@ -65,6 +67,9 @@ export class WorldManager {
     const floor2Showroom = buildShowroomFloor2(this.palette, collision);
     this.root.add(floor2Showroom);
 
+    const residentialDistrict = buildResidentialDistrict(this.palette, collision);
+    this.root.add(residentialDistrict);
+
     this.hemiLight = new THREE.HemisphereLight(0xdceeff, 0x7d746b, 0.92);
     this.hemiLight.position.set(15, 25, 0);
     this.root.add(this.hemiLight);
@@ -86,8 +91,8 @@ export class WorldManager {
     this.root.add(this.sunLight.target);
 
     this.dayNight = new DayNightSystem();
-    this.dayNight.registerOutdoorLampRoot(this.storeWorld);
     this.root.add(this.dayNight.skyGroup);
+    this.dayNight.registerOutdoorLampRoot(this.root);
 
     this.distantHorizon = buildDistantHorizon();
     this.root.add(this.distantHorizon.group);
@@ -171,6 +176,12 @@ export class WorldManager {
           keycardReader: true,
           canUnlock: () => collectibles.hasCollected('keycard-spare'),
           lockedNoKeyPromptKey: 'prompt.doorLockedKeycard',
+          onUnlockStart: () => {
+            sfx.playCardReader();
+          },
+          onOpen: () => {
+            sfx.playEmergencyDoor();
+          },
           onDenied: () => {
             dialogue.start(i18n.t('speaker.KFIR'), [
               {

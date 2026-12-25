@@ -113,6 +113,19 @@ export const WORLD_ANCHORS = {
     omegaSeamaster: anchor('parking.omegaSeamaster', 43.2, 0, 30.5, 1, 'Parking Lot'),
     beerMaccabi: anchor('parking.beerMaccabi', 58.6, 0.42, 38.6, 1, 'Parking Lot'),
   },
+  road: {
+    lotExit: anchor('road.lotExit', 50.5, 0, 75.6, 1, 'Road', 0),
+    midRoute: anchor('road.midRoute', 50.5, 0, 84.0, 1, 'Road', 0),
+  },
+  home: {
+    driveway: anchor('home.driveway', 50.5, 0, 96.8, 1, 'Residential', 0),
+    parkedCar: anchor('home.parkedCar', 43.8, 0, 93.2, 1, 'Residential', Math.PI / 2),
+    frontDoor: anchor('home.frontDoor', 50.5, 0, 99.55, 1, 'Home', 0),
+    interior: anchor('home.interior', 50.5, 0, 102.3, 1, 'Home', 0),
+    shiran: anchor('home.shiran', 48.55, 0, 102.35, 1, 'Home', Math.PI),
+    kitchen: anchor('home.kitchen', 53.05, 0, 105.35, 1, 'Home', Math.PI / 2),
+    keysDrop: anchor('home.keysDrop', 52.85, 0, 102.55, 1, 'Home'),
+  },
   friends: {
     david: anchor('friends.david', 37.3, 5.8, -5.8, 2, 'Restaurant', 0.4),
     mor: anchor('friends.mor', 15.2, 5.8, 10.2, 2, 'Showroom', -0.4),
@@ -147,7 +160,10 @@ export const DEFAULT_FLOOR_REGIONS: readonly WorldFloorRegion[] = [
   { id: 'reg-showroom-f2', floor: 2, zone: 'Showroom', minX: 7, maxX: 45, minY: 5.3, maxY: 11.0, minZ: -14, maxZ: 24 },
   { id: 'reg-markethall-f1', floor: 1, zone: 'Market Hall', minX: 7, maxX: 45, minY: -0.5, maxY: 5.75, minZ: -14, maxZ: 14 },
   { id: 'reg-checkout-f1', floor: 1, zone: 'Checkout', minX: 7, maxX: 45, minY: -0.5, maxY: 5.75, minZ: 14, maxZ: 24 },
-  { id: 'reg-parking', floor: 1, zone: 'Parking Lot', minX: -24, maxX: 80, minY: -0.5, maxY: 10.0, minZ: 24, maxZ: 80 },
+  { id: 'reg-home', floor: 1, zone: 'Home', minX: 45.2, maxX: 55.8, minY: -0.5, maxY: 4.2, minZ: 99.4, maxZ: 108.6 },
+  { id: 'reg-residential', floor: 1, zone: 'Residential', minX: 26.0, maxX: 76.0, minY: -0.5, maxY: 10.0, minZ: 90.0, maxZ: 112.0 },
+  { id: 'reg-road', floor: 1, zone: 'Road', minX: 43.0, maxX: 58.0, minY: -0.5, maxY: 10.0, minZ: 74.0, maxZ: 90.0 },
+  { id: 'reg-parking', floor: 1, zone: 'Parking Lot', minX: -24, maxX: 80, minY: -0.5, maxY: 10.0, minZ: 24, maxZ: 74 },
 ];
 
 /** Resolves explicit 3D region matching a world position and optional committed floor. */

@@ -47,7 +47,10 @@ export type WorldZoneId =
   | 'Checkout'
   | 'Parking Lot'
   | 'Emergency Stairwell'
-  | 'Service Corridor';
+  | 'Service Corridor'
+  | 'Road'
+  | 'Residential'
+  | 'Home';
 
 export const WORLD_ZONES = {
   controlRoom: { minX: -7, maxX: 7, minZ: -6, maxZ: 6, height: 4.6 },
@@ -56,6 +59,16 @@ export const WORLD_ZONES = {
   warehouse: { minX: 7, maxX: 45, minZ: -44, maxZ: -14, height: 9.0 },
   checkout: { minX: 7, maxX: 45, minZ: 14, maxZ: 24, height: 5.8 },
   parkingLot: { minX: -18, maxX: 78, minZ: 24, maxZ: 74 },
+  road: { minX: 43.0, maxX: 58.0, minZ: 74.0, maxZ: 90.0 },
+  residential: { minX: 26.0, maxX: 76.0, minZ: 90.0, maxZ: 99.4 },
+  home: { minX: 45.2, maxX: 55.8, minZ: 99.4, maxZ: 108.6 },
+} as const;
+
+/** East-lane gap in the Parking Lot south wall that opens onto the new road. */
+export const PARKING_ROAD_EXIT = {
+  minX: 45.2,
+  maxX: 55.8,
+  centerX: 50.5,
 } as const;
 
 export const PLAYER_CONFIG = {

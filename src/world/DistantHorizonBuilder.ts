@@ -16,7 +16,7 @@ interface TowerPlacement {
 }
 
 function isInsidePlayablePerimeter(x: number, z: number): boolean {
-  return x >= -34 && x <= 94 && z >= -58 && z <= 94;
+  return x >= -34 && x <= 94 && z >= -58 && z <= 118;
 }
 
 function deterministicHash(seed: number): number {
@@ -39,11 +39,11 @@ export function buildDistantHorizon(): DistantHorizonHandle {
     metalness: 0.0,
   });
   const horizonGround = new THREE.Mesh(
-    new THREE.RingGeometry(74, 245, 48),
+    new THREE.RingGeometry(118, 260, 48),
     horizonGroundMat,
   );
   horizonGround.rotation.x = -Math.PI / 2;
-  horizonGround.position.set(25, -0.08, 12);
+  horizonGround.position.set(25, -0.08, 18);
   horizonGround.receiveShadow = false;
   group.add(horizonGround);
 
