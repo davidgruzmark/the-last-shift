@@ -1,0 +1,231 @@
+import * as THREE from 'three';
+import { afterEach, describe, expect, it } from 'vitest';
+import { AssetManager } from '../src/core/AssetManager';
+import { EventBus, type GameEvents } from '../src/core/EventBus';
+import { i18n } from '../src/i18n/LocalizationManager';
+import { InteractionManager } from '../src/interaction/InteractionManager';
+import { DialogueManager } from '../src/npcs/DialogueManager';
+import { CollisionManager } from '../src/world/CollisionManager';
+import {
+  RESTROOM_BOUNDS,
+  RESTROOM_CLEANER_POS,
+  RESTROOM_SINK_MIRROR_POS,
+  RESTROOM_USABLE_STALL_BOUNDS,
+  setupRestroomInteractions,
+} from '../src/world/RestroomBuilder';
+import { FLOOR2_Y, buildShowroomFloor2 } from '../src/world/ShowroomFloor2Builder';
+import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
+import { WorldManager } from '../src/world/WorldManager';
+
+describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Easter Egg', () => {
+  afterEach(() => {
+    i18n.setLanguage('en');
+  });
+
+  it('builds Floor 2 Restrooms, WC sign, stalls, sinks/mirror, Russian cleaner, and relocated furniture left of Restaurant', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
+    const floor2 = world.root.getObjectByName('ShowroomFloor2');
+    expect(floor2).toBeDefined();
+
+    // Restrooms root & architecture
+    const restrooms = floor2?.getObjectByName('Floor2Restrooms');
+    expect(restrooms).toBeDefined();
+    expect(restrooms?.getObjectByName('restroom-floor-tiles')).toBeDefined();
+    expect(restrooms?.getObjectByName('restroom-wc-sign')).toBeDefined();
+    expect(restrooms?.getObjectByName('restroom-usable-stall-door')).toBeDefined();
+    expect(restrooms?.getObjectByName('restroom-toilet-1')).toBeDefined();
+    expect(restrooms?.getObjectByName('restroom-toilet-2')).toBeDefined();
+    expect(restrooms?.getObjectByName('restroom-toilet-3')).toBeDefined();
+    expect(restrooms?.getObjectByName('restroom-mirror-sink')).toBeDefined();
+    expect(restrooms?.getObjectByName('restroom-mirror-glass')).toBeDefined();
+    expect(restrooms?.getObjectByName('restroom-hand-dryer')).toBeDefined();
+    expect(restrooms?.getObjectByName('npc-restroom-cleaner')).toBeDefined();
+    expect(restrooms?.getObjectByName('restroom-mop-bucket')).toBeDefined();
+
+    // Usable stall interior and restroom entrance are physically walkable by Kfir
+    const entrancePos = new THREE.Vector3(
+      RESTROOM_BOUNDS.minX,
+      FLOOR2_Y,
+      (RESTROOM_BOUNDS.entranceMinZ + RESTROOM_BOUNDS.entranceMaxZ) / 2,
+    );
+    expect(collision.isPositionClear(entrancePos, 0.34, 1.75)).toBe(true);
+
+    const usableStallCenter = new THREE.Vector3(42.6, FLOOR2_Y, 17.15);
+    expect(collision.isPositionClear(usableStallCenter, 0.34, 1.75)).toBe(true);
+
+    // Relocated displaced furniture sits cleanly left of the Restaurant on f2-slab-north: x [20.5..29.5], z [-13.2..-4.5]
+    for (const id of ['f2-sr-kitchen-2', 'f2-sr-dining-table', 'f2-sr-kitchen-kallax']) {
+      const obj = floor2?.getObjectByName(id);
+      expect(obj).toBeDefined();
+      expect(obj!.position.x).toBeGreaterThanOrEqual(20.5);
+      expect(obj!.position.x).toBeLessThanOrEqual(29.5);
+      expect(obj!.position.z).toBeGreaterThanOrEqual(-13.2);
+      expect(obj!.position.z).toBeLessThanOrEqual(-4.5);
+    }
+
+    // Escalator/stair top landings (z = 0..2.0) stay wide open
+    for (const landing of [
+      WORLD_ANCHORS.vertical.escalatorUpTop.position,
+      WORLD_ANCHORS.vertical.escalatorDownTop.position,
+      WORLD_ANCHORS.vertical.stairsTop.position,
+    ]) {
+      expect(collision.isPositionClear(landing, 0.36, 1.75)).toBe(true);
+    }
+  });
+
+  it('includes Restaurant cashier, American soft-serve ice cream machine, schnitzel & fries, and fuller Floor 2 displays without blocking critical anchors', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
+    const floor2 = world.root.getObjectByName('ShowroomFloor2')!;
+
+    // Restaurant upgrades
+    const cashier = floor2.getObjectByName('f2-rest-cashier');
+    expect(cashier).toBeDefined();
+    expect(cashier!.position.z).toBeLessThan(-12.7); // Behind counter, facing south
+
+    expect(floor2.getObjectByName('f2-rest-ice-cream-machine')).toBeDefined();
+    expect(floor2.getObjectByName('f2-food-schnitzel-fries')).toBeDefined();
+    expect(floor2.getObjectByName('f2-food-meatballs')).toBeDefined();
+    expect(floor2.getObjectByName('f2-food-cinnamon-buns')).toBeDefined();
+    expect(floor2.getObjectByName('f2-food-salmon-salad')).toBeDefined();
+    expect(floor2.getObjectByName('f2-food-drink-dispenser')).toBeDefined();
+    expect(floor2.getObjectByName('f2-table-schnitzel-fries')).toBeDefined();
+
+    // Fuller Showroom furniture & lived-in props
+    expect(floor2.getObjectByName('f2-sr-living-billy')).toBeDefined();
+    expect(floor2.getObjectByName('f2-sr-living-hemnes')).toBeDefined();
+    expect(floor2.getObjectByName('f2-office-billy-2')).toBeDefined();
+    expect(floor2.getObjectByName('f2-sr-bed-wardrobe-2')).toBeDefined();
+    expect(floor2.getObjectByName('f2-sr-bed-kallax')).toBeDefined();
+    expect(floor2.getObjectByName('f2-sr-kitchen-pantry')).toBeDefined();
+    expect(floor2.getObjectByName('f2-prop-vase')).toBeDefined();
+    expect(floor2.getObjectByName('f2-prop-books')).toBeDefined();
+    expect(floor2.getObjectByName('f2-prop-mug')).toBeDefined();
+    expect(floor2.getObjectByName('f2-prop-frame')).toBeDefined();
+    expect(floor2.getObjectByName('f2-prop-basket')).toBeDefined();
+
+    // Critical Floor 2 mission anchors, F2 jammer, tagCarrera, steakStation, and Emergency Stairwell passage stay clear
+    const criticalPoints = [
+      WORLD_ANCHORS.showroom.maya.position,
+      WORLD_ANCHORS.friends.mor.position,
+      WORLD_ANCHORS.showroom.malmWatchBox.position,
+      WORLD_ANCHORS.showroom.m5Reach.position,
+      WORLD_ANCHORS.showroom.m5EmptyDisplay.position,
+      WORLD_ANCHORS.showroom.tagCarrera.position,
+      WORLD_ANCHORS.restaurant.steakStation.position,
+      WORLD_ANCHORS.restaurant.beerHeineken.position,
+      new THREE.Vector3(33.6, FLOOR2_Y, 2.2), // F2_JAMMER_POS
+      new THREE.Vector3(44.0, FLOOR2_Y, 22.8), // East Emergency Stairwell doorway passage
+      new THREE.Vector3(38.0, FLOOR2_Y, 22.4), // Corridor south of restrooms toward emergency stairs
+    ];
+    for (const pt of criticalPoints) {
+      expect(collision.isPositionClear(pt, 0.34, 1.75)).toBe(true);
+    }
+  });
+
+  it('triggers the Russian cleaner Moscow intellectual Easter egg after entering & exiting the stall and using the sink/mirror', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const bus = new EventBus<GameEvents>();
+    const dialogue = new DialogueManager(bus);
+    const interactions = new InteractionManager(bus, collision);
+
+    // Build Floor 2 geometry so real restroom colliders are active
+    const world = new WorldManager(assets, collision, []);
+    expect(world.root.getObjectByName('Floor2Restrooms')).toBeDefined();
+
+    const easterEgg = setupRestroomInteractions(interactions, dialogue);
+    const f2FloorState = {
+      committedFloor: 2 as const,
+      onTransition: false,
+      transitionId: null,
+      lastGroundedPos: new THREE.Vector3(38.4, FLOOR2_Y, 15.5),
+      lastGroundedFloor: 2 as const,
+      supportingSurfaceId: 'f2-slab-east-s',
+    };
+
+    // 1. Before entering stall: interacting with sink/mirror plays Kfir's casual freshen-up line
+    const inFrontOfSink = new THREE.Vector3(RESTROOM_SINK_MIRROR_POS.x, FLOOR2_Y, 15.5);
+    easterEgg.update(inFrontOfSink, 2);
+    expect(easterEgg.isInStall()).toBe(false);
+    expect(easterEgg.hasExitedStall()).toBe(false);
+
+    interactions.update(0.016, inFrontOfSink, Math.PI, true, undefined, f2FloorState);
+    expect(interactions.getActiveTarget()?.id).toBe('restroom-sink-mirror');
+    expect(interactions.getActiveTarget()?.getPromptText()).toBe('Wash hands / Look in mirror');
+
+    expect(interactions.interact()).toBe(true);
+    expect(dialogue.isActive()).toBe(true);
+    expect(dialogue.getCurrentLine()?.text).toBe('Quick freshen up. Still looking sharp.');
+    dialogue.close();
+
+    // 2. Kfir walks into the usable stall
+    const insideStall = new THREE.Vector3(
+      (RESTROOM_USABLE_STALL_BOUNDS.minX + RESTROOM_USABLE_STALL_BOUNDS.maxX) / 2,
+      FLOOR2_Y,
+      (RESTROOM_USABLE_STALL_BOUNDS.minZ + RESTROOM_USABLE_STALL_BOUNDS.maxZ) / 2,
+    );
+    easterEgg.update(insideStall, 2);
+    expect(easterEgg.isInStall()).toBe(true);
+    expect(easterEgg.hasExitedStall()).toBe(false);
+
+    // 3. Kfir exits the stall and walks to the sink/mirror
+    easterEgg.update(inFrontOfSink, 2);
+    expect(easterEgg.isInStall()).toBe(false);
+    expect(easterEgg.hasExitedStall()).toBe(true);
+
+    // Trigger in English
+    interactions.update(0.25, inFrontOfSink, Math.PI, true, undefined, f2FloorState);
+    expect(interactions.getActiveTarget()?.id).toBe('restroom-sink-mirror');
+    expect(interactions.interact()).toBe(true);
+    expect(dialogue.getCurrentLine()?.speaker).toBe('RUSSIAN CLEANER');
+    expect(dialogue.getCurrentLine()?.text).toBe('Oh, an intellectual from Moscow!');
+
+    // Live switch to Hebrew updates the line to exact Hebrew text
+    i18n.setLanguage('he');
+    expect(dialogue.getCurrentLine()?.speaker).toBe('מנקה רוסייה');
+    expect(dialogue.getCurrentLine()?.text).toBe('או, אינטליגנט ממוסקבה!');
+    dialogue.close();
+
+    // 4. Flag resets after triggering; using the sink again without re-entering stall gives casual line
+    expect(easterEgg.hasExitedStall()).toBe(false);
+    interactions.update(0.25, inFrontOfSink, Math.PI, true, undefined, f2FloorState);
+    expect(interactions.getActiveTarget()?.getPromptText()).toBe('שטוף ידיים / הבט במראה');
+    expect(interactions.interact()).toBe(true);
+    expect(dialogue.getCurrentLine()?.text).toBe('התרעננות קצרה. עדיין נראה חד.');
+    dialogue.close();
+
+    // 5. Re-entering & exiting the stall re-arms the Easter egg
+    easterEgg.update(insideStall, 2);
+    easterEgg.update(inFrontOfSink, 2);
+    expect(easterEgg.hasExitedStall()).toBe(true);
+
+    // 6. Russian Cleaner is also directly talkable with E
+    const nearCleaner = new THREE.Vector3(RESTROOM_CLEANER_POS.x + 0.6, FLOOR2_Y, RESTROOM_CLEANER_POS.z - 1.2);
+    const yawToCleaner = Math.atan2(
+      RESTROOM_CLEANER_POS.x - nearCleaner.x,
+      RESTROOM_CLEANER_POS.z - nearCleaner.z,
+    );
+    interactions.update(0.25, nearCleaner, yawToCleaner, true, undefined, f2FloorState);
+    expect(interactions.getActiveTarget()?.id).toBe('npc-restroom-cleaner');
+    expect(interactions.interact()).toBe(true);
+    expect(dialogue.getCurrentLine()?.speaker).toBe('מנקה רוסייה');
+    expect(dialogue.getCurrentLine()?.text).toContain('שטפתי');
+    dialogue.close();
+
+    easterEgg.dispose();
+  });
+
+  it('builds standalone buildShowroomFloor2 cleanly with Restrooms attached', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
+    const standalone = buildShowroomFloor2(world.palette, new CollisionManager());
+    expect(standalone.getObjectByName('Floor2Restrooms')).toBeDefined();
+    expect(standalone.getObjectByName('f2-rest-cashier')).toBeDefined();
+    expect(standalone.getObjectByName('f2-rest-ice-cream-machine')).toBeDefined();
+  });
+});
