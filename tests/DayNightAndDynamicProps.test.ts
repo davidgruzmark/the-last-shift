@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { SoundEffects } from '../src/audio/SoundEffects';
+import { SurveillanceCameraSystem } from '../src/camera/SurveillanceCameraSystem';
 import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import type { InputState } from '../src/core/InputManager';
@@ -39,6 +41,12 @@ describe('Stage W3: Outdoor Day/Night Sky & DynamicPropSystem', () => {
     const daySunOutdoors = world.sunLight.intensity;
     const dayBgLuminance = (scene.background as THREE.Color).r + (scene.background as THREE.Color).b;
 
+    const hemiLight = world.root.children.find(
+      (child): child is THREE.HemisphereLight =>
+        (child as THREE.HemisphereLight).isHemisphereLight === true,
+    )!;
+    expect(hemiLight).toBeDefined();
+
     // Switch to Night mode
     world.setTimeOfDay('night');
     for (let i = 0; i < 60; i++) {
@@ -46,7 +54,9 @@ describe('Stage W3: Outdoor Day/Night Sky & DynamicPropSystem', () => {
     }
     expect(world.getTimeOfDay()).toBe('night');
     expect(world.dayNight.getNightFactor()).toBeGreaterThan(0.95);
-    expect(world.sunLight.intensity).toBeLessThan(daySunOutdoors * 0.55);
+    expect(world.sunLight.intensity).toBeCloseTo(0.76, 1);
+    expect(hemiLight.intensity).toBeCloseTo(0.78, 1);
+    expect(world.sunLight.intensity).toBeLessThan(daySunOutdoors * 0.7);
     const nightBgLuminance = (scene.background as THREE.Color).r + (scene.background as THREE.Color).b;
     expect(nightBgLuminance).toBeLessThan(dayBgLuminance * 0.5);
 
@@ -61,11 +71,12 @@ describe('Stage W3: Outdoor Day/Night Sky & DynamicPropSystem', () => {
     });
     expect(foundLampHead).toBe(true);
 
-    // Control Room ALWAYS preserves dark-ops lighting even during Night
+    // Control Room preserves readable dark-ops lighting even during Night
     for (let i = 0; i < 60; i++) {
       world.updateAtmosphere(1 / 30, 'Control Room', scene);
     }
-    expect(world.sunLight.intensity).toBeCloseTo(0.16, 1);
+    expect(world.sunLight.intensity).toBeCloseTo(0.32, 1);
+    expect(hemiLight.intensity).toBeCloseTo(0.58, 1);
 
     // Indoor store zones stay comfortably bright in Night mode
     for (let i = 0; i < 60; i++) {
@@ -141,5 +152,119 @@ describe('Stage W3: Outdoor Day/Night Sky & DynamicPropSystem', () => {
     expect(coneDisplacement).toBeGreaterThan(palletDisplacement);
     expect(Number.isFinite(cone.position.x)).toBe(true);
     expect(Number.isFinite(heavyPallet.position.z)).toBe(true);
+  });
+
+  it('keeps stairwell ambience silent without creating or playing white noise', () => {
+    const startSpy = vi.fn();
+    const stopSpy = vi.fn();
+    const disconnectSpy = vi.fn();
+    const setTargetSpy = vi.fn();
+    const createBufferSourceSpy = vi.fn(() => ({
+      buffer: null,
+      loop: false,
+      connect: vi.fn(),
+      start: startSpy,
+      stop: stopSpy,
+      disconnect: disconnectSpy,
+    }));
+
+    class MockAudioContext {
+      state = 'running';
+      currentTime = 0;
+      sampleRate = 44100;
+      destination = {};
+      createGain() {
+        return {
+          gain: { setTargetAtTime: setTargetSpy, setValueAtTime: vi.fn() },
+          connect: vi.fn(),
+        };
+      }
+      createBuffer(_channels: number, length: number) {
+        const data = new Float32Array(length);
+        return { getChannelData: () => data };
+      }
+      createBufferSource() {
+        return createBufferSourceSpy();
+      }
+      createBiquadFilter() {
+        return {
+          type: 'lowpass',
+          frequency: { value: 0 },
+          connect: vi.fn(),
+        };
+      }
+    }
+
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = { AudioContext: MockAudioContext };
+
+    try {
+      const localSfx = new SoundEffects();
+      // Starting directly in stairs must not create or start any noise buffer
+      localSfx.setAmbience('stairs');
+      expect(createBufferSourceSpy).not.toHaveBeenCalled();
+      expect(startSpy).not.toHaveBeenCalled();
+
+      // Transitioning from store -> stairs must stop the store loop and not start stairs noise
+      localSfx.setAmbience('store');
+      expect(createBufferSourceSpy).toHaveBeenCalledTimes(1);
+      expect(startSpy).toHaveBeenCalledTimes(1);
+
+      localSfx.setAmbience('stairs');
+      expect(stopSpy).toHaveBeenCalledTimes(1);
+      expect(disconnectSpy).toHaveBeenCalledTimes(1);
+      expect(createBufferSourceSpy).toHaveBeenCalledTimes(1);
+      expect(setTargetSpy).toHaveBeenLastCalledWith(0.0001, 0, 0.08);
+    } finally {
+      if (prevWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        (globalThis as { window?: unknown }).window = prevWindow;
+      }
+    }
+  });
+
+  it('temporarily exposes CCTV wall monitor feeds cleanly (especially daytime Parking Lot) and restores Control Room lighting', () => {
+    const surveillance = new SurveillanceCameraSystem();
+    const hemi = new THREE.HemisphereLight(0x112233, 0x223344, 0.58);
+    const sun = new THREE.DirectionalLight(0x334455, 0.32);
+    const scene = new THREE.Scene();
+
+    const capturedPerFeed: Array<{ hemi: number; sun: number }> = [];
+    const mockRenderer = {
+      shadowMap: { autoUpdate: true },
+      getRenderTarget: () => null,
+      setRenderTarget: vi.fn(),
+      clear: vi.fn(),
+      render: vi.fn(() => {
+        capturedPerFeed.push({ hemi: hemi.intensity, sun: sun.intensity });
+      }),
+    } as unknown as THREE.WebGLRenderer;
+
+    surveillance.updateWallMonitors(0.016, mockRenderer, scene, true, false, { hemi, sun }, false);
+
+    expect(capturedPerFeed.length).toBe(4);
+    // Feed 0 (Showroom): bright indoor lighting
+    expect(capturedPerFeed[0].hemi).toBeCloseTo(0.96, 2);
+    expect(capturedPerFeed[0].sun).toBeCloseTo(1.15, 2);
+    // Feed 1 (Parking Lot): bright daytime outdoor lighting
+    expect(capturedPerFeed[1].hemi).toBeCloseTo(1.05, 2);
+    expect(capturedPerFeed[1].sun).toBeCloseTo(1.35, 2);
+
+    // Exact Control Room lighting is restored after rendering
+    expect(hemi.intensity).toBeCloseTo(0.58, 4);
+    expect(sun.intensity).toBeCloseTo(0.32, 4);
+    expect(hemi.color.getHex()).toBe(0x112233);
+    expect(hemi.groundColor.getHex()).toBe(0x223344);
+    expect(sun.color.getHex()).toBe(0x334455);
+
+    // Night mode Parking Lot uses lit night outdoor CCTV exposure
+    capturedPerFeed.length = 0;
+    const nightSurv = new SurveillanceCameraSystem();
+    nightSurv.updateWallMonitors(0.016, mockRenderer, scene, true, false, { hemi, sun }, true);
+    expect(capturedPerFeed[1].hemi).toBeCloseTo(0.82, 2);
+    expect(capturedPerFeed[1].sun).toBeCloseTo(0.78, 2);
+    expect(hemi.intensity).toBeCloseTo(0.58, 4);
+    expect(sun.intensity).toBeCloseTo(0.32, 4);
   });
 });

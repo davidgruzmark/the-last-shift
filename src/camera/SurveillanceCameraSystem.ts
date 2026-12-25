@@ -21,6 +21,11 @@ for (let i = 0; i < 256; i++) {
   LINEAR_TO_SRGB[i] = Math.min(255, Math.max(0, Math.round(srgb * 255)));
 }
 
+export interface SurveillanceLights {
+  hemi: THREE.HemisphereLight;
+  sun: THREE.DirectionalLight;
+}
+
 interface SurveillanceCamEntry {
   camera: THREE.PerspectiveCamera;
   baseLookAt: THREE.Vector3;
@@ -124,6 +129,8 @@ export class SurveillanceCameraSystem {
     activeCamIndex: number,
     mainCanvas: HTMLCanvasElement,
     thumbCanvases: readonly HTMLCanvasElement[],
+    lights?: SurveillanceLights,
+    isNight = false,
   ): void {
     if (!isOpen) {
       this.wasOpen = false;
@@ -154,6 +161,7 @@ export class SurveillanceCameraSystem {
 
     const prevTarget = renderer.getRenderTarget();
     const prevAutoUpdate = renderer.shadowMap.autoUpdate;
+    const savedLights = lights ? this.captureLights(lights) : null;
     renderer.shadowMap.autoUpdate = false;
 
     try {
@@ -162,6 +170,7 @@ export class SurveillanceCameraSystem {
         for (let i = 0; i < this.entries.length; i++) {
           const thumbCanvas = thumbCanvases[i];
           if (thumbCanvas) {
+            this.applyFeedLighting(i, lights, isNight);
             this.renderFeedToCanvas(
               renderer,
               scene,
@@ -175,6 +184,7 @@ export class SurveillanceCameraSystem {
             );
           }
         }
+        this.applyFeedLighting(activeCamIndex, lights, isNight);
         this.renderMainFeed(renderer, scene, activeCamIndex, mainCanvas);
         this.mainTimer = 0;
         this.thumbTimer = 0;
@@ -184,6 +194,7 @@ export class SurveillanceCameraSystem {
 
       // Render main active feed immediately on camera switch, or at ~15 FPS
       if (activeCamIndex !== this.lastRenderedActiveCam || this.mainTimer >= MAIN_INTERVAL) {
+        this.applyFeedLighting(activeCamIndex, lights, isNight);
         this.renderMainFeed(renderer, scene, activeCamIndex, mainCanvas);
         this.mainTimer = 0;
         this.lastRenderedActiveCam = activeCamIndex;
@@ -194,6 +205,7 @@ export class SurveillanceCameraSystem {
         const idx = this.nextThumbIdx % this.entries.length;
         const thumbCanvas = thumbCanvases[idx];
         if (thumbCanvas) {
+          this.applyFeedLighting(idx, lights, isNight);
           this.renderFeedToCanvas(
             renderer,
             scene,
@@ -210,6 +222,9 @@ export class SurveillanceCameraSystem {
         this.thumbTimer = 0;
       }
     } finally {
+      if (lights && savedLights) {
+        this.restoreLights(lights, savedLights);
+      }
       renderer.setRenderTarget(prevTarget);
       renderer.shadowMap.autoUpdate = prevAutoUpdate;
     }
@@ -225,6 +240,8 @@ export class SurveillanceCameraSystem {
     scene: THREE.Scene,
     playerInControlRoom: boolean,
     computerOpen: boolean,
+    lights?: SurveillanceLights,
+    isNight = false,
   ): void {
     if (!playerInControlRoom || computerOpen || this.wallTargets.length === 0) {
       this.wallTimer = 0;
@@ -249,12 +266,14 @@ export class SurveillanceCameraSystem {
 
     const prevTarget = renderer.getRenderTarget();
     const prevAutoUpdate = renderer.shadowMap.autoUpdate;
+    const savedLights = lights ? this.captureLights(lights) : null;
     renderer.shadowMap.autoUpdate = false;
 
     try {
       if (!this.wallInitialized) {
         this.wallInitialized = true;
         for (let i = 0; i < this.wallTargets.length; i++) {
+          this.applyFeedLighting(i, lights, isNight);
           renderer.setRenderTarget(this.wallTargets[i]);
           renderer.clear();
           renderer.render(scene, this.entries[i].camera);
@@ -266,6 +285,7 @@ export class SurveillanceCameraSystem {
 
       if (this.wallTimer >= WALL_INTERVAL) {
         const idx = this.nextWallIdx % this.wallTargets.length;
+        this.applyFeedLighting(idx, lights, isNight);
         renderer.setRenderTarget(this.wallTargets[idx]);
         renderer.clear();
         renderer.render(scene, this.entries[idx].camera);
@@ -274,6 +294,9 @@ export class SurveillanceCameraSystem {
         this.wallTimer = 0;
       }
     } finally {
+      if (lights && savedLights) {
+        this.restoreLights(lights, savedLights);
+      }
       renderer.setRenderTarget(prevTarget);
       renderer.shadowMap.autoUpdate = prevAutoUpdate;
     }
@@ -285,6 +308,75 @@ export class SurveillanceCameraSystem {
     for (const rt of this.wallTargets) {
       rt.dispose();
     }
+  }
+
+  private isOutdoorParkingFeed(feedIndex: number): boolean {
+    const feed = SECURITY_CAMERA_FEEDS[feedIndex];
+    if (!feed) return false;
+    return feed.id === 'cam-parking' || feed.name.toLowerCase().includes('parking');
+  }
+
+  private captureLights(lights: SurveillanceLights): {
+    hemiIntensity: number;
+    sunIntensity: number;
+    hemiColor: THREE.Color;
+    hemiGroundColor: THREE.Color;
+    sunColor: THREE.Color;
+  } {
+    return {
+      hemiIntensity: lights.hemi.intensity,
+      sunIntensity: lights.sun.intensity,
+      hemiColor: lights.hemi.color.clone(),
+      hemiGroundColor: lights.hemi.groundColor.clone(),
+      sunColor: lights.sun.color.clone(),
+    };
+  }
+
+  private restoreLights(
+    lights: SurveillanceLights,
+    saved: {
+      hemiIntensity: number;
+      sunIntensity: number;
+      hemiColor: THREE.Color;
+      hemiGroundColor: THREE.Color;
+      sunColor: THREE.Color;
+    },
+  ): void {
+    lights.hemi.intensity = saved.hemiIntensity;
+    lights.sun.intensity = saved.sunIntensity;
+    lights.hemi.color.copy(saved.hemiColor);
+    lights.hemi.groundColor.copy(saved.hemiGroundColor);
+    lights.sun.color.copy(saved.sunColor);
+  }
+
+  private applyFeedLighting(
+    feedIndex: number,
+    lights: SurveillanceLights | undefined,
+    isNight: boolean,
+  ): void {
+    if (!lights) return;
+    if (this.isOutdoorParkingFeed(feedIndex)) {
+      if (!isNight) {
+        lights.hemi.intensity = 1.05;
+        lights.sun.intensity = 1.35;
+        lights.hemi.color.setHex(0xe8f4ff);
+        lights.hemi.groundColor.setHex(0x8a8278);
+        lights.sun.color.setHex(0xfff8ec);
+      } else {
+        lights.hemi.intensity = 0.82;
+        lights.sun.intensity = 0.78;
+        lights.hemi.color.setHex(0x88b2f5);
+        lights.hemi.groundColor.setHex(0x5a6e8c);
+        lights.sun.color.setHex(0x9ecaff);
+      }
+      return;
+    }
+
+    lights.hemi.intensity = 0.96;
+    lights.sun.intensity = 1.15;
+    lights.hemi.color.setHex(0xe2f0ff);
+    lights.hemi.groundColor.setHex(0x847a70);
+    lights.sun.color.setHex(0xfff6e8);
   }
 
   private renderMainFeed(

@@ -10,8 +10,8 @@ const DAY_HEMI_SKY = new THREE.Color(0xdceeff);
 const DAY_HEMI_GROUND = new THREE.Color(0x7d746b);
 const DAY_SUN_COLOR = new THREE.Color(0xfff6e8);
 
-const NIGHT_HEMI_SKY = new THREE.Color(0x4f74b8);
-const NIGHT_HEMI_GROUND = new THREE.Color(0x1e293b);
+const NIGHT_HEMI_SKY = new THREE.Color(0x84aaf0);
+const NIGHT_HEMI_GROUND = new THREE.Color(0x5a6e8c);
 const NIGHT_SUN_COLOR = new THREE.Color(0x93c5fd);
 
 const LAMP_DAY_COLOR = new THREE.Color(0xf8fafc);
@@ -106,6 +106,7 @@ export class DayNightSystem {
   private readonly nightDomeMat: THREE.MeshBasicMaterial;
   private readonly parkingLampLight: THREE.PointLight;
   private readonly yardLampLight: THREE.PointLight;
+  private readonly nightFillLight: THREE.DirectionalLight;
   private readonly lampMaterials: THREE.MeshStandardMaterial[] = [];
 
   private mode: TimeOfDay = 'day';
@@ -147,7 +148,9 @@ export class DayNightSystem {
     this.parkingLampLight.position.set(20, 6.4, 41);
     this.yardLampLight = new THREE.PointLight(0xffe6ba, 0, 34, 1.4);
     this.yardLampLight.position.set(66, 6.4, 46);
-    this.skyGroup.add(this.parkingLampLight, this.yardLampLight);
+    this.nightFillLight = new THREE.DirectionalLight(0xb8d4ff, 0);
+    this.nightFillLight.position.set(-18, 28, -14);
+    this.skyGroup.add(this.parkingLampLight, this.yardLampLight, this.nightFillLight);
   }
 
   setMode(mode: TimeOfDay, immediate = false): void {
@@ -228,8 +231,8 @@ export class DayNightSystem {
     let targetSunColor: THREE.Color;
 
     if (zone === 'Control Room') {
-      targetHemiIntensity = 0.36;
-      targetSunIntensity = 0.16;
+      targetHemiIntensity = 0.58;
+      targetSunIntensity = 0.32;
       targetHemiSky = DAY_HEMI_SKY;
       targetHemiGround = DAY_HEMI_GROUND;
       targetSunColor = DAY_SUN_COLOR;
@@ -245,8 +248,8 @@ export class DayNightSystem {
       zone === 'Road' ||
       zone === 'Residential'
     ) {
-      targetHemiIntensity = THREE.MathUtils.lerp(0.94, 0.42, this.nightFactor);
-      targetSunIntensity = THREE.MathUtils.lerp(1.28, 0.44, this.nightFactor);
+      targetHemiIntensity = THREE.MathUtils.lerp(0.94, 0.78, this.nightFactor);
+      targetSunIntensity = THREE.MathUtils.lerp(1.28, 0.76, this.nightFactor);
       targetHemiSky = DAY_HEMI_SKY.clone().lerp(NIGHT_HEMI_SKY, this.nightFactor);
       targetHemiGround = DAY_HEMI_GROUND.clone().lerp(NIGHT_HEMI_GROUND, this.nightFactor);
       targetSunColor = DAY_SUN_COLOR.clone().lerp(NIGHT_SUN_COLOR, this.nightFactor);
@@ -277,5 +280,6 @@ export class DayNightSystem {
 
     this.parkingLampLight.intensity = this.nightFactor * 2.4;
     this.yardLampLight.intensity = this.nightFactor * 2.6;
+    this.nightFillLight.intensity = this.nightFactor * 0.68;
   }
 }
