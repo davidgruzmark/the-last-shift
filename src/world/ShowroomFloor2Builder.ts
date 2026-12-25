@@ -224,5 +224,11 @@ export function buildShowroomFloor2(
   placeProp(group, collision, 'f2-rest-table-3', createRestaurantTable(palette), 34.0, -3.6, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-rest-table-4', createRestaurantTable(palette), 40.6, -3.6, 0, FLOOR2_Y);
 
+  // Staff lunch table where employees eat on Floor 2
+  const staffTable = addBox(group, collision, 'f2-staff-lunch-table', 32.3, FLOOR2_Y + 0.38, -1.35, 1.35, 0.76, 0.85, palette.wood);
+  staffTable.name = 'f2-staff-lunch-table';
+  const staffChair = addBox(group, collision, 'f2-staff-lunch-chair', 33.4, FLOOR2_Y + 0.24, -1.35, 0.42, 0.48, 0.42, palette.ikeaBlue);
+  staffChair.name = 'f2-staff-lunch-chair';
+
   return group;
 }

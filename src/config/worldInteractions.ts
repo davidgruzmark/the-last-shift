@@ -82,6 +82,44 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
       },
     ],
   },
+  {
+    id: 'npc-giant',
+    name: 'The Giant',
+    nameKey: 'npc.Giant',
+    position: WORLD_ANCHORS.emergencyStair.giant.position.clone(),
+    floor: WORLD_ANCHORS.emergencyStair.giant.floor,
+    facingYaw: WORLD_ANCHORS.emergencyStair.giant.facingYaw ?? -Math.PI / 2,
+    seated: true,
+    visual: {
+      skinColor: 0xf0c9b2,
+      hairColor: 0x1b1410,
+      shirtColor: 0x2f3b4a,
+      pantsColor: 0x1a1f27,
+      jacketColor: 0x243140,
+      casual: true,
+      buildScale: { width: 1.38, depth: 1.32, height: 1.24 },
+    },
+    lines: [
+      {
+        speaker: 'THE GIANT',
+        speakerKey: 'speaker.THE GIANT',
+        text: 'Easy, Kfir. Short break. This landing is the only quiet spot I get.',
+        textKey: 'ambient.giant.1',
+      },
+      {
+        speaker: 'KFIR',
+        speakerKey: 'speaker.KFIR',
+        text: 'Fair. Enjoy it while it lasts.',
+        textKey: 'ambient.giant.2',
+      },
+      {
+        speaker: 'THE GIANT',
+        speakerKey: 'speaker.THE GIANT',
+        text: 'If you are heading inside, the door is right there. Mind the smoke.',
+        textKey: 'ambient.giant.3',
+      },
+    ],
+  },
 ];
 
 export const FRIEND_NPCS: NpcDefinition[] = [

@@ -134,6 +134,7 @@ export class PhoneManager {
   private readonly pendingGroupQueue: QueuedGroupMessage[] = [];
   private activeCallOptions: IncomingCallOptions | null = null;
   private callStatus: 'ringing' | 'connected' | null = null;
+  private openedForCall = false;
   private readonly eventBus?: EventBus<GameEvents>;
 
   constructor(eventBus?: EventBus<GameEvents>, seedDefaultMessages = true) {
@@ -345,6 +346,7 @@ export class PhoneManager {
   triggerIncomingCall(options: IncomingCallOptions): void {
     this.activeCallOptions = options;
     this.callStatus = 'ringing';
+    this.openedForCall = !this.open;
     this.open = true;
     sfx.playPhoneRing();
     this.emitCallChanged();
@@ -374,7 +376,9 @@ export class PhoneManager {
     const ended = this.activeCallOptions.onEnd;
     this.activeCallOptions = null;
     this.callStatus = null;
+    this.closeIfOpenedForCall();
     this.emitCallChanged();
+    this.emitState(null);
     decline?.();
     ended?.();
   }
@@ -384,11 +388,14 @@ export class PhoneManager {
     const ended = this.activeCallOptions.onEnd;
     this.activeCallOptions = null;
     this.callStatus = null;
+    this.closeIfOpenedForCall();
     this.emitCallChanged();
+    this.emitState(null);
     ended?.();
   }
 
   openPhone(): void {
+    this.openedForCall = false;
     this.open = true;
     for (const msg of this.messages) {
       if (msg.threadId === this.activeThread) {
@@ -404,7 +411,14 @@ export class PhoneManager {
     }
     if (!this.open) return;
     this.open = false;
+    this.openedForCall = false;
     this.emitState(null);
+  }
+
+  private closeIfOpenedForCall(): void {
+    if (!this.openedForCall) return;
+    this.open = false;
+    this.openedForCall = false;
   }
 
   toggle(): boolean {
@@ -467,6 +481,7 @@ export class PhoneManager {
     this.activeCallOptions = null;
     this.callStatus = null;
     this.open = false;
+    this.openedForCall = false;
     this.emitCallChanged();
     this.emitState(null);
   }

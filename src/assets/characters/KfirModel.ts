@@ -206,17 +206,15 @@ export function createKfirModel(palette: MaterialPalette): KfirRig {
   head.position.y = 0.24;
   headGroup.add(head);
 
-  // Ears positioned outside head sides with zero overlap
+  // Ears overlap the head sides so their inner faces are not coplanar with the skull.
   const earGeo = new THREE.BoxGeometry(0.032, 0.085, 0.055);
   const leftEar = new THREE.Mesh(earGeo, skinMat);
-  leftEar.position.set(0.186, 0.225, 0);
+  leftEar.position.set(0.18, 0.225, 0);
   const rightEar = new THREE.Mesh(earGeo, skinMat);
-  rightEar.position.set(-0.186, 0.225, 0);
+  rightEar.position.set(-0.18, 0.225, 0);
   headGroup.add(leftEar, rightEar);
 
-  // Non-overlapping Marine haircut:
-  // Every hair piece is strictly outside the head box and strictly partitioned by Y and Z planes
-  // so no two hair or head meshes ever share coplanar faces or intersect.
+  // Marine haircut: pieces overlap the scalp slightly, and no hair face shares a plane with the head.
   const hairGroup = new THREE.Group();
   hairGroup.name = 'KfirHairGroup';
   headGroup.add(hairGroup);
@@ -238,51 +236,51 @@ export function createKfirModel(palette: MaterialPalette): KfirRig {
     hairGroup.add(mesh);
   };
 
-  // Lower short fade band (lighter warm brown): Y [0.240, 0.350] back, Y [0.270, 0.350] sides
-  addHairPart('hair-back-lower-fade', 0.364, 0.11, 0.016, 0, 0.295, -0.168, hairFadeMat);
-  addHairPart('hair-left-lower-fade', 0.012, 0.08, 0.21, 0.176, 0.31, -0.055, hairFadeMat);
-  addHairPart('hair-right-lower-fade', 0.012, 0.08, 0.21, -0.176, 0.31, -0.055, hairFadeMat);
+  // Lower short fade band. Front faces sit inside the skull so they do not share the head planes.
+  addHairPart('hair-back-lower-fade', 0.35, 0.112, 0.028, 0, 0.292, -0.166, hairFadeMat);
+  addHairPart('hair-left-lower-fade', 0.026, 0.084, 0.214, 0.171, 0.308, -0.04, hairFadeMat);
+  addHairPart('hair-right-lower-fade', 0.026, 0.084, 0.214, -0.171, 0.308, -0.04, hairFadeMat);
 
-  // Upper fade transition (medium warm brown): Y [0.350, 0.420]
-  addHairPart('hair-back-upper-fade', 0.372, 0.07, 0.02, 0, 0.385, -0.17, hairMidFadeMat);
-  addHairPart('hair-left-upper-fade', 0.016, 0.07, 0.23, 0.178, 0.385, -0.045, hairMidFadeMat);
-  addHairPart('hair-right-upper-fade', 0.016, 0.07, 0.23, -0.178, 0.385, -0.045, hairMidFadeMat);
+  // Upper fade transition, overlapped into the lower band and the crown.
+  addHairPart('hair-back-upper-fade', 0.364, 0.074, 0.032, 0, 0.378, -0.166, hairMidFadeMat);
+  addHairPart('hair-left-upper-fade', 0.03, 0.064, 0.23, 0.171, 0.378, -0.04, hairMidFadeMat);
+  addHairPart('hair-right-upper-fade', 0.03, 0.064, 0.23, -0.171, 0.378, -0.04, hairMidFadeMat);
 
-  // Slightly longer Marine top stacked cleanly above y = 0.420
-  addHairPart('hair-top-base', 0.356, 0.064, 0.336, 0, 0.452, -0.008, hairMat);
-  addHairPart('hair-top-crest', 0.3, 0.028, 0.24, 0, 0.498, 0.015, hairMat);
+  // Crown overlaps the scalp and clears the forehead plane.
+  addHairPart('hair-top-base', 0.356, 0.078, 0.338, 0, 0.445, 0.001, hairMat);
+  addHairPart('hair-top-crest', 0.3, 0.028, 0.24, 0, 0.492, 0.015, hairMat);
 
-  // Facial features cleanly in front of z = +0.160 (zero coplanarity)
+  // Facial features sink into the face so their back faces are not coplanar with the head front.
   const eyeGeo = new THREE.BoxGeometry(0.044, 0.044, 0.016);
   const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
-  leftEye.position.set(0.07, 0.27, 0.168);
+  leftEye.position.set(0.07, 0.27, 0.166);
   const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-  rightEye.position.set(-0.07, 0.27, 0.168);
+  rightEye.position.set(-0.07, 0.27, 0.166);
   headGroup.add(leftEye, rightEye);
 
   const browGeo = new THREE.BoxGeometry(0.07, 0.02, 0.016);
   const leftBrow = new THREE.Mesh(browGeo, hairMat);
-  leftBrow.position.set(0.07, 0.32, 0.168);
+  leftBrow.position.set(0.07, 0.32, 0.166);
   leftBrow.userData.noSelfShadow = true;
   const rightBrow = new THREE.Mesh(browGeo, hairMat);
-  rightBrow.position.set(-0.07, 0.32, 0.168);
+  rightBrow.position.set(-0.07, 0.32, 0.166);
   rightBrow.userData.noSelfShadow = true;
   headGroup.add(leftBrow, rightBrow);
 
   const nose = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.056, 0.032), skinMat);
-  nose.position.set(0, 0.22, 0.176);
+  nose.position.set(0, 0.22, 0.174);
   headGroup.add(nose);
 
   // Distinct dark brown mustache & short chin goatee (with clear fair skin separation)
   const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.03, 0.018), facialHairMat);
   mustache.name = 'kfir-mustache';
-  mustache.position.set(0, 0.168, 0.169);
+  mustache.position.set(0, 0.168, 0.167);
   mustache.userData.noSelfShadow = true;
   headGroup.add(mustache);
 
   const goatee = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.05, 0.02), facialHairMat);
   goatee.name = 'kfir-goatee';
-  goatee.position.set(0, 0.092, 0.17);
+  goatee.position.set(0, 0.092, 0.168);
   goatee.userData.noSelfShadow = true;
   headGroup.add(goatee);
 

@@ -449,8 +449,8 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(dialogue.getCurrentLine()?.textKey).toBe('m7.npc.omer.1');
     dialogue.close();
 
-    // 3D Wolt bag prop is visible on the Staff Break Room table and reachable without LOS wall blocking
-    const tableFrontPos = new THREE.Vector3(2.2, 0, 8.2);
+    // 3D Wolt bag prop is visible on the Floor 2 staff lunch table and reachable without LOS wall blocking
+    const tableFrontPos = new THREE.Vector3(32.3, 5.8, -2.55);
     interactions.update(0.016, tableFrontPos, 0);
     expect(interactions.getActiveTarget()?.id).toBe('m7-wolt-bag');
 

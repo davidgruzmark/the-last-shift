@@ -72,6 +72,8 @@ export const WORLD_ANCHORS = {
   restaurantF2: {
     counter: anchor('restaurantF2.counter', 37.5, 5.8, -11.6, 2, 'Restaurant'),
     diningCenter: anchor('restaurantF2.diningCenter', 36.8, 5.8, -5.5, 2, 'Restaurant'),
+    staffTable: anchor('restaurantF2.staffTable', 32.3, 5.8, -1.35, 2, 'Restaurant'),
+    woltOrder: anchor('restaurantF2.woltOrder', 32.3, 5.8, -1.35, 2, 'Restaurant'),
   },
   showroom: {
     entry: anchor('showroom.entry', 13.5, 0, 2.5, 1, 'Market Hall'),
@@ -135,6 +137,7 @@ export const WORLD_ANCHORS = {
     baseF1: anchor('stair.baseF1', 46.8, 0, 23.0, 1, 'Emergency Stairwell', Math.PI),
     landing15: anchor('stair.landing15', 47.5, 2.9, 14.7, 1, 'Emergency Stairwell'),
     landing2: anchor('stair.landing2', 46.8, 5.8, 22.9, 2, 'Emergency Stairwell'),
+    giant: anchor('stair.giant', 48.35, 5.8, 23.55, 2, 'Emergency Stairwell', -Math.PI / 2),
     landing25: anchor('stair.landing25', 47.5, 8.6, 14.7, 2, 'Emergency Stairwell'),
     landing3: anchor('stair.landing3', 46.8, 11.4, 22.9, 3, 'Emergency Stairwell', -Math.PI / 2),
   },

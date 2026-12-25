@@ -10,6 +10,7 @@ import { TRANSLATIONS } from '../src/i18n/translations';
 import { PlayerController } from '../src/player/PlayerController';
 import { VehicleManager } from '../src/vehicles/VehicleManager';
 import { CollisionManager } from '../src/world/CollisionManager';
+import { DialogueManager } from '../src/npcs/DialogueManager';
 import { RoadTrafficSystem } from '../src/world/RoadTrafficSystem';
 import { resolveFloorRegion, WORLD_ANCHORS } from '../src/world/WorldAnchors';
 import { WorldManager } from '../src/world/WorldManager';
@@ -92,6 +93,9 @@ describe('Residential district, road, and Shiran home', () => {
     expect(world.root.getObjectByName('ResidentialDistrict')).toBeDefined();
     expect(world.root.getObjectByName('ShiranHome')).toBeDefined();
     expect(world.root.getObjectByName('npc-shiran')).toBeDefined();
+    expect(world.root.getObjectByName('FemaleCurlyHair')).toBeDefined();
+    const shiranHead = world.root.getObjectByName('npc-shiran')!.getObjectByName('NpcHead') as THREE.Mesh;
+    expect((shiranHead.material as THREE.MeshStandardMaterial).color.getHex()).toBe(0xb88462);
     expect(world.root.getObjectByName('home-front-door')).toBeDefined();
     expect(world.root.getObjectByName('home-pan')).toBeDefined();
     expect(world.root.getObjectByName('home-steak')).toBeDefined();
@@ -167,5 +171,47 @@ describe('Residential district, road, and Shiran home', () => {
     expect(car.position.z).toBeGreaterThan(WORLD_ANCHORS.road.lotExit.position.z);
     expect(car.position.z).toBeGreaterThanOrEqual(WORLD_ANCHORS.home.driveway.position.z - 0.4);
     expect(car.position.y).toBe(0);
+  });
+
+  it('places the Giant on the outdoor Floor 2 landing and the Wolt bag on the upstairs staff table', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision);
+    const bus = new EventBus<GameEvents>();
+    const dialogue = new DialogueManager(bus);
+    const interactions = new InteractionManager(bus, collision);
+    const handles = world.populateInteractions(interactions, dialogue, bus);
+
+    expect(world.root.getObjectByName('f2-staff-lunch-table')).toBeDefined();
+    expect(world.root.getObjectByName('f2-staff-lunch-chair')).toBeDefined();
+    expect(world.root.getObjectByName('stair-giant-chair')).toBeDefined();
+    const giant = handles.npcs.find((n) => n.id === 'npc-giant');
+    expect(giant).toBeDefined();
+    expect(giant!.isSeated()).toBe(true);
+    expect(giant!.meshGroup.getObjectByName('giant-smoke')).toBeDefined();
+    const giantHead = giant!.meshGroup.getObjectByName('NpcHead') as THREE.Mesh;
+    expect((giantHead.material as THREE.MeshStandardMaterial).color.getHex()).toBe(0xf0c9b2);
+    expect(WORLD_ANCHORS.restaurantF2.woltOrder.floor).toBe(2);
+    expect(WORLD_ANCHORS.restaurantF2.woltOrder.position.y).toBeCloseTo(5.8, 5);
+  });
+
+  it('lets road traffic leave instead of wrapping the same two cars forever', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision);
+    const traffic = new RoadTrafficSystem(world.palette, collision);
+    const start = traffic.getCars();
+    expect(start.length).toBeGreaterThanOrEqual(2);
+    const watched = start[0];
+    let leftRoad = false;
+    for (let i = 0; i < 240; i++) {
+      traffic.update(1 / 20, new THREE.Vector3(50.5, 0, 70));
+      const still = traffic.getCars().find((c) => c.id === watched.id);
+      if (!still) {
+        leftRoad = true;
+        break;
+      }
+    }
+    expect(leftRoad).toBe(true);
   });
 });

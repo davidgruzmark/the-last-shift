@@ -141,11 +141,13 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
 
     phone.endCall();
     expect(phone.getActiveCall()).toBeNull();
+    expect(phone.isOpen()).toBe(false);
 
     phone.triggerIncomingCall({ ...CALL_SCENARIOS.ikea_security, onDecline });
     phone.declineCall();
     expect(onDecline).toHaveBeenCalledTimes(1);
     expect(phone.getActiveCall()).toBeNull();
+    expect(phone.isOpen()).toBe(false);
 
     // Incoming calls must never pollute chat message lists
     expect(phone.getMessages()).toHaveLength(beforeCount);

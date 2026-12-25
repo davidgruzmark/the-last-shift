@@ -11,6 +11,8 @@ export interface GameEvents {
   'pointerlock:changed': { locked: boolean };
   'input:interact': Record<string, never>;
   'input:phone': Record<string, never>;
+  'input:phoneAnswer': Record<string, never>;
+  'input:phoneDecline': Record<string, never>;
   'input:collection': Record<string, never>;
   'input:settings': Record<string, never>;
   'input:slowmo': Record<string, never>;

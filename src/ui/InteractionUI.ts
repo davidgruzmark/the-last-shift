@@ -571,13 +571,18 @@ export class InteractionUI {
     if (!call) {
       this.callOverlayEl.classList.add('hidden');
       this.callOverlayEl.innerHTML = '';
+      this.phoneEl.classList.remove('phone-call-mode');
       return;
     }
 
     this.callOverlayEl.classList.remove('hidden');
+    this.phoneEl.classList.add('phone-call-mode');
     const isRinging = call.status === 'ringing';
     const statusLabel = isRinging ? i18n.t('call.ringing') : i18n.t('call.connected');
     const avatarChar = call.callerName.slice(0, 1).toUpperCase();
+    const hint = isRinging
+      ? `${i18n.t('call.answerHint')} · ${i18n.t('call.declineHint')}`
+      : i18n.t('call.hangupHint');
 
     this.callOverlayEl.innerHTML = `
       <div class="phone-call-card">
@@ -585,6 +590,7 @@ export class InteractionUI {
         <div class="phone-call-avatar">${escapeHtml(avatarChar)}</div>
         <div class="phone-call-caller">${escapeHtml(call.callerName)}</div>
         <div class="phone-call-sub">${escapeHtml(call.subtitle)}</div>
+        <div class="phone-call-hint">${escapeHtml(hint)}</div>
         <div class="phone-call-actions">
           ${
             isRinging

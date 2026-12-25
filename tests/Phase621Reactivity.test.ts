@@ -284,6 +284,21 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     expect(mayaRig.root.getObjectByName('FemalePonytail')).toBeDefined();
     expect(dannyRig.root.getObjectByName('FemaleTorso')).toBeUndefined();
     expect(dannyRig.root.getObjectByName('FemalePonytail')).toBeUndefined();
+
+    const dannyHead = dannyRig.root.getObjectByName('NpcHead')!;
+    const dannyHair = dannyRig.root.getObjectByName('NpcHair')!;
+    const dannyHairBack = dannyRig.root.getObjectByName('NpcHairBack')!;
+    const headFront = dannyHead.position.z + 0.15;
+    const hairFront = dannyHair.position.z + 0.161;
+    expect(hairFront).toBeGreaterThan(headFront + 0.008);
+    const headTop = dannyHead.position.y + 0.17;
+    const hairBottom = dannyHair.position.y - 0.054;
+    expect(hairBottom).toBeLessThan(headTop - 0.008);
+    const headBack = dannyHead.position.z - 0.15;
+    const hairBackFront = dannyHairBack.position.z + 0.025;
+    expect(hairBackFront).toBeGreaterThan(headBack - 0.02);
+    expect(Math.abs(hairBackFront - headBack)).toBeGreaterThan(0.004);
+    expect(dannyHair.receiveShadow).toBe(false);
   });
 
   it('4. updates Yossi, Danny, and Maya ambient dialogues dynamically as world missions resolve', () => {

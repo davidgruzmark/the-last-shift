@@ -513,6 +513,22 @@ describe('Phase 7 polish and finale defect repairs', () => {
     expect(TRANSLATIONS.he['m0.tut.sprintTouch']).toContain('RUN');
   });
 
+  it('answers ringing calls from the keyboard and hides chat during the call screen', () => {
+    const engine = fs.readFileSync(path.resolve('src/game/GameEngine.ts'), 'utf8');
+    const input = fs.readFileSync(path.resolve('src/core/InputManager.ts'), 'utf8');
+    const css = fs.readFileSync(path.resolve('src/styles/main.css'), 'utf8');
+    expect(input).toContain("event.code === 'Enter'");
+    expect(input).toContain("input:phoneAnswer");
+    expect(input).toContain("input:phoneDecline");
+    expect(engine).toContain("input:phoneAnswer");
+    expect(css).toContain('.smartphone-shell.phone-call-mode .chat-thread');
+    expect(TRANSLATIONS.en['call.answerHint']).toContain('Enter');
+    expect(TRANSLATIONS.he['call.answerHint']).toContain('Enter');
+    expect(TRANSLATIONS.he['zone.Market Hall']).toBe('האולם הסמוך לבקרה');
+    expect(TRANSLATIONS.he['m3.obj.return']).toContain('באולם הסמוך לבקרה');
+    expect(TRANSLATIONS.he['m3.obj.return']).not.toContain('שוק התצוגה');
+  });
+
   it('restores the main menu before classifying overlay state', () => {
     const src = fs.readFileSync(path.resolve('src/game/GameEngine.ts'), 'utf8');
     const sync = src.slice(src.indexOf('private syncOverlayState(): void {'), src.indexOf('private applyGraphicsQuality'));

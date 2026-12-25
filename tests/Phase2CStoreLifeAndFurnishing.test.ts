@@ -38,7 +38,11 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
     // All key NPCs and mission anchors remain unobstructed after showroom furnishing enrichment
     for (const npc of handles.npcs) {
       const ignoreIds =
-        npc.id === 'guard-avi' ? [...npc.colliderIds, 'ctrl-chair-b'] : npc.colliderIds;
+        npc.id === 'guard-avi'
+          ? [...npc.colliderIds, 'ctrl-chair-b']
+          : npc.id === 'npc-giant'
+            ? [...npc.colliderIds, 'stair-giant-chair']
+            : npc.colliderIds;
       expect(collision.isPositionClear(npc.getWorldPosition(), 0.36, 1.75, ignoreIds)).toBe(true);
     }
     const criticalAnchors = [

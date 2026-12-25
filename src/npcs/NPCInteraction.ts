@@ -20,6 +20,7 @@ export interface NpcDefinition {
   patrolPoints?: THREE.Vector3[];
   patrolSpeed?: number;
   allowControlRoomEntry?: boolean;
+  seated?: boolean;
 }
 
 export type DialogueLinesOrResolver = DialogueLine[] | (() => DialogueLine[]);
@@ -105,6 +106,9 @@ export class NPCInteraction implements Interactable {
       new THREE.Vector3(def.position.x + 0.34, def.position.y + 1.8, def.position.z + 0.34),
       false,
     );
+    if (def.seated) {
+      this.setSeated(true, def.position, def.facingYaw);
+    }
   }
 
   setNavigationDoors(doors: readonly DoorInteraction[]): void {

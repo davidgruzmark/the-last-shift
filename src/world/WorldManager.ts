@@ -44,6 +44,8 @@ export class WorldManager {
   readonly dayNight: DayNightSystem;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly collision: CollisionManager;
+  private giantSmoke: THREE.Group | null = null;
+  private giantSmokeTime = 0;
   private readonly sunOffset = new THREE.Vector3(14, 24, 16);
   private readonly storeWorld: THREE.Group;
   private readonly distantHorizon: DistantHorizonHandle;
@@ -222,6 +224,9 @@ export class WorldManager {
       const npc = new NPCInteraction(effectiveDef, this.palette, this.collision, dialogue);
       this.root.add(npc.meshGroup);
       interactions.register(npc);
+      if (effectiveDef.id === 'npc-giant') {
+        this.attachGiantSmoke(npc.meshGroup);
+      }
       return npc;
     });
 
@@ -245,6 +250,56 @@ export class WorldManager {
   update(dt: number): void {
     const updater = this.storeWorld.userData.updateEscalators as ((stepDt: number) => void) | undefined;
     updater?.(dt);
+    this.updateGiantSmoke(dt);
+  }
+
+  private attachGiantSmoke(host: THREE.Group): void {
+    const hand = host.getObjectByName('NpcRightArm') ?? host;
+    const smoke = new THREE.Group();
+    smoke.name = 'giant-smoke';
+    const cig = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.09, 6),
+      new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.7 }),
+    );
+    cig.rotation.z = Math.PI / 2;
+    cig.position.set(0.02, -0.46, 0.08);
+    const ember = new THREE.Mesh(
+      new THREE.BoxGeometry(0.018, 0.018, 0.018),
+      new THREE.MeshStandardMaterial({ color: 0xff6a2a, emissive: 0xff4a12, emissiveIntensity: 0.8 }),
+    );
+    ember.position.set(0.07, -0.46, 0.08);
+    smoke.add(cig, ember);
+    for (let i = 0; i < 4; i++) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.035, 6, 6),
+        new THREE.MeshStandardMaterial({
+          color: 0xc5c8cc,
+          transparent: true,
+          opacity: 0.38,
+          roughness: 1,
+        }),
+      );
+      puff.name = `giant-smoke-puff-${i}`;
+      puff.position.set(0.08, -0.4 + i * 0.06, 0.08);
+      smoke.add(puff);
+    }
+    hand.add(smoke);
+    this.giantSmoke = smoke;
+  }
+
+  private updateGiantSmoke(dt: number): void {
+    if (!this.giantSmoke) return;
+    this.giantSmokeTime += dt;
+    for (let i = 0; i < 4; i++) {
+      const puff = this.giantSmoke.getObjectByName(`giant-smoke-puff-${i}`);
+      if (!puff) continue;
+      const cycle = (this.giantSmokeTime * 0.55 + i * 0.22) % 1;
+      puff.position.y = -0.4 + cycle * 0.42;
+      puff.position.x = 0.08 + Math.sin(this.giantSmokeTime * 1.7 + i) * 0.03;
+      puff.scale.setScalar(0.7 + cycle * 1.1);
+      const mat = (puff as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      mat.opacity = 0.42 * (1 - cycle);
+    }
   }
 
   setTimeOfDay(mode: TimeOfDay, immediate = false): void {

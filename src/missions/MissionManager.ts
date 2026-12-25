@@ -1226,7 +1226,7 @@ export class MissionManager {
           {
             speaker: 'AVI (SECURITY)',
             speakerKey: 'speaker.AVI (SECURITY)',
-            text: "Cameras are green across all three floors, Kfir. Grab your Wolt bag in the break room—and don't leave the fries unattended!",
+            text: "Cameras are green across all three floors, Kfir. Grab your Wolt bag at the staff table upstairs—and don't leave the fries unattended!",
             textKey: 'm7.npc.avi.1',
           },
         ],
@@ -1237,7 +1237,7 @@ export class MissionManager {
           {
             speaker: 'OMER (SECURITY)',
             speakerKey: 'speaker.OMER (SECURITY)',
-            text: "I swear I didn't touch the break-room table, bro... though it sure smelled like shawarma in here twenty minutes ago.",
+            text: "I swear I didn't touch the staff table upstairs, bro... though it sure smelled like shawarma around here twenty minutes ago.",
             textKey: 'm7.npc.omer.1',
           },
         ],

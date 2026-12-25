@@ -1057,6 +1057,19 @@ export class GameEngine {
       this.phone.toggle();
     });
 
+    this.eventBus.on('input:phoneAnswer', () => {
+      const call = this.phone.getActiveCall();
+      if (!call) return;
+      if (call.status === 'ringing') this.phone.answerCall();
+      else this.phone.endCall();
+    });
+
+    this.eventBus.on('input:phoneDecline', () => {
+      if (this.phone.getActiveCall()?.status === 'ringing') {
+        this.phone.declineCall();
+      }
+    });
+
     this.eventBus.on('input:collection', () => {
       if (
         this.dialogue.isActive() ||

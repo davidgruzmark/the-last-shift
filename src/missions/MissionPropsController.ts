@@ -723,7 +723,7 @@ export class MissionPropsController {
       },
     });
 
-    // --- M07 Lunch Break: Stolen Wolt Order prop on Staff Break Room table (y = 0.76 tabletop) ---
+    // --- M07 Lunch Break: Stolen Wolt Order on the Floor 2 staff lunch table ---
     const woltStage = new THREE.Group();
     const woltGroup = new THREE.Group();
     woltGroup.position.y = 0.76;
@@ -810,12 +810,12 @@ export class MissionPropsController {
     this.m7WoltBagProp = new SimpleMissionProp({
       id: 'm7-wolt-bag',
       type: 'interact',
-      position: WORLD_ANCHORS.staffBreakRoom.woltOrder.position,
-      floor: WORLD_ANCHORS.staffBreakRoom.woltOrder.floor,
+      position: WORLD_ANCHORS.restaurantF2.woltOrder.position,
+      floor: WORLD_ANCHORS.restaurantF2.woltOrder.floor,
       promptText: 'PRESS E TO CHECK YOUR WOLT ORDER',
       radius: 2.9,
       ringY: 0.775,
-      colliderIds: ['staff-break-table'],
+      colliderIds: ['f2-staff-lunch-table'],
       mesh: woltStage,
       isEligible: () => {
         const objId = this.missions.getActiveObjective()?.id;

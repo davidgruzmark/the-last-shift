@@ -339,13 +339,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'MOR',
               speakerKey: 'speaker.MOR',
-              text: 'Bro, some guy in a loud blazer was just over by the MALM bed checking an empty green watch box and muttering about being starving.',
+              text: 'Bro, some guy in a loud blazer was hanging by the MALM bed with an empty green watch box, muttering that he was starving. I thought he was just looking for lunch.',
               textKey: 'm3.mor.1',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Empty green watch box at the MALM bed—that has to be the Daytona trail. Good eye, Mor.',
+              text: 'Empty green box by the MALM bed, and he was starving? That sounds like the Daytona. Thanks, Mor.',
               textKey: 'm3.mor.2',
             },
           ],
@@ -353,13 +353,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'DANNY (SHOWROOM)',
               speakerKey: 'speaker.DANNY (SHOWROOM)',
-              text: 'Management is freaking out—a solid 18k gold Rolex Daytona left near the MALM bed display just vanished!',
+              text: 'Kfir, thank god you are here. I keep staring at this empty case like the watch is going to come back. A customer left a gold Rolex by the MALM bed, and now it is gone. Management has been on me nonstop.',
               textKey: 'm3.danny.1',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'A gold Rolex Daytona?! Checking the MALM bedroom display and questioning the floor now.',
+              text: 'A Daytona? Okay. I will start at that bedroom display. If someone else saw anything, I will come find you.',
               textKey: 'm3.danny.2',
             },
           ],
@@ -367,13 +367,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'MAYA (LIVING ROOM)',
               speakerKey: 'speaker.MAYA (LIVING ROOM)',
-              text: 'Someone hurried past the Living Room clutching an empty gold-trimmed watch box from the MALM bed display. They looked hungry!',
+              text: 'Danny already told you? Then yes. Someone hurried past the living room with that empty MALM watch box, and he looked really hungry.',
               textKey: 'm3.maya.1',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'An empty Daytona case near the MALM bed, and whoever grabbed it was hungry? Worth checking that box.',
+              text: 'Got it. Gold Rolex, MALM, and he looked hungry. I will check that box.',
               textKey: 'm3.maya.2',
             },
           ],
@@ -381,13 +381,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'YOSSI (WAREHOUSE)',
               speakerKey: 'speaker.YOSSI (WAREHOUSE)',
-              text: 'Nobody carried a gold Rolex back here in the Warehouse. Check the MALM bedroom display upstairs!',
+              text: 'A gold Rolex? No. Nothing like that came through my warehouse. If it vanished upstairs, I would start at the MALM display.',
               textKey: 'm3.yossi.1',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Rules out the Warehouse—heading to the bedroom display.',
+              text: 'Thanks. Warehouse looks clean, so I am heading up to the bedroom display.',
               textKey: 'm3.yossi.2',
             },
           ],
@@ -399,13 +399,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
                   {
                     speaker: 'DANNY (SHOWROOM)',
                     speakerKey: 'speaker.DANNY (SHOWROOM)',
-                    text: 'Yes! An 18k gold Rolex Daytona was near the MALM bed display before it vanished! If Maya saw someone hungry hurrying off with the case, inspect MALM immediately!',
+                    text: 'Maya saw him too? Alright, then I am not imagining it. Empty case, someone rushing off, and he looked starving. Please check MALM before this gets worse.',
                     textKey: 'm3.dannyAfterMaya.1',
                   },
                   {
                     speaker: 'KFIR',
                     speakerKey: 'speaker.KFIR',
-                    text: 'Two independent sightings pointing right to the MALM bedroom display. Inspecting it now.',
+                    text: 'Yeah. I am going there now. You stay on the floor, okay?',
                     textKey: 'm3.dannyAfterMaya.2',
                   },
                 ]
@@ -413,13 +413,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
                   {
                     speaker: 'DANNY (SHOWROOM)',
                     speakerKey: 'speaker.DANNY (SHOWROOM)',
-                    text: 'Management is freaking out—a solid 18k gold Rolex Daytona left near the MALM bed display just vanished!',
+                    text: 'Kfir, thank god you are here. I keep staring at this empty case like the watch is going to come back. A customer left a gold Rolex by the MALM bed, and now it is gone. Management has been on me nonstop.',
                     textKey: 'm3.danny.1',
                   },
                   {
                     speaker: 'KFIR',
                     speakerKey: 'speaker.KFIR',
-                    text: 'A gold Rolex Daytona?! Checking the MALM bedroom display and questioning the floor now.',
+                    text: 'A Daytona? Okay. I will start at that bedroom display. If someone else saw anything, I will come find you.',
                     textKey: 'm3.danny.2',
                   },
                 ],
@@ -429,13 +429,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
                   {
                     speaker: 'MAYA (LIVING ROOM)',
                     speakerKey: 'speaker.MAYA (LIVING ROOM)',
-                    text: 'Matches what Danny told you—I saw someone hurrying past the Living Room with the empty watch box from the MALM bed display. They looked hungry!',
+                    text: 'Danny already told you? Then yes. Someone hurried past the living room with that empty MALM watch box, and he looked really hungry.',
                     textKey: 'm3.maya.1',
                   },
                   {
                     speaker: 'KFIR',
                     speakerKey: 'speaker.KFIR',
-                    text: 'So Danny reported a gold Rolex missing near the MALM bed, and whoever took it looked hungry? Checking that box.',
+                    text: 'Got it. Gold Rolex, MALM, and he looked hungry. I will check that box.',
                     textKey: 'm3.maya.2',
                   },
                 ]
@@ -443,13 +443,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
                   {
                     speaker: 'MAYA (LIVING ROOM)',
                     speakerKey: 'speaker.MAYA (LIVING ROOM)',
-                    text: 'I saw someone hurrying past the Living Room with an empty luxury watch box from the MALM bed display. They looked hungry!',
+                    text: 'I did not want to make a scene, but someone rushed past the living room with an empty watch box from the MALM bed. He looked starving.',
                     textKey: 'm3.mayaBeforeDanny.1',
                   },
                   {
                     speaker: 'KFIR',
                     speakerKey: 'speaker.KFIR',
-                    text: 'An empty watch box near the MALM bed, and whoever took it was hungry? Worth inspecting that display—and checking with Danny too.',
+                    text: 'An empty box, and he looked hungry? I will check that display, and I will ask Danny too.',
                     textKey: 'm3.mayaBeforeDanny.2',
                   },
                 ],
@@ -490,7 +490,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm3-return-watch',
         type: 'talk_npc',
-        title: 'Return the gold Rolex Daytona to Danny in Market Hall',
+        title: 'Return the gold Rolex Daytona to Danny in the hall by Control',
         titleKey: 'm3.obj.return',
         targetIds: ['employee-danny'],
         floor: WORLD_ANCHORS.showroom.danny.floor,
@@ -502,13 +502,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'DANNY (SHOWROOM)',
               speakerKey: 'speaker.DANNY (SHOWROOM)',
-              text: 'You recovered the 18k gold Rolex Daytona! It was sitting beside the Restaurant meatball counter the whole time?!',
+              text: 'You found it? By the meatball counter? I was already practicing the speech I would give management.',
               textKey: 'm3.return.1',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'All that panic... and the VIP left his gold Daytona by the lingonberry jam. Heading back to the Control Room to lock it in the security safe.',
+              text: 'The VIP left it next to the jam. I will lock it in the safe.',
               textKey: 'm3.return.2',
             },
           ],
@@ -907,7 +907,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     openingPhoneMessage: {
       sender: 'AVI (SECURITY)',
       senderKey: 'speaker.AVI (SECURITY)',
-      text: 'Avi here—store feeds are quiet. Clock your break back in the Control Room and go eat your Wolt order in the Staff Break Room before it goes cold.',
+      text: 'Avi here—store feeds are quiet. Clock your break back in the Control Room and go eat your Wolt order at the staff table upstairs before it goes cold.',
       textKey: 'm7.phone',
     },
     objectives: [
@@ -928,13 +928,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'AVI (SECURITY)',
               speakerKey: 'speaker.AVI (SECURITY)',
-              text: 'All calm on the screens, Kfir. You earned your break—your Wolt bag is waiting on the table in the Staff Break Room next door.',
+              text: 'All calm on the screens, Kfir. You earned your break—your Wolt bag is waiting on the staff table upstairs in the restaurant.',
               textKey: 'm7.ctrlDone.1',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Music to my ears. Walking straight through the break-room door before someone eyes my fries.',
+              text: 'Music to my ears. Heading upstairs before someone eyes my fries.',
               textKey: 'm7.ctrlDone.2',
             },
           ],
@@ -943,13 +943,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm7-check-wolt',
         type: 'interact',
-        title: 'Check your Wolt lunch order in the Staff Break Room ([E])',
+        title: 'Check your Wolt lunch order at the Floor 2 staff table ([E])',
         titleKey: 'm7.obj.wolt',
         phaseTitle: 'LUNCH BREAK',
         phaseTitleKey: 'm7.phase.lunch',
         targetId: 'm7-wolt-bag',
-        targetPos: WORLD_ANCHORS.staffBreakRoom.woltOrder.position.clone(),
-        floor: 1,
+        targetPos: WORLD_ANCHORS.restaurantF2.woltOrder.position.clone(),
+        floor: 2,
         completionDialogue: {
           speaker: 'KFIR',
           speakerKey: 'speaker.KFIR',
@@ -963,13 +963,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Somebody demolished half my shawarma and licked the garlic dip clean. Unbelievable—not even safe in our own break room.',
+              text: 'Somebody demolished half my shawarma and licked the garlic dip clean. Unbelievable—not even safe at the staff table upstairs.',
               textKey: 'm7.wolt.2',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Fine. No way I am finishing this shift hungry—I will head upstairs to the Floor 2 IKEA Restaurant and grab something hot.',
+              text: 'Fine. No way I am finishing this shift hungry—I will grab something hot at the restaurant counter.',
               textKey: 'm7.wolt.3',
             },
           ],

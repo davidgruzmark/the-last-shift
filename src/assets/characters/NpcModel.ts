@@ -15,7 +15,7 @@ export interface NpcVisualConfig {
   pantsColor?: number;
   casual?: boolean;
   variant?: 'default' | 'female';
-  hairStyle?: 'short' | 'ponytail' | 'highFade';
+  hairStyle?: 'short' | 'ponytail' | 'highFade' | 'curly';
   beardColor?: number;
   beardAccentColor?: number;
   beardStyle?: 'full' | 'light';
@@ -102,6 +102,7 @@ export function createNpcModel(
 
   const buildArm = (x: number, sleeveW: number, armW: number): THREE.Group => {
     const armPivot = new THREE.Group();
+    armPivot.name = x >= 0 ? 'NpcLeftArm' : 'NpcRightArm';
     armPivot.position.set(x * wScale, 0.44 * hScale, 0);
     const scaledSleeveW = sleeveW * wScale;
     const scaledArmW = armW * Math.sqrt(wScale);
@@ -150,14 +151,17 @@ export function createNpcModel(
     rightArm = buildArm(-0.255, 0.105, 0.085);
 
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.32, 0.28), skinMat);
+    head.name = 'NpcHead';
     head.position.y = 0.15;
     const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.04, 0.02), eyeMat);
     eyeL.position.set(0.06, 0.17, 0.142);
     const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.04, 0.02), eyeMat);
     eyeR.position.set(-0.06, 0.17, 0.142);
     const browL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.018), hairMat);
+    browL.name = 'NpcBrow';
     browL.position.set(0.06, 0.215, 0.143);
     const browR = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.018), hairMat);
+    browR.name = 'NpcBrow';
     browR.position.set(-0.06, 0.215, 0.143);
     const lipAccent = new THREE.Mesh(
       new THREE.BoxGeometry(0.075, 0.022, 0.018),
@@ -165,19 +169,38 @@ export function createNpcModel(
     );
     lipAccent.position.set(0, 0.075, 0.142);
 
-    const hairCrown = new THREE.Mesh(new THREE.BoxGeometry(0.325, 0.11, 0.305), hairMat);
-    hairCrown.position.set(0, 0.335, -0.01);
-    const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.075), hairMat);
-    hairBack.position.set(0, 0.16, -0.14);
+    // Hair covers the crown and sits proud of the head faces so the hairline cannot z-fight.
+    const hairCrown = new THREE.Mesh(new THREE.BoxGeometry(0.316, 0.1, 0.3), hairMat);
+    hairCrown.name = 'NpcHair';
+    hairCrown.position.set(0, 0.328, 0.004);
+    const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.304, 0.26, 0.05), hairMat);
+    hairBack.name = 'NpcHairBack';
+    hairBack.position.set(0, 0.16, -0.178);
     headGroup.add(head, eyeL, eyeR, browL, browR, lipAccent, hairCrown, hairBack);
 
-    [-0.145, 0.145].forEach((x) => {
-      const sideLock = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.22, 0.11), hairMat);
-      sideLock.position.set(x, 0.17, -0.04);
+    [-0.166, 0.166].forEach((x) => {
+      const sideLock = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.2, 0.1), hairMat);
+      sideLock.name = 'NpcHairSide';
+      sideLock.position.set(x, 0.17, -0.05);
       headGroup.add(sideLock);
     });
 
-    if (hairStyle === 'ponytail') {
+    if (hairStyle === 'curly') {
+      const curls: Array<[number, number, number, number, number, number]> = [
+        [0.0, 0.4, -0.02, 0.2, 0.1, 0.18],
+        [0.12, 0.34, -0.04, 0.1, 0.12, 0.14],
+        [-0.12, 0.34, -0.04, 0.1, 0.12, 0.14],
+        [0.08, 0.3, -0.14, 0.1, 0.12, 0.1],
+        [-0.08, 0.3, -0.14, 0.1, 0.12, 0.1],
+        [0.0, 0.28, -0.18, 0.16, 0.14, 0.08],
+      ];
+      for (const [x, y, z, w, h, d] of curls) {
+        const curl = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), hairMat);
+        curl.name = 'FemaleCurlyHair';
+        curl.position.set(x, y, z);
+        headGroup.add(curl);
+      }
+    } else if (hairStyle === 'ponytail') {
       const hairTie = new THREE.Mesh(
         new THREE.BoxGeometry(0.11, 0.055, 0.06),
         palette.ikeaBlue,
@@ -247,25 +270,28 @@ export function createNpcModel(
       new THREE.BoxGeometry(0.32 * headScale, 0.34 * headScale, 0.3 * headScale),
       skinMat,
     );
+    head.name = 'NpcHead';
     head.position.y = 0.17 * headScale;
     const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), eyeMat);
     eyeL.position.set(0.065 * headScale, 0.19 * headScale, 0.152 * headScale);
     const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), eyeMat);
     eyeR.position.set(-0.065 * headScale, 0.19 * headScale, 0.152 * headScale);
     const browL = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.017, 0.018), hairMat);
+    browL.name = 'NpcBrow';
     browL.position.set(0.065 * headScale, 0.235 * headScale, 0.153 * headScale);
     const browR = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.017, 0.018), hairMat);
+    browR.name = 'NpcBrow';
     browR.position.set(-0.065 * headScale, 0.235 * headScale, 0.153 * headScale);
     headGroup.add(head, eyeL, eyeR, browL, browR);
 
     if (hairStyle === 'highFade') {
-      // Short normal top crop with clean high-fade tapered sides & nape
+      // Short top crop sits proud of the scalp; fade pieces overlap the head instead of sharing its faces.
       const topCrop = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32 * headScale, 0.08 * headScale, 0.3 * headScale),
+        new THREE.BoxGeometry(0.336 * headScale, 0.078 * headScale, 0.318 * headScale),
         hairMat,
       );
       topCrop.name = 'NpcHighFadeTop';
-      topCrop.position.set(0, 0.365 * headScale, -0.005 * headScale);
+      topCrop.position.set(0, 0.352 * headScale, 0.004 * headScale);
 
       const fadeColor = new THREE.Color(config.skinColor ?? 0xe8be9e).lerp(
         new THREE.Color(config.hairColor ?? 0x1a191d),
@@ -273,32 +299,37 @@ export function createNpcModel(
       );
       const fadeMat = mat(fadeColor.getHex(), 0.9);
       const fadeBack = new THREE.Mesh(
-        new THREE.BoxGeometry(0.325 * headScale, 0.065 * headScale, 0.04 * headScale),
+        new THREE.BoxGeometry(0.3 * headScale, 0.065 * headScale, 0.04 * headScale),
         fadeMat,
       );
       fadeBack.name = 'NpcHighFadeSides';
-      fadeBack.position.set(0, 0.305 * headScale, -0.145 * headScale);
+      fadeBack.position.set(0, 0.302 * headScale, -0.162 * headScale);
 
       const fadeLeft = new THREE.Mesh(
-        new THREE.BoxGeometry(0.022 * headScale, 0.06 * headScale, 0.22 * headScale),
+        new THREE.BoxGeometry(0.028 * headScale, 0.06 * headScale, 0.22 * headScale),
         fadeMat,
       );
-      fadeLeft.position.set(0.16 * headScale, 0.31 * headScale, -0.025 * headScale);
+      fadeLeft.name = 'NpcHighFadeSide';
+      fadeLeft.position.set(0.162 * headScale, 0.304 * headScale, -0.025 * headScale);
       const fadeRight = fadeLeft.clone();
-      fadeRight.position.x = -0.16 * headScale;
+      fadeRight.name = 'NpcHighFadeSide';
+      fadeRight.position.x = -0.162 * headScale;
 
       headGroup.add(topCrop, fadeBack, fadeLeft, fadeRight);
     } else {
       const hair = new THREE.Mesh(
-        new THREE.BoxGeometry(0.34 * headScale, 0.11 * headScale, 0.32 * headScale),
+        new THREE.BoxGeometry(0.336 * headScale, 0.108 * headScale, 0.322 * headScale),
         hairMat,
       );
-      hair.position.set(0, 0.36 * headScale, -0.01 * headScale);
+      hair.name = 'NpcHair';
+      // Front, sides, and back clear the head faces; the bottom overlaps the crown.
+      hair.position.set(0, 0.356 * headScale, 0.004 * headScale);
       const hairBack = new THREE.Mesh(
-        new THREE.BoxGeometry(0.34 * headScale, 0.18 * headScale, 0.06 * headScale),
+        new THREE.BoxGeometry(0.324 * headScale, 0.15 * headScale, 0.05 * headScale),
         hairMat,
       );
-      hairBack.position.set(0, 0.24 * headScale, -0.14 * headScale);
+      hairBack.name = 'NpcHairBack';
+      hairBack.position.set(0, 0.24 * headScale, -0.168 * headScale);
       headGroup.add(hair, hairBack);
     }
 
@@ -396,7 +427,8 @@ export function createNpcModel(
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
       obj.castShadow = true;
-      obj.receiveShadow = true;
+      const hairLike = /Hair|Fade|Ponytail|Brow|Kippah/.test(obj.name) || obj.parent?.name === 'NpcBeard';
+      obj.receiveShadow = !hairLike;
     }
   });
 

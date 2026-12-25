@@ -8,6 +8,7 @@ export class SoundEffects {
   private muted = false;
   private engineOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
+  private engineFilter: BiquadFilterNode | null = null;
   private ambienceSrc: AudioBufferSourceNode | null = null;
   private ambienceGain: GainNode | null = null;
   private ambienceKind: 'none' | 'store' | 'warehouse' | 'stairs' = 'none';
@@ -182,20 +183,26 @@ export class SoundEffects {
       if (this.engineGain) this.engineGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
       return;
     }
-    if (!this.engineOsc || !this.engineGain) {
+    if (!this.engineOsc || !this.engineGain || !this.engineFilter) {
       this.engineOsc = ctx.createOscillator();
       this.engineGain = ctx.createGain();
-      this.engineOsc.type = 'sawtooth';
-      this.engineOsc.frequency.setValueAtTime(70, ctx.currentTime);
+      this.engineFilter = ctx.createBiquadFilter();
+      this.engineOsc.type = 'triangle';
+      this.engineOsc.frequency.setValueAtTime(48, ctx.currentTime);
+      this.engineFilter.type = 'lowpass';
+      this.engineFilter.frequency.setValueAtTime(220, ctx.currentTime);
+      this.engineFilter.Q.setValueAtTime(0.7, ctx.currentTime);
       this.engineGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      this.engineOsc.connect(this.engineGain);
+      this.engineOsc.connect(this.engineFilter);
+      this.engineFilter.connect(this.engineGain);
       this.engineGain.connect(ctx.destination);
       this.engineOsc.start();
     }
-    const freq = 62 + Math.min(90, Math.abs(speed) * 4.2);
-    this.engineOsc.frequency.setTargetAtTime(freq, ctx.currentTime, 0.08);
-    const peak = this.muted ? 0.0001 : 0.028 * this.volume;
-    this.engineGain.gain.setTargetAtTime(peak, ctx.currentTime, 0.06);
+    const freq = 46 + Math.min(38, Math.abs(speed) * 1.8);
+    this.engineOsc.frequency.setTargetAtTime(freq, ctx.currentTime, 0.12);
+    this.engineFilter.frequency.setTargetAtTime(180 + Math.min(90, Math.abs(speed) * 4), ctx.currentTime, 0.12);
+    const peak = this.muted ? 0.0001 : 0.016 * this.volume;
+    this.engineGain.gain.setTargetAtTime(peak, ctx.currentTime, 0.08);
   }
 
   setAmbience(kind: 'none' | 'store' | 'warehouse' | 'stairs'): void {
@@ -267,7 +274,7 @@ export class SoundEffects {
     if (!this.ctx) return;
     const silent = this.muted || this.volume <= 0;
     if (this.engineGain && this.engineOsc) {
-      const peak = silent ? 0.0001 : 0.028 * this.volume;
+      const peak = silent ? 0.0001 : 0.016 * this.volume;
       this.engineGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.05);
     }
     if (this.ambienceGain) {

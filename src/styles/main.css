@@ -1736,11 +1736,27 @@ body {
   border-color: var(--ikea-yellow);
 }
 
+.smartphone-shell.phone-call-mode .chat-app-header,
+.smartphone-shell.phone-call-mode .phone-thread-tabs,
+.smartphone-shell.phone-call-mode .chat-thread,
+.smartphone-shell.phone-call-mode .chat-composer {
+  display: none;
+}
+
 .phone-call-overlay {
   padding: 10px;
   background: linear-gradient(180deg, rgba(16, 30, 56, 0.96), rgba(9, 14, 26, 0.98));
   border-bottom: 1px solid rgba(255, 218, 26, 0.35);
   flex-shrink: 0;
+}
+
+.smartphone-shell.phone-call-mode .phone-call-overlay {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: none;
+  padding: 18px 12px 24px;
 }
 
 .phone-call-card {
@@ -1786,6 +1802,13 @@ body {
   font-size: 11px;
   line-height: 1.35;
   color: var(--text-muted);
+}
+
+.phone-call-hint {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ikea-yellow);
+  font-weight: 700;
 }
 
 .phone-call-actions {

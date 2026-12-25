@@ -216,6 +216,15 @@ export class InputManager {
     if (event.code === 'KeyP' && isFreshPress) {
       this.eventBus.emit('input:phone', {});
     }
+    const typingTarget =
+      event.target instanceof HTMLElement &&
+      (event.target.closest('input, textarea, select') !== null || event.target.isContentEditable);
+    if (!typingTarget && event.code === 'Enter' && isFreshPress) {
+      this.eventBus.emit('input:phoneAnswer', {});
+    }
+    if (!typingTarget && event.code === 'Backspace' && isFreshPress) {
+      this.eventBus.emit('input:phoneDecline', {});
+    }
     if (event.code === 'KeyC' && isFreshPress) {
       this.eventBus.emit('input:collection', {});
     }
