@@ -77,6 +77,7 @@ export class MissionManager {
   private m0ConfrontedOutOfOrder = false;
   private m8ConfrontedOutOfOrder = false;
   private m10InStall = false;
+  private m7CutsceneDialogueDelivered = false;
 
   constructor(
     missions: readonly MissionDefinition[],
@@ -1214,6 +1215,11 @@ export class MissionManager {
       return;
     }
 
+    if (obj.id === 'm7-check-wolt') {
+      this.m7CutsceneDialogueDelivered = true;
+      this.eventBus.emit('mission:scriptEvent', { eventId: 'm7_wolt_bag_cutscene' });
+    }
+
     if (obj.id === 'm9-hang-up' && !this.phone.getActiveCall()) {
       this.triggerLastShiftManagerCall();
     }
@@ -1328,7 +1334,7 @@ export class MissionManager {
     }
   }
 
-  private completeCurrentObjective(): void {
+  completeCurrentObjective(): void {
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
     if (!mission || !obj || this.status !== 'active' || this.deferredAction) return;
@@ -1367,6 +1373,11 @@ export class MissionManager {
     };
 
     if (obj.completionDialogue) {
+      if (this.m7CutsceneDialogueDelivered && obj.id === 'm7-check-wolt') {
+        this.m7CutsceneDialogueDelivered = false;
+        advanceOrFinish();
+        return;
+      }
       // Wait for story dialogue to finish cleanly before advancing/showing completion modal
       this.deferredAction = advanceOrFinish;
       let lines = obj.completionDialogue.lines;

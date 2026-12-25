@@ -943,10 +943,17 @@ export class GameEngine {
       this.missionProps.handleScriptEvent(eventId);
       this.parkingIntroSystem.handleScriptEvent(eventId);
       if (eventId === 'm7_wolt_bag_cutscene') {
-        this.cinematicController.startLunchDiscoveryCutscene({
-          position: WORLD_ANCHORS.floor3.woltOrder.position,
-          facingYaw: 0,
-        });
+        this.cinematicController.startLunchDiscoveryCutscene(
+          {
+            position: WORLD_ANCHORS.floor3.woltOrder.position,
+            facingYaw: 0,
+          },
+          () => {
+            if (this.missionManager.getActiveObjective()?.id === 'm7-check-wolt') {
+              this.missionManager.completeCurrentObjective();
+            }
+          },
+        );
       }
       if (eventId === 'm9_start_ending') {
         if (!this.sessionActive) return;

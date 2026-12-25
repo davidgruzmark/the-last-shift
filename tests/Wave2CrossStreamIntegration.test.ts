@@ -248,6 +248,73 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
       cinematic.stopAll();
       expect(cinematic.isCutsceneActive()).toBe(false);
     });
+
+    it('triggers Wolt cutscene right from the moment Kfir chooses to go on lunch break in M07 (completing m7-return-control), plays discovery sequence, and advances to steak objective', () => {
+      let cutsceneStarted = false;
+      bus.on('mission:scriptEvent', ({ eventId }) => {
+        if (eventId === 'm7_wolt_bag_cutscene') {
+          cutsceneStarted = true;
+          cinematic.startLunchDiscoveryCutscene(
+            {
+              position: WORLD_ANCHORS.floor3.woltOrder.position,
+              facingYaw: 0,
+            },
+            () => {
+              mm.completeCurrentObjective();
+            },
+          );
+        }
+      });
+
+      mm.startCampaign(4);
+      expect(mm.getActiveMission()?.id).toBe('mission-07');
+      expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
+
+      // Kfir reaches Control Room to start his lunch break
+      mm.update(0.016, WORLD_ANCHORS.controlRoom.spawn.position, {
+        committedFloor: 1,
+        onTransition: false,
+        lastGroundedPos: WORLD_ANCHORS.controlRoom.spawn.position,
+        lastGroundedFloor: 1,
+        supportingSurfaceId: null,
+      });
+
+      // Dialogue with Avi plays (Avi says take break upstairs, Kfir says heading upstairs)
+      expect(dialogue.isActive()).toBe(true);
+      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.ctrlDone.1');
+      dialogue.advance();
+      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.ctrlDone.2');
+      dialogue.advance();
+
+      // Right when dialogue ends and Kfir chooses to go on lunch break:
+      // The Wolt discovery cutscene triggers immediately!
+      expect(cutsceneStarted).toBe(true);
+      expect(cinematic.isCutsceneActive()).toBe(true);
+      expect(cinematic.getCutscenePhase()).toBe('arrive');
+
+      // Step through cutscene: arrive -> bag_closeup -> reaction dialogue
+      cinematic.update(1.6);
+      expect(cinematic.getCutscenePhase()).toBe('bag_closeup');
+
+      cinematic.update(1.9);
+      expect(cinematic.getCutscenePhase()).toBe('reaction');
+      expect(dialogue.isActive()).toBe(true);
+      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.1');
+
+      // Advance dialogue lines
+      cinematic.skipOrAdvance();
+      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.2');
+      cinematic.skipOrAdvance();
+      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.3');
+      cinematic.skipOrAdvance();
+
+      // Cutscene completes
+      cinematic.update(0.5);
+      expect(cinematic.isCutsceneActive()).toBe(false);
+
+      // Objective has automatically advanced to cooking the steak in the restaurant!
+      expect(mm.getActiveObjective()?.id).toBe('m7-reach-kitchen');
+    });
   });
 
   describe('3. Steak Gating + Sitting + Steak Completion Eating Cutscene', () => {
