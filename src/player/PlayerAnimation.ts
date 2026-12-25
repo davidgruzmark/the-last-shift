@@ -149,6 +149,58 @@ export class PlayerAnimation {
       return;
     }
 
+    if (state === 'sit') {
+      this.cycleTime += dt * 1.8;
+      const breath = Math.sin(this.cycleTime) * 0.01;
+      this.rig.hips.position.y = damp(this.rig.hips.position.y, 0.54 + breath, blend, dt);
+      this.rig.torso.rotation.x = damp(this.rig.torso.rotation.x, 0.04, blend, dt);
+      this.rig.headGroup.rotation.x = damp(this.rig.headGroup.rotation.x, 0.04, blend, dt);
+
+      // 90-degree bend at hips/knees matching NPCInteraction seated geometry
+      this.rig.leftLeg.rotation.x = damp(this.rig.leftLeg.rotation.x, -1.22, blend, dt);
+      this.rig.rightLeg.rotation.x = damp(this.rig.rightLeg.rotation.x, -1.22, blend, dt);
+
+      if (weaponOverlay?.drawn) {
+        this.applyWeaponUpperBody(dt, weaponOverlay);
+      } else {
+        this.rig.leftArm.rotation.x = damp(this.rig.leftArm.rotation.x, -0.82, blend, dt);
+        this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, -0.82, blend, dt);
+        this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, 0.16, blend, dt);
+        this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -0.16, blend, dt);
+      }
+      return;
+    }
+
+    if (state === 'eat') {
+      this.cycleTime += dt * 2.2;
+      const chew = Math.sin(this.cycleTime * 2.0);
+      const forkMotion = Math.sin(this.cycleTime);
+
+      this.rig.hips.position.y = damp(this.rig.hips.position.y, 0.54, blend, dt);
+      this.rig.torso.rotation.x = damp(this.rig.torso.rotation.x, 0.08, blend, dt);
+      this.rig.headGroup.rotation.x = damp(
+        this.rig.headGroup.rotation.x,
+        0.08 + chew * 0.03,
+        blend,
+        dt,
+      );
+
+      // Seated bend at hips/knees
+      this.rig.leftLeg.rotation.x = damp(this.rig.leftLeg.rotation.x, -1.22, blend, dt);
+      this.rig.rightLeg.rotation.x = damp(this.rig.rightLeg.rotation.x, -1.22, blend, dt);
+
+      // Left arm resting comfortably on table near plate
+      this.rig.leftArm.rotation.x = damp(this.rig.leftArm.rotation.x, -0.85, blend, dt);
+      this.rig.leftArm.rotation.z = damp(this.rig.leftArm.rotation.z, 0.22, blend, dt);
+
+      // Right arm: gentle fork-to-mouth eating motion
+      const eatArmPitch = -1.18 + forkMotion * 0.32;
+      const eatArmInward = 0.12 + Math.max(0, forkMotion) * 0.18;
+      this.rig.rightArm.rotation.x = damp(this.rig.rightArm.rotation.x, eatArmPitch, 20, dt);
+      this.rig.rightArm.rotation.z = damp(this.rig.rightArm.rotation.z, -eatArmInward, 20, dt);
+      return;
+    }
+
     // Distance-locked stride cycle: advances exactly with resolved ground travel
     const gait = GAIT_CONFIGS[state];
     this.cycleTime += (horizontalSpeed * dt * Math.PI) / gait.strideLength;

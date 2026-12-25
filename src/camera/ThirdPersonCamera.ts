@@ -184,7 +184,19 @@ export class ThirdPersonCamera {
   /** Places the camera for a scripted cinematic shot and resets follow smoothing afterward. */
   applyCinematic(position: THREE.Vector3, lookAt: THREE.Vector3): void {
     this.camera.position.copy(position);
+    this.smoothedPivot.copy(lookAt);
     this.camera.lookAt(lookAt);
+    this.initialized = false;
+  }
+
+  /**
+   * Smoothly interpolates the camera toward a cinematic shot position and target.
+   */
+  smoothCinematic(dt: number, position: THREE.Vector3, lookAt: THREE.Vector3, speed = 12): void {
+    const blend = 1 - Math.exp(-speed * Math.max(0.001, dt));
+    this.camera.position.lerp(position, blend);
+    this.smoothedPivot.lerp(lookAt, blend);
+    this.camera.lookAt(this.smoothedPivot);
     this.initialized = false;
   }
 

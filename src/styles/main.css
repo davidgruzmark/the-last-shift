@@ -474,10 +474,59 @@ body {
   color: var(--text-primary);
 }
 
+.dialogue-auto-advance-bar {
+  width: 100%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.dialogue-auto-advance-fill {
+  width: 0%;
+  height: 100%;
+  background: var(--ikea-yellow, #ffda1a);
+  border-radius: 2px;
+  transition: width 0.08s linear;
+}
+
 .dialogue-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.cinematic-letterbox {
+  position: fixed;
+  left: 0;
+  right: 0;
+  background: #000000;
+  z-index: 26;
+  pointer-events: none;
+  transition: transform 0.35s ease, opacity 0.35s ease;
+}
+
+.cinematic-letterbox-top {
+  top: 0;
+  height: clamp(32px, 5.5vh, 60px);
+  transform: translateY(0);
+}
+
+.cinematic-letterbox-bottom {
+  bottom: 0;
+  height: clamp(32px, 5.5vh, 60px);
+  transform: translateY(0);
+}
+
+.cinematic-letterbox-top.hidden {
+  transform: translateY(-100%);
+  opacity: 0;
+}
+
+.cinematic-letterbox-bottom.hidden {
+  transform: translateY(100%);
+  opacity: 0;
 }
 
 .modal-backdrop {
