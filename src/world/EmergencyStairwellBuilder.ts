@@ -467,10 +467,6 @@ export function buildExteriorEmergencyStairwell(
     surfaceMeta: { floor: 2, zoneId: 'Emergency Stairwell' },
   });
 
-  // Chair for The Giant, facing the Floor 2 doorway from the outdoor landing
-  const giantChair = addBox(group, collision, 'stair-giant-chair', 48.35, 5.8 + 0.24, 23.55, 0.5, 0.48, 0.5, palette.ikeaBlue);
-  giantChair.name = 'stair-giant-chair';
-
   // Upper tier: F2 (z=21.8, Y=5.8) -> F2.5 Landing (z=16.0, Y=8.6) -> F3 Landing (z=21.8, Y=11.4)
   addStairFlight('stair-flight-2a', 46.55, 2.06, 16.0, 21.8, 5.8, FLOOR2_5_Y, 'max', 2, 3, 14);
   addLanding('stair-landing-2-5', FLOOR2_5_Y, 14.7, 2.6, 'transition', 2, 3, false);
@@ -481,6 +477,10 @@ export function buildExteriorEmergencyStairwell(
   addBox(group, collision, 'stair-threshold-f3', 45.175, FLOOR3_Y - 0.08, 22.9, 0.33, 0.16, 1.9, galvanizedSteelMat, {
     surfaceMeta: { floor: 3, zoneId: 'Service Corridor' },
   });
+
+  // Chair for The Giant, facing the Floor 3 doorway from the outdoor landing
+  const giantChair = addBox(group, collision, 'stair-giant-chair', 48.35, FLOOR3_Y + 0.24, 23.55, 0.5, 0.48, 0.5, palette.ikeaBlue);
+  giantChair.name = 'stair-giant-chair';
 
   // --- 2. Floor 3 Interior Service Corridor (strictly non-overlapping bounds; top of slab = FLOOR3_Y = 11.40) ---
   // f2-ceiling top stops at 11.22 (in ShowroomFloor2Builder); corridor floor runs 11.24..11.40 -> zero Z-fighting!

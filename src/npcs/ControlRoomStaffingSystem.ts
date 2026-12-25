@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { IKEA_COLORS } from '../config/constants';
 import type { DoorInteraction } from '../interaction/DoorInteraction';
 import type { CollisionManager } from '../world/CollisionManager';
 import { NavGraph } from '../world/NavGraph';
@@ -21,7 +20,7 @@ export const SECURITY_ROSTER_DEFS: readonly NpcDefinition[] = [
     position: new THREE.Vector3(1.35, 0, -2.55),
     facingYaw: Math.PI,
     allowControlRoomEntry: true,
-    visual: { skinColor: 0xe6baa0, hairColor: 0x2c2018, shirtColor: IKEA_COLORS.securityShirt },
+    visual: { skinColor: 0xe6baa0, hairColor: 0x2c2018, securityUniform: true },
     lines: [
       {
         speaker: 'AVI (SECURITY)',
@@ -44,7 +43,7 @@ export const SECURITY_ROSTER_DEFS: readonly NpcDefinition[] = [
     position: new THREE.Vector3(4.5, 0, 8.8),
     facingYaw: -Math.PI * 0.5,
     allowControlRoomEntry: true,
-    visual: { skinColor: 0xdcb094, hairColor: 0x4b3120, shirtColor: IKEA_COLORS.securityShirt },
+    visual: { skinColor: 0xdcb094, hairColor: 0x4b3120, securityUniform: true },
     lines: [
       {
         speaker: 'OMER (SECURITY)',

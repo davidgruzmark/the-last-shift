@@ -21,6 +21,8 @@ export interface NpcVisualConfig {
   beardStyle?: 'full' | 'light';
   kippahColor?: number;
   jacketColor?: number;
+  glasses?: 'round';
+  securityUniform?: boolean;
   buildScale?: NpcBuildScale;
 }
 
@@ -63,10 +65,23 @@ export function createNpcModel(
 
   const skinMat = mat(config.skinColor ?? 0xe8be9e, 0.78);
   const hairMat = mat(config.hairColor ?? 0x3b281c, 0.88);
-  const shirtMat = mat(config.shirtColor ?? IKEA_COLORS.yellow, 0.76);
-  const pantsMat = mat(config.pantsColor ?? 0x1f2b3a, 0.85);
+  const isSecurityUniform = config.securityUniform === true;
+  const shirtMat = mat(
+    config.shirtColor ?? (isSecurityUniform ? IKEA_COLORS.securityShirt : IKEA_COLORS.yellow),
+    isSecurityUniform ? 0.82 : 0.76,
+  );
+  const pantsMat = mat(
+    config.pantsColor ?? (isSecurityUniform ? IKEA_COLORS.securityPants : 0x1f2b3a),
+    isSecurityUniform ? 0.86 : 0.85,
+  );
   const isCasual = config.casual === true;
-  const shoesMat = mat(0x1d1e22, 0.75);
+  const shoesMat = new THREE.MeshStandardMaterial({
+    color: isSecurityUniform ? IKEA_COLORS.boots : 0x1d1e22,
+    roughness: isSecurityUniform ? 0.72 : 0.75,
+    metalness: isSecurityUniform ? 0.1 : 0.04,
+    flatShading: true,
+  });
+  const collarMat = isSecurityUniform ? mat(IKEA_COLORS.poloCollar, 0.8) : null;
   const eyeMat = mat(0x141418, 0.3);
 
   const hips = new THREE.Group();
@@ -119,6 +134,14 @@ export function createNpcModel(
     );
     arm.position.y = -0.31 * hScale;
     armPivot.add(sleeve, arm);
+    if (isSecurityUniform && collarMat) {
+      const sleeveCuff = new THREE.Mesh(
+        new THREE.BoxGeometry((sleeveW + 0.006) * wScale, 0.025 * hScale, (sleeveW + 0.016) * dScale),
+        collarMat,
+      );
+      sleeveCuff.position.y = -0.18 * hScale;
+      armPivot.add(sleeveCuff);
+    }
     torso.add(armPivot);
     return armPivot;
   };
@@ -201,16 +224,22 @@ export function createNpcModel(
         headGroup.add(curl);
       }
     } else if (hairStyle === 'ponytail') {
+      const hairTieMat = isCasual ? mat(0x2a2428, 0.72) : palette.ikeaBlue;
       const hairTie = new THREE.Mesh(
-        new THREE.BoxGeometry(0.11, 0.055, 0.06),
-        palette.ikeaBlue,
+        new THREE.BoxGeometry(0.11, 0.055, 0.05),
+        hairTieMat,
       );
-      hairTie.position.set(0, 0.19, -0.19);
-      const ponytail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.1), hairMat);
+      hairTie.name = 'FemaleHairTie';
+      hairTie.position.set(0, 0.225, -0.215);
+      const ponytail = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.32, 0.095), hairMat);
       ponytail.name = 'FemalePonytail';
-      ponytail.position.set(0, 0.04, -0.22);
-      ponytail.rotation.x = 0.22;
-      headGroup.add(hairTie, ponytail);
+      ponytail.position.set(0, 0.075, -0.255);
+      ponytail.rotation.x = 0.24;
+      const ponytailTip = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.12, 0.075), hairMat);
+      ponytailTip.name = 'FemalePonytailTip';
+      ponytailTip.position.set(0, -0.11, -0.305);
+      ponytailTip.rotation.x = 0.14;
+      headGroup.add(hairTie, ponytail, ponytailTip);
     }
   } else {
     leftLeg = buildLeg(0.11, 0.15, 0.16, 0.65);
@@ -248,7 +277,122 @@ export function createNpcModel(
       rightPanel.position.x = -0.165 * wScale;
       torso.add(backPanel, leftPanel, rightPanel);
     }
-    if (!isCasual) {
+    if (isSecurityUniform && collarMat) {
+      // Kfir-matched black security polo collar, V-neck placket, buttons, chest badge, belt & right-hip holster
+      const buttonMat = new THREE.MeshStandardMaterial({
+        color: 0x555d68,
+        roughness: 0.5,
+        metalness: 0.25,
+        flatShading: true,
+      });
+      const holsterMat = new THREE.MeshStandardMaterial({
+        color: 0x1a1c20,
+        roughness: 0.7,
+        metalness: 0.12,
+        flatShading: true,
+      });
+      const gunmetalMat = new THREE.MeshStandardMaterial({
+        color: 0x363d47,
+        roughness: 0.38,
+        metalness: 0.65,
+        flatShading: true,
+      });
+      const pistolGripMat = new THREE.MeshStandardMaterial({
+        color: 0x16181c,
+        roughness: 0.85,
+        metalness: 0.08,
+        flatShading: true,
+      });
+
+      const collarGroup = new THREE.Group();
+      collarGroup.name = 'NpcSecurityCollar';
+      const backCollar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.26 * wScale, 0.062 * hScale, 0.075 * dScale),
+        collarMat,
+      );
+      backCollar.position.set(0, 0.525 * hScale, -0.05 * dScale);
+      const leftCollarFlap = new THREE.Mesh(
+        new THREE.BoxGeometry(0.105 * wScale, 0.062 * hScale, 0.14 * dScale),
+        collarMat,
+      );
+      leftCollarFlap.position.set(0.08 * wScale, 0.515 * hScale, 0.05 * dScale);
+      leftCollarFlap.rotation.set(0, -0.12, -0.18);
+      const rightCollarFlap = new THREE.Mesh(
+        new THREE.BoxGeometry(0.105 * wScale, 0.062 * hScale, 0.14 * dScale),
+        collarMat,
+      );
+      rightCollarFlap.position.set(-0.08 * wScale, 0.515 * hScale, 0.05 * dScale);
+      rightCollarFlap.rotation.set(0, 0.12, 0.18);
+
+      const neckV = new THREE.Mesh(
+        new THREE.BoxGeometry(0.075 * wScale, 0.07 * hScale, 0.018 * dScale),
+        skinMat,
+      );
+      neckV.position.set(0, 0.488 * hScale, 0.118 * dScale);
+      const placket = new THREE.Mesh(
+        new THREE.BoxGeometry(0.052 * wScale, 0.155 * hScale, 0.014 * dScale),
+        collarMat,
+      );
+      placket.position.set(0, 0.405 * hScale, 0.122 * dScale);
+      const btnGeo = new THREE.BoxGeometry(0.017, 0.017, 0.012);
+      const topButton = new THREE.Mesh(btnGeo, buttonMat);
+      topButton.position.set(0, 0.44 * hScale, 0.129 * dScale);
+      const bottomButton = new THREE.Mesh(btnGeo, buttonMat);
+      bottomButton.position.set(0, 0.375 * hScale, 0.129 * dScale);
+      collarGroup.add(
+        backCollar,
+        leftCollarFlap,
+        rightCollarFlap,
+        neckV,
+        placket,
+        topButton,
+        bottomButton,
+      );
+
+      const badge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.125, 0.068, 0.02),
+        palette.kfirBadge,
+      );
+      badge.name = 'NpcSecurityBadge';
+      badge.position.set(0.125 * wScale, 0.345 * hScale, 0.128 * dScale);
+
+      const belt = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46 * wScale, 0.068 * hScale, 0.252 * dScale),
+        shoesMat,
+      );
+      belt.name = 'NpcSecurityBelt';
+      belt.position.set(0, 0.03 * hScale, 0);
+
+      const buckle = new THREE.Mesh(
+        new THREE.BoxGeometry(0.078 * wScale, 0.058 * hScale, 0.028 * dScale),
+        palette.metalGrey,
+      );
+      buckle.name = 'NpcSecurityBuckle';
+      buckle.position.set(0, 0.03 * hScale, 0.128 * dScale);
+
+      const holsterGroup = new THREE.Group();
+      holsterGroup.name = 'NpcSecurityHolster';
+      holsterGroup.position.set(-0.236 * wScale, 0.0, 0.01 * dScale);
+      const beltLoop = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.072, 0.072), holsterMat);
+      beltLoop.position.set(0.012, 0.028, 0);
+      const holsterBody = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.145, 0.084), holsterMat);
+      holsterBody.position.set(-0.012, -0.04, 0.005);
+      holsterBody.rotation.x = 0.08;
+      const retentionStrap = new THREE.Mesh(
+        new THREE.BoxGeometry(0.062, 0.022, 0.088),
+        palette.metalDark,
+      );
+      retentionStrap.position.set(-0.012, 0.02, 0.005);
+      const pistolSlide = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.105, 0.054), gunmetalMat);
+      pistolSlide.position.set(-0.012, -0.005, 0.015);
+      pistolSlide.rotation.x = 0.12;
+      const pistolGrip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.082, 0.044), pistolGripMat);
+      pistolGrip.position.set(-0.012, 0.062, -0.026);
+      pistolGrip.rotation.x = -0.35;
+      holsterGroup.add(beltLoop, holsterBody, retentionStrap, pistolSlide, pistolGrip);
+
+      torso.add(collarGroup, badge, belt, buckle, holsterGroup);
+    } else if (!isCasual) {
       const collar = new THREE.Mesh(
         new THREE.BoxGeometry(0.26 * wScale, 0.07 * hScale, 0.2 * dScale),
         palette.ikeaBlue,
@@ -411,6 +555,47 @@ export function createNpcModel(
       headGroup.add(beard);
     }
 
+    if (config.glasses === 'round') {
+      const wireMat = new THREE.MeshStandardMaterial({
+        color: 0x262930,
+        roughness: 0.32,
+        metalness: 0.72,
+        flatShading: true,
+      });
+      const glasses = new THREE.Group();
+      glasses.name = 'NpcGlasses';
+      const rimGeo = new THREE.TorusGeometry(0.042 * headScale, 0.0055 * headScale, 8, 20);
+      const leftRim = new THREE.Mesh(rimGeo, wireMat);
+      leftRim.position.set(0.065 * headScale, 0.19 * headScale, 0.168 * headScale);
+      const rightRim = new THREE.Mesh(rimGeo, wireMat);
+      rightRim.position.set(-0.065 * headScale, 0.19 * headScale, 0.168 * headScale);
+      const bridge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.046 * headScale, 0.009 * headScale, 0.009 * headScale),
+        wireMat,
+      );
+      bridge.position.set(0, 0.195 * headScale, 0.168 * headScale);
+      const endPieceGeo = new THREE.BoxGeometry(
+        0.066 * headScale,
+        0.009 * headScale,
+        0.009 * headScale,
+      );
+      const leftEnd = new THREE.Mesh(endPieceGeo, wireMat);
+      leftEnd.position.set(0.137 * headScale, 0.195 * headScale, 0.168 * headScale);
+      const rightEnd = new THREE.Mesh(endPieceGeo, wireMat);
+      rightEnd.position.set(-0.137 * headScale, 0.195 * headScale, 0.168 * headScale);
+      const templeGeo = new THREE.BoxGeometry(
+        0.009 * headScale,
+        0.009 * headScale,
+        0.192 * headScale,
+      );
+      const leftTemple = new THREE.Mesh(templeGeo, wireMat);
+      leftTemple.position.set(0.168 * headScale, 0.195 * headScale, 0.074 * headScale);
+      const rightTemple = new THREE.Mesh(templeGeo, wireMat);
+      rightTemple.position.set(-0.168 * headScale, 0.195 * headScale, 0.074 * headScale);
+      glasses.add(leftRim, rightRim, bridge, leftEnd, rightEnd, leftTemple, rightTemple);
+      headGroup.add(glasses);
+    }
+
     if (config.kippahColor !== undefined) {
       const kippahMat = mat(config.kippahColor, 0.82);
       const kippah = new THREE.Mesh(
@@ -427,7 +612,10 @@ export function createNpcModel(
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
       obj.castShadow = true;
-      const hairLike = /Hair|Fade|Ponytail|Brow|Kippah/.test(obj.name) || obj.parent?.name === 'NpcBeard';
+      const hairLike =
+        /Hair|Fade|Ponytail|Brow|Kippah/.test(obj.name) ||
+        obj.parent?.name === 'NpcBeard' ||
+        obj.parent?.name === 'NpcGlasses';
       obj.receiveShadow = !hairLike;
     }
   });

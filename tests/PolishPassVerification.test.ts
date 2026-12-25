@@ -225,7 +225,7 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     expect(i18n.t('ambient.david.3')).toBe('Yet you have time for soft-serve ice cream');
 
     const morDef = FRIEND_NPCS.find((f) => f.id === 'friend-mor')!;
-    expect(morDef.visual?.buildScale?.width).toBeCloseTo(1.21, 2);
+    expect(morDef.visual?.buildScale?.width).toBeCloseTo(1.32, 2);
     expect(morDef.visual?.shirtColor).toBe(0xf8fafc);
     expect(morDef.visual?.jacketColor).toBe(0x111827);
     expect(morDef.visual?.kippahColor).toBe(0x141418);
