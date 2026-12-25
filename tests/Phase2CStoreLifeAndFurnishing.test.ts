@@ -97,4 +97,47 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
     }
     expect(movedCount).toBeGreaterThanOrEqual(7);
   });
+
+  it('populates Warehouse order pickup kiosks, varied flat-pack boxes, and Checkout Hall staff cashiers', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
+
+    const warehouse = world.root.getObjectByName('SelfServeWarehouse');
+    expect(warehouse).toBeDefined();
+
+    // Verify 2 self-service Order Pickup Kiosks with touchscreens exist in the Warehouse
+    const kiosks: THREE.Object3D[] = [];
+    warehouse?.traverse((obj) => {
+      if (obj.userData.isOrderPickupKiosk) {
+        kiosks.push(obj);
+      }
+    });
+    expect(kiosks.length).toBeGreaterThanOrEqual(2);
+    for (const kiosk of kiosks) {
+      expect(kiosk.getObjectByName('KioskTouchscreen')).toBeDefined();
+    }
+
+    // Verify varied Warehouse flat-pack & small/medium box batches
+    expect(warehouse?.getObjectByName('WarehouseBoxes_Labeled')).toBeDefined();
+    expect(warehouse?.getObjectByName('WarehouseBoxes_Kraft')).toBeDefined();
+    expect(warehouse?.getObjectByName('WarehouseBoxes_WhiteFlatPack')).toBeDefined();
+    expect(warehouse?.getObjectByName('WarehouseBoxes_IkeaBlue')).toBeDefined();
+
+    // Verify Warehouse entrance and ball pickup zone remain unobstructed
+    expect(collision.isPositionClear(WORLD_ANCHORS.warehouse.entrance.position, 0.4, 1.75)).toBe(true);
+    expect(collision.isPositionClear(WORLD_ANCHORS.warehouse.ballPickup.position, 0.5, 1.0)).toBe(true);
+
+    // Verify Checkout Hall has IKEA staff cashiers stationed behind checkout lanes
+    const checkoutHall = world.root.getObjectByName('CheckoutHall');
+    expect(checkoutHall).toBeDefined();
+    const cashiers: THREE.Object3D[] = [];
+    checkoutHall?.traverse((obj) => {
+      if (obj.userData.isCheckoutCashier) {
+        cashiers.push(obj);
+      }
+    });
+    expect(cashiers.length).toBeGreaterThanOrEqual(4);
+    expect(cashiers.length).toBe(6);
+  });
 });
