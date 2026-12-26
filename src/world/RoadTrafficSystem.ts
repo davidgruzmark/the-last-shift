@@ -61,6 +61,9 @@ interface TrafficCar {
   respawnIn: number;
   parkTimer: number;
   shiftPauseTimer: number;
+  waitTimer: number;
+  holdTimer: number;
+  lotDrivewayX: number;
   assignedSpotId: string | null;
   stages: PathStage[];
   stageIndex: number;
@@ -116,6 +119,11 @@ const RESIDENTIAL_MAX_X = 81.5;
 const RESIDENTIAL_FADE_MARGIN = 5.5;
 
 const LOT_SOUTH_AISLE_Z = 59.35;
+const LOT_TURN_ABORT_SEC = 2.7;
+const YIELD_TIMEOUT_SEC = 3.0;
+const MERGE_HOLD_Z = 61.15;
+const SAME_LANE_HALF_WIDTH = 2.15;
+const FOLLOW_LOOKAHEAD = 8.0;
 
 function normalizeAngle(angle: number): number {
   let a = angle % (Math.PI * 2);
@@ -444,7 +452,14 @@ export class RoadTrafficSystem {
       const fromEast = Math.random() < 0.5;
       const startX = fromEast ? BOULEVARD_MAX_X : BOULEVARD_MIN_X;
       const laneZ = fromEast ? BOULEVARD_WESTBOUND_Z : BOULEVARD_EASTBOUND_Z;
-      if (!this.isSpawnAreaBusy(startX, laneZ, 12.0)) {
+      const drivewayBusy = this.cars.some(
+        (c) =>
+          c.active &&
+          c.z > 60.5 &&
+          c.z < 72.0 &&
+          (Math.abs(c.x - 32.75) < 9.0 || Math.abs(c.x - 10.5) < 9.0),
+      );
+      if (!drivewayBusy && !this.isSpawnAreaBusy(startX, laneZ, 13.0)) {
         this.activateArrivingCar(idle, openSpot, fromEast ? -1 : 1);
         return;
       }
@@ -479,7 +494,7 @@ export class RoadTrafficSystem {
       eastCount < westCount ? 1 : westCount < eastCount ? -1 : Math.random() < 0.5 ? 1 : -1;
     const startX = dir > 0 ? BOULEVARD_MIN_X : BOULEVARD_MAX_X;
     const laneZ = dir > 0 ? BOULEVARD_EASTBOUND_Z : BOULEVARD_WESTBOUND_Z;
-    if (!this.isSpawnAreaBusy(startX, laneZ, 13.0)) {
+    if (!this.isSpawnAreaBusy(startX, laneZ, 14.0)) {
       this.activateBoulevardCar(idle, dir, startX);
     }
   }
@@ -545,6 +560,21 @@ export class RoadTrafficSystem {
 
     // Check obstacles ahead (player, other traffic cars, and cross-traffic at turns/intersections)
     const blocked = this.isBlockedAhead(car, stage, moveDirX, moveDirZ, playerPos);
+    if (blocked) {
+      car.waitTimer += dt;
+    } else {
+      car.waitTimer = 0;
+    }
+    if (this.isInMergeHoldZone(car)) {
+      car.holdTimer += dt;
+    } else {
+      car.holdTimer = 0;
+    }
+
+    if (this.shouldAbortLotTurn(car)) {
+      this.abortArrivingTurn(car);
+      return;
+    }
 
     // Smooth deceleration when approaching the end of a reverse stage or parking spot
     const remainingDist = Math.max(0, stage.totalLength - car.stageDist);
@@ -645,19 +675,38 @@ export class RoadTrafficSystem {
       const lateral = Math.abs(rx * -fwdZ + rz * fwdX);
 
       // Direct forward following gap (never rear-end or clip any car ahead)
-      const lookAhead = other.behavior === 'parked' ? 3.4 : 7.6;
-      const halfWidth = other.behavior === 'parked' ? 1.85 : 2.3;
-      if (along > 0.3 && along < lookAhead && lateral < halfWidth) {
+      const lookAhead = other.behavior === 'parked' ? 3.6 : FOLLOW_LOOKAHEAD;
+      const halfWidth = other.behavior === 'parked' ? 1.7 : SAME_LANE_HALF_WIDTH;
+      if (along > 0.35 && along < lookAhead && lateral < halfWidth) {
         return true;
       }
 
-      // Close personal space guard in front hemisphere
-      if (dist < 4.5 && along > 0.2) {
+      // Personal space is corridor-only so a lot merger cannot freeze the adjacent boulevard lane.
+      if (dist < 2.65) {
+        return true;
+      }
+      if (dist < 4.0 && along > 0.25 && lateral < SAME_LANE_HALF_WIDTH) {
         return true;
       }
 
-      // Cross-traffic intersection yielding for cars turning onto/across the boulevard or connector
-      if (isYieldingManeuver && other.behavior !== 'parked' && other.currentSpeed > 0.5) {
+      const boulevardThrough =
+        car.behavior === 'through' &&
+        (car.lane === 'boulevard_eastbound' || car.lane === 'boulevard_westbound');
+      // Through cars keep rolling past a merger that is still inside the lot throat.
+      if (boulevardThrough && other.z < 62.05) {
+        continue;
+      }
+
+      // Cross-traffic intersection yielding for cars turning onto/across the boulevard or connector.
+      // Once a car has entered the conflict zone it must clear it instead of freezing mid-turn.
+      const yieldTimedOut = car.waitTimer >= YIELD_TIMEOUT_SEC || car.holdTimer >= YIELD_TIMEOUT_SEC;
+      if (
+        isYieldingManeuver &&
+        !yieldTimedOut &&
+        !this.isCommittedToIntersection(car) &&
+        other.behavior !== 'parked' &&
+        other.currentSpeed > 0.35
+      ) {
         const otherFwdX = Math.sin(other.yaw);
         const otherFwdZ = Math.cos(other.yaw);
         const headingDot = fwdX * otherFwdX + fwdZ * otherFwdZ;
@@ -680,7 +729,150 @@ export class RoadTrafficSystem {
       }
     }
 
+    if (car.behavior === 'leaving' && car.z < MERGE_HOLD_Z && !this.isLotMergeGapClear(car)) {
+      if (car.holdTimer < YIELD_TIMEOUT_SEC || !this.isLotMergeMouthClear(car)) {
+        return true;
+      }
+    }
+
+    if (this.shouldHoldBeforeBoulevardMerge(car) && !this.isConnectorBoulevardGapClear(car)) {
+      if (car.holdTimer < YIELD_TIMEOUT_SEC || !this.isConnectorBoulevardMouthClear()) {
+        return true;
+      }
+    }
+
     return false;
+  }
+
+  private isCommittedToIntersection(car: TrafficCar): boolean {
+    if (car.behavior === 'leaving' && car.z >= MERGE_HOLD_Z) return true;
+    if (car.behavior === 'arriving') {
+      const laneZ = car.dir > 0 ? BOULEVARD_EASTBOUND_Z : BOULEVARD_WESTBOUND_Z;
+      if (Math.abs(car.z - laneZ) > 1.15) return true;
+    }
+    if (car.lane === 'connector_northbound' && car.z < 72.4) return true;
+    if (car.lane === 'connector_southbound' && car.z > 71.2 && car.z < 90.0) return true;
+    return false;
+  }
+
+  private isInMergeHoldZone(car: TrafficCar): boolean {
+    if (car.behavior === 'leaving' && car.z < MERGE_HOLD_Z) return true;
+    return this.shouldHoldBeforeBoulevardMerge(car);
+  }
+
+  private shouldHoldBeforeBoulevardMerge(car: TrafficCar): boolean {
+    return car.lane === 'connector_northbound' && car.z <= 77.6 && car.z >= 72.4;
+  }
+
+  private isConnectorBoulevardGapClear(car: TrafficCar): boolean {
+    for (const other of this.cars) {
+      if (other === car || !other.active || other.behavior === 'parked') continue;
+      if (other.z < 62.8 || other.z > 71.2) continue;
+      if (Math.abs(other.x - 50.5) > 11.0) continue;
+      return false;
+    }
+    return true;
+  }
+
+  private isConnectorBoulevardMouthClear(): boolean {
+    for (const other of this.cars) {
+      if (!other.active || other.behavior === 'parked') continue;
+      if (other.z < 62.8 || other.z > 71.2) continue;
+      if (Math.abs(other.x - 50.5) < 6.0) return false;
+    }
+    return true;
+  }
+
+  private shouldAbortLotTurn(car: TrafficCar): boolean {
+    if (car.behavior !== 'arriving' || car.waitTimer < LOT_TURN_ABORT_SEC) return false;
+    const laneZ = car.dir > 0 ? BOULEVARD_EASTBOUND_Z : BOULEVARD_WESTBOUND_Z;
+    if (Math.abs(car.z - laneZ) > 1.15) return false;
+    return !this.hasSameLaneLeaderAhead(car);
+  }
+
+  private hasSameLaneLeaderAhead(car: TrafficCar): boolean {
+    const fwdX = Math.sin(car.yaw);
+    const fwdZ = Math.cos(car.yaw);
+    for (const other of this.cars) {
+      if (other === car || !other.active || other.behavior === 'parked') continue;
+      const rx = other.x - car.x;
+      const rz = other.z - car.z;
+      const along = rx * fwdX + rz * fwdZ;
+      const lateral = Math.abs(rx * -fwdZ + rz * fwdX);
+      if (along > 0.4 && along < FOLLOW_LOOKAHEAD && lateral < SAME_LANE_HALF_WIDTH) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private abortArrivingTurn(car: TrafficCar): void {
+    if (car.assignedSpotId) {
+      const spot = this.parkingSpots.find((s) => s.id === car.assignedSpotId);
+      if (spot && spot.occupiedBy === car.id) spot.occupiedBy = null;
+      car.assignedSpotId = null;
+    }
+    car.lotDrivewayX = 0;
+
+    const dir = car.dir;
+    const laneZ = dir > 0 ? BOULEVARD_EASTBOUND_Z : BOULEVARD_WESTBOUND_Z;
+    const endX = dir > 0 ? BOULEVARD_MAX_X + 0.5 : BOULEVARD_MIN_X - 0.5;
+    car.behavior = 'through';
+    car.lane = dir > 0 ? 'boulevard_eastbound' : 'boulevard_westbound';
+    car.z = laneZ;
+    car.yaw = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+    car.waitTimer = 0;
+    car.holdTimer = 0;
+    car.shiftPauseTimer = 0;
+
+    const stage = buildSmoothStage(
+      [
+        { x: car.x, z: laneZ, speedLimit: car.targetSpeed },
+        { x: endX, z: laneZ, speedLimit: car.targetSpeed },
+      ],
+      car.targetSpeed,
+      false,
+      0,
+    );
+    car.stages = [stage];
+    car.stageIndex = 0;
+    car.stageDist = 0;
+    this.updateCarTransform(car);
+  }
+
+  private drivewayXFor(car: TrafficCar): number {
+    if (car.lotDrivewayX !== 0) return car.lotDrivewayX;
+    if (car.assignedSpotId) {
+      const spot = this.parkingSpots.find((s) => s.id === car.assignedSpotId);
+      if (spot) return spot.drivewayX;
+    }
+    return Math.abs(car.x - 10.5) < Math.abs(car.x - 32.75) ? 10.5 : 32.75;
+  }
+
+  private isLotMergeGapClear(car: TrafficCar): boolean {
+    const drivewayX = this.drivewayXFor(car);
+    const mergeEastbound = car.dir > 0;
+    for (const other of this.cars) {
+      if (other === car || !other.active || other.behavior === 'parked') continue;
+      const nearDriveway = Math.abs(other.x - drivewayX) < 11.5;
+      if (!nearDriveway) continue;
+      if (Math.abs(other.z - BOULEVARD_WESTBOUND_Z) < 1.9) return false;
+      if (mergeEastbound && Math.abs(other.z - BOULEVARD_EASTBOUND_Z) < 1.9) return false;
+      if (!mergeEastbound && Math.abs(other.z - BOULEVARD_WESTBOUND_Z) < 1.9) return false;
+    }
+    return true;
+  }
+
+  private isLotMergeMouthClear(car: TrafficCar): boolean {
+    const drivewayX = this.drivewayXFor(car);
+    for (const other of this.cars) {
+      if (other === car || !other.active || other.behavior === 'parked') continue;
+      if (Math.hypot(other.x - drivewayX, other.z - BOULEVARD_WESTBOUND_Z) < 5.2) return false;
+      if (car.dir > 0 && Math.hypot(other.x - drivewayX, other.z - BOULEVARD_EASTBOUND_Z) < 5.2) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private isPointInForwardCorridor(
@@ -725,11 +917,14 @@ export class RoadTrafficSystem {
     const spot = this.parkingSpots.find((s) => s.id === car.assignedSpotId);
     const drivewayX = spot?.drivewayX ?? 32.75;
     const reverseExitX = spot?.reverseExitX ?? 28.4;
+    car.lotDrivewayX = drivewayX;
     if (spot) {
       spot.occupiedBy = null;
     }
     car.assignedSpotId = null;
     car.behavior = 'leaving';
+    car.waitTimer = 0;
+    car.holdTimer = 0;
     car.targetSpeed = 5.4 + Math.random() * 1.2;
     car.currentSpeed = 0;
 
@@ -925,6 +1120,9 @@ export class RoadTrafficSystem {
       respawnIn: 0,
       parkTimer: 0,
       shiftPauseTimer: 0,
+      waitTimer: 0,
+      holdTimer: 0,
+      lotDrivewayX: 0,
       assignedSpotId: null,
       stages: [],
       stageIndex: 0,
@@ -955,6 +1153,9 @@ export class RoadTrafficSystem {
     car.active = true;
     car.respawnIn = 0;
     car.shiftPauseTimer = 0;
+    car.waitTimer = 0;
+    car.holdTimer = 0;
+    car.lotDrivewayX = 0;
     car.assignedSpotId = null;
 
     const stage = buildSmoothStage(
@@ -986,6 +1187,9 @@ export class RoadTrafficSystem {
     car.active = true;
     car.respawnIn = 0;
     car.shiftPauseTimer = 0;
+    car.waitTimer = 0;
+    car.holdTimer = 0;
+    car.lotDrivewayX = 0;
     car.assignedSpotId = null;
 
     let points: ControlPoint[];
@@ -1045,6 +1249,9 @@ export class RoadTrafficSystem {
     car.active = true;
     car.respawnIn = 0;
     car.shiftPauseTimer = 0;
+    car.waitTimer = 0;
+    car.holdTimer = 0;
+    car.lotDrivewayX = spot.drivewayX;
     car.assignedSpotId = spot.id;
 
     const startX = dir > 0 ? BOULEVARD_MIN_X : BOULEVARD_MAX_X;
@@ -1099,6 +1306,9 @@ export class RoadTrafficSystem {
     car.active = true;
     car.respawnIn = 0;
     car.shiftPauseTimer = 0;
+    car.waitTimer = 0;
+    car.holdTimer = 0;
+    car.lotDrivewayX = spot.drivewayX;
     car.parkTimer = 22.0 + Math.random() * 22.0;
     car.assignedSpotId = spot.id;
     car.stages = [];
@@ -1140,8 +1350,11 @@ export class RoadTrafficSystem {
       if (spot && spot.occupiedBy === car.id) spot.occupiedBy = null;
       car.assignedSpotId = null;
     }
+    car.lotDrivewayX = 0;
     car.active = false;
     car.currentSpeed = 0;
+    car.waitTimer = 0;
+    car.holdTimer = 0;
     car.respawnIn = 1.4 + Math.random() * 2.8;
     car.rig.root.visible = false;
     car.rig.headlightBeams.visible = false;
