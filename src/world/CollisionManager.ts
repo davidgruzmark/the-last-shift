@@ -344,6 +344,8 @@ export class CollisionManager {
     radius: number,
     height: number,
     ignoreActorId?: string,
+    ignoreColliderIds?: readonly string[],
+    ignoreDynamicActors = false,
   ): MovementResult {
     const nextPos = currentPos.clone();
     let hitWall = false;
@@ -371,7 +373,7 @@ export class CollisionManager {
 
       for (let pass = 0; pass < 2; pass++) {
         for (const box of this.colliders) {
-          if (!box.enabled) continue;
+          if (!box.enabled || ignoreColliderIds?.includes(box.id)) continue;
           if (!this.overlapsY(effectiveMinY + STEP_CLEARANCE, effectiveMinY + height - STEP_CLEARANCE, box)) {
             continue;
           }
@@ -402,7 +404,7 @@ export class CollisionManager {
     }
 
     // 1.5. Dynamic Actor Separation (NPCs, shoppers, carts)
-    for (const actor of this.dynamicActors.values()) {
+    for (const actor of ignoreDynamicActors ? [] : this.dynamicActors.values()) {
       if (!actor.enabled) continue;
       if (
         ignoreActorId &&
@@ -432,7 +434,7 @@ export class CollisionManager {
     // 2. Vertical Y resolution (boxes + slopes/stairs)
     nextPos.y += desiredDelta.y;
     for (const box of this.colliders) {
-      if (!box.enabled) continue;
+      if (!box.enabled || ignoreColliderIds?.includes(box.id)) continue;
       if (!this.overlapsCircleXZ(nextPos.x, nextPos.z, radius * 0.92, box)) {
         continue;
       }
@@ -472,7 +474,7 @@ export class CollisionManager {
     // Also mark grounded if standing flush on a surface even with 0 vertical delta
     if (!grounded && desiredDelta.y <= 0) {
       for (const box of this.colliders) {
-        if (!box.enabled) continue;
+        if (!box.enabled || ignoreColliderIds?.includes(box.id)) continue;
         if (!this.overlapsCircleXZ(nextPos.x, nextPos.z, radius * 0.92, box)) {
           continue;
         }
@@ -642,6 +644,159 @@ export class CollisionManager {
       hasFloor = true;
     }
     return hasFloor;
+  }
+
+  isWalkablePosition(
+    pos: THREE.Vector3,
+    radius: number,
+    height: number,
+    floor: FloorId,
+    ignoreColliderIds?: readonly string[],
+  ): boolean {
+    if (!this.isPositionClear(pos, radius, height, ignoreColliderIds)) return false;
+    if (floor !== 2) return true;
+
+    return this.colliders.some(
+      (box) =>
+        box.enabled &&
+        !ignoreColliderIds?.includes(box.id) &&
+        box.surfaceMeta?.floor === floor &&
+        Math.abs(pos.y - box.max.y) <= 0.15 &&
+        this.overlapsCircleXZ(pos.x, pos.z, radius * 0.6, box),
+    );
+  }
+
+  isWalkableSegment(
+    start: THREE.Vector3,
+    end: THREE.Vector3,
+    radius: number,
+    height: number,
+    floor: FloorId,
+    ignoreColliderIds?: readonly string[],
+  ): boolean {
+    const distance = start.distanceTo(end);
+    const samples = Math.max(1, Math.ceil(distance / 0.15));
+    for (let i = 0; i <= samples; i++) {
+      const pos = start.clone().lerp(end, i / samples);
+      if (!this.isWalkablePosition(pos, radius, height, floor, ignoreColliderIds)) return false;
+    }
+    return true;
+  }
+
+  findWalkPath(
+    start: THREE.Vector3,
+    goal: THREE.Vector3,
+    radius: number,
+    height: number,
+    floor: FloorId,
+    ignoreColliderIds?: readonly string[],
+  ): THREE.Vector3[] {
+    if (Math.abs(start.y - goal.y) > 0.15) return [];
+    if (!this.isWalkablePosition(start, radius, height, floor, ignoreColliderIds)) return [];
+    if (!this.isWalkablePosition(goal, radius, height, floor, ignoreColliderIds)) return [];
+    if (this.isWalkableSegment(start, goal, radius, height, floor, ignoreColliderIds)) {
+      return [start.clone(), goal.clone()];
+    }
+
+    const cellSize = 0.4;
+    const margin = 3;
+    const minX = Math.floor((Math.min(start.x, goal.x) - margin) / cellSize) * cellSize;
+    const minZ = Math.floor((Math.min(start.z, goal.z) - margin) / cellSize) * cellSize;
+    const maxX = Math.max(start.x, goal.x) + margin;
+    const maxZ = Math.max(start.z, goal.z) + margin;
+    const columns = Math.ceil((maxX - minX) / cellSize) + 1;
+    const rows = Math.ceil((maxZ - minZ) / cellSize) + 1;
+    const key = (x: number, z: number): number => z * columns + x;
+    const position = (x: number, z: number): THREE.Vector3 =>
+      new THREE.Vector3(minX + x * cellSize, start.y, minZ + z * cellSize);
+    const startX = Math.round((start.x - minX) / cellSize);
+    const startZ = Math.round((start.z - minZ) / cellSize);
+    const goalX = Math.round((goal.x - minX) / cellSize);
+    const goalZ = Math.round((goal.z - minZ) / cellSize);
+    const getNearbyCells = (x: number, z: number): Array<[number, number]> => {
+      const cells: Array<[number, number]> = [];
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const cx = x + dx;
+          const cz = z + dz;
+          if (cx < 0 || cx >= columns || cz < 0 || cz >= rows) continue;
+          cells.push([cx, cz]);
+        }
+      }
+      return cells;
+    };
+    const startCells = getNearbyCells(startX, startZ).filter(([x, z]) =>
+      this.isWalkableSegment(start, position(x, z), radius, height, floor, ignoreColliderIds),
+    );
+    const goalCells = new Set(
+      getNearbyCells(goalX, goalZ)
+        .filter(([x, z]) =>
+          this.isWalkableSegment(position(x, z), goal, radius, height, floor, ignoreColliderIds),
+        )
+        .map(([x, z]) => key(x, z)),
+    );
+    if (startCells.length === 0 || goalCells.size === 0) return [];
+
+    const queue: number[] = [];
+    const previous = new Map<number, number>();
+    const visited = new Set<number>();
+    const cellCoords = new Map<number, [number, number]>();
+    for (const [x, z] of startCells) {
+      const cellKey = key(x, z);
+      if (visited.has(cellKey)) continue;
+      visited.add(cellKey);
+      cellCoords.set(cellKey, [x, z]);
+      queue.push(cellKey);
+    }
+
+    let found: number | null = null;
+    for (let head = 0; head < queue.length && head < 20000; head++) {
+      const currentKey = queue[head];
+      if (goalCells.has(currentKey)) {
+        found = currentKey;
+        break;
+      }
+      const [x, z] = cellCoords.get(currentKey)!;
+      for (const [dx, dz] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const nextX = x + dx;
+        const nextZ = z + dz;
+        if (nextX < 0 || nextX >= columns || nextZ < 0 || nextZ >= rows) continue;
+        const nextKey = key(nextX, nextZ);
+        if (visited.has(nextKey)) continue;
+        const nextPos = position(nextX, nextZ);
+        if (
+          !this.isWalkableSegment(
+            position(x, z),
+            nextPos,
+            radius,
+            height,
+            floor,
+            ignoreColliderIds,
+          )
+        ) {
+          continue;
+        }
+        visited.add(nextKey);
+        previous.set(nextKey, currentKey);
+        cellCoords.set(nextKey, [nextX, nextZ]);
+        queue.push(nextKey);
+      }
+    }
+    if (found === null) return [];
+
+    const reversed: THREE.Vector3[] = [];
+    for (let current: number | undefined = found; current !== undefined; current = previous.get(current)) {
+      const [x, z] = cellCoords.get(current)!;
+      reversed.push(position(x, z));
+      if (!previous.has(current)) break;
+    }
+    reversed.reverse();
+    return [start.clone(), ...reversed, goal.clone()];
   }
 
   /**

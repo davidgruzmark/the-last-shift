@@ -213,6 +213,12 @@ export function createStoreNavGraph(): NavGraph {
   g.addNode({ id: 'f2-esc-down-top', position: new THREE.Vector3(24.4, 5.8, 1.4), floor: 2, kind: 'escalator' });
   g.addNode({ id: 'f2-stairs-top', position: new THREE.Vector3(27.9, 5.8, 1.4), floor: 2, kind: 'stair_exit' });
   g.addNode({ id: 'f2-living', position: new THREE.Vector3(14.0, 5.8, 6.0), floor: 2, kind: 'floor' });
+  g.addNode({
+    id: 'f2-west-north-approach',
+    position: new THREE.Vector3(18.8, 5.8, 1.4),
+    floor: 2,
+    kind: 'floor',
+  });
   g.addNode({ id: 'f2-kitchens', position: new THREE.Vector3(36.5, 5.8, 10.5), floor: 2, kind: 'floor' });
   g.addNode({ id: 'f2-restaurant', position: new THREE.Vector3(36.8, 5.8, -5.5), floor: 2, kind: 'floor' });
 
@@ -229,7 +235,8 @@ export function createStoreNavGraph(): NavGraph {
 
   g.addEdge({ from: 'f2-esc-up-top', to: 'f2-esc-down-top', kind: 'walk' });
   g.addEdge({ from: 'f2-esc-down-top', to: 'f2-stairs-top', kind: 'walk' });
-  g.addEdge({ from: 'f2-esc-up-top', to: 'f2-living', kind: 'walk' });
+  g.addEdge({ from: 'f2-esc-up-top', to: 'f2-west-north-approach', kind: 'walk' });
+  g.addEdge({ from: 'f2-west-north-approach', to: 'f2-living', kind: 'walk' });
   g.addEdge({ from: 'f2-stairs-top', to: 'f2-restaurant', kind: 'walk' });
   g.addEdge({ from: 'f2-restaurant', to: 'f2-kitchens', kind: 'walk' });
   return g;

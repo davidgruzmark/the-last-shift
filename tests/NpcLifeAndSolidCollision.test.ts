@@ -158,6 +158,94 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
     expect(david.getWorldPosition().distanceTo(pausePos)).toBeLessThan(0.05);
   });
 
+  it('routes Floor 2 friends around the atrium void and restaurant table colliders', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
+    const bus = new EventBus<GameEvents>();
+    const dialogue = new DialogueManager(bus);
+    const morDef = FRIEND_NPCS.find((friend) => friend.id === 'friend-mor')!;
+    const davidDef = FRIEND_NPCS.find((friend) => friend.id === 'friend-david')!;
+
+    for (const friend of [morDef, davidDef]) {
+      for (const point of friend.patrolPoints!) {
+        expect(collision.isWalkablePosition(point, 0.38, 1.8, 2)).toBe(true);
+      }
+      for (let i = 1; i < friend.patrolPoints!.length; i++) {
+        const start = friend.patrolPoints![i - 1];
+        const end = friend.patrolPoints![i];
+        for (let sample = 0; sample <= 100; sample++) {
+          const t = sample / 100;
+          const x = THREE.MathUtils.lerp(start.x, end.x, t);
+          const z = THREE.MathUtils.lerp(start.z, end.z, t);
+          expect(x > 19.8 && x < 30.2 && z > 2 && z < 12.6).toBe(false);
+        }
+        const route = collision.findWalkPath(
+          start,
+          end,
+          0.38,
+          1.8,
+          2,
+        );
+        expect(route.length).toBeGreaterThan(1);
+        for (let j = 1; j < route.length; j++) {
+          expect(collision.isWalkableSegment(route[j - 1], route[j], 0.38, 1.8, 2)).toBe(true);
+        }
+      }
+    }
+
+    const tableStart = new THREE.Vector3(31, 5.8, -2.5);
+    const tableGoal = new THREE.Vector3(34, 5.8, -0.2);
+    expect(collision.isWalkableSegment(tableStart, tableGoal, 0.38, 1.8, 2)).toBe(false);
+    const tableRoute = collision.findWalkPath(tableStart, tableGoal, 0.38, 1.8, 2);
+    expect(tableRoute.length).toBeGreaterThan(2);
+    for (let i = 1; i < tableRoute.length; i++) {
+      expect(collision.isWalkableSegment(tableRoute[i - 1], tableRoute[i], 0.38, 1.8, 2)).toBe(
+        true,
+      );
+    }
+
+    const david = new NPCInteraction(
+      { ...davidDef, position: tableStart.clone(), patrolPoints: undefined },
+      world.palette,
+      collision,
+      dialogue,
+    );
+    david.setPath([tableGoal], undefined, 1.5);
+    const distantPlayer = new THREE.Vector3(0, 0, 0);
+    let previous = david.getWorldPosition().clone();
+    for (let i = 0; i < 600 && david.hasActivePath(); i++) {
+      david.update(1 / 60, distantPlayer);
+      const current = david.getWorldPosition().clone();
+      expect(
+        collision.isWalkableSegment(previous, current, 0.38, 1.8, 2, david.colliderIds),
+      ).toBe(true);
+      previous = current;
+    }
+    expect(david.getWorldPosition().distanceTo(tableGoal)).toBeLessThan(0.1);
+
+    const customers = new CustomerAISystem(world.palette, collision);
+    let shopper = customers
+      .getCustomerStates()
+      .find((customer) => customer.id === 'cust-f2-showroom-cart')!;
+    let previousShopper = shopper.position;
+    let previousCart = shopper.cartPosition!;
+    for (let i = 0; i < 300; i++) {
+      customers.update(1 / 30, new THREE.Vector3(0, 0, 0), 1, []);
+      shopper = customers
+        .getCustomerStates()
+        .find((customer) => customer.id === 'cust-f2-showroom-cart')!;
+      expect(
+        collision.isWalkableSegment(previousShopper, shopper.position, 0.34, 1.75, 2),
+      ).toBe(true);
+      expect(
+        collision.isWalkableSegment(previousCart, shopper.cartPosition!, 0.38, 1.0, 2),
+      ).toBe(true);
+      previousShopper = shopper.position;
+      previousCart = shopper.cartPosition!;
+    }
+  });
+
   it('Task 4: Cleaner name removes "רוסייה" and "Russian" while keeping Moscow intellectual line, with older appearance', () => {
     // English name
     i18n.setLanguage('en');

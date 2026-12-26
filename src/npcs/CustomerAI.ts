@@ -97,6 +97,10 @@ interface CustomerActor {
   headSwayFreq: number;
   headSwayPhase: number;
   waypointIndex: number;
+  walkRoute: THREE.Vector3[];
+  walkRouteGoal: THREE.Vector3 | null;
+  walkRouteFloor: FloorId;
+  walkRouteIdx: number;
   pauseTimer: number;
   walkCycle: number;
   distUpdateAccum: number;
@@ -638,6 +642,10 @@ export class CustomerAISystem {
         headSwayFreq: 0.42 + Math.random() * 0.34,
         headSwayPhase: Math.random() * Math.PI * 2,
         waypointIndex: def.startWaypointIndex % def.waypoints.length,
+        walkRoute: [],
+        walkRouteGoal: null,
+        walkRouteFloor: def.floor,
+        walkRouteIdx: 0,
         pauseTimer: initialPause,
         walkCycle: (actorIdx * 1.73 + Math.random() * 1.8) % (Math.PI * 2),
         distUpdateAccum: (actorIdx * 0.03) % DISTANT_UPDATE_STEP,
@@ -1016,6 +1024,8 @@ export class CustomerAISystem {
             actor.escalatorPhase === 'riding_up' ? 0 : ESCALATOR_RISE,
             actor.escalatorPhase === 'riding_up' ? ESCALATOR_Z_BOTTOM : ESCALATOR_Z_TOP,
           );
+          actor.walkRoute = [];
+          actor.walkRouteGoal = null;
           actor.facingYaw = actor.escalatorPhase === 'riding_up' ? Math.PI : 0;
           actor.rig.root.position.copy(actor.position);
           actor.rig.root.rotation.y = actor.facingYaw;
@@ -1259,6 +1269,8 @@ export class CustomerAISystem {
       actor.waypointIndex = 0;
       const [ex, ez] = isUp ? esc.f2Exit : esc.f1Exit;
       actor.position.set(ex, this.getFloorY(actor.currentFloor), ez);
+      actor.walkRoute = [];
+      actor.walkRouteGoal = null;
       actor.rig.root.position.copy(actor.position);
     }
   }
@@ -1274,8 +1286,43 @@ export class CustomerAISystem {
     speedMultiplier = 1,
     dialogueClearance?: DialogueClearanceZone | null,
   ): void {
-    const toTargetX = tx - actor.position.x;
-    const toTargetZ = tz - actor.position.z;
+    const floorY = this.getFloorY(actor.currentFloor);
+    const goal = new THREE.Vector3(tx, floorY, tz);
+    if (
+      !actor.walkRouteGoal ||
+      actor.walkRouteGoal.distanceToSquared(goal) > 1e-6 ||
+      actor.walkRouteFloor !== actor.currentFloor
+    ) {
+      actor.walkRouteGoal = goal;
+      actor.walkRouteFloor = actor.currentFloor;
+      actor.walkRoute =
+        actor.currentFloor === 2
+          ? this.collision.findWalkPath(
+              new THREE.Vector3(actor.position.x, floorY, actor.position.z),
+              goal,
+              CUSTOMER_RADIUS,
+              1.75,
+              actor.currentFloor,
+            )
+          : [new THREE.Vector3(actor.position.x, floorY, actor.position.z), goal];
+      actor.walkRouteIdx = actor.walkRoute.length > 1 ? 1 : 0;
+    }
+    if (actor.walkRoute.length === 0) {
+      this.animateCustomer(actor, dt, false);
+      return;
+    }
+    while (
+      actor.walkRouteIdx < actor.walkRoute.length - 1 &&
+      Math.hypot(
+        actor.walkRoute[actor.walkRouteIdx].x - actor.position.x,
+        actor.walkRoute[actor.walkRouteIdx].z - actor.position.z,
+      ) < 0.28
+    ) {
+      actor.walkRouteIdx += 1;
+    }
+    const routeTarget = actor.walkRoute[actor.walkRouteIdx];
+    const toTargetX = routeTarget.x - actor.position.x;
+    const toTargetZ = routeTarget.z - actor.position.z;
     const distToTarget = Math.hypot(toTargetX, toTargetZ);
     const dirX = distToTarget > 1e-4 ? toTargetX / distToTarget : 0;
     const dirZ = distToTarget > 1e-4 ? toTargetZ / distToTarget : 1;
@@ -1447,15 +1494,20 @@ export class CustomerAISystem {
     const probePos = actor.position.clone();
     probePos.y = floorY;
     const desiredDelta = new THREE.Vector3(steerX * stepDist, 0, steerZ * stepDist);
-    const resolved = actor.headingToSeat
-      ? { position: probePos.clone().add(desiredDelta) }
-      : this.collision.resolvePlayerMovement(
-          probePos,
-          desiredDelta,
-          CUSTOMER_RADIUS,
-          1.75,
-          actor.def.id,
-        );
+    const resolved = this.collision.resolvePlayerMovement(
+      probePos,
+      desiredDelta,
+      CUSTOMER_RADIUS,
+      1.75,
+      actor.def.id,
+    );
+    if (
+      actor.currentFloor === 2 &&
+      !this.collision.isWalkablePosition(resolved.position, CUSTOMER_RADIUS, 1.75, actor.currentFloor)
+    ) {
+      this.animateCustomer(actor, dt, false);
+      return;
+    }
     actor.position.x = resolved.position.x;
     actor.position.z = resolved.position.z;
     actor.position.y = floorY;
@@ -1515,7 +1567,12 @@ export class CustomerAISystem {
         1.0,
         `cart-${actor.def.id}`,
       );
-      actor.cartPosition.set(cartResolved.position.x, floorY, cartResolved.position.z);
+      if (
+        actor.currentFloor !== 2 ||
+        this.collision.isWalkablePosition(cartResolved.position, 0.38, 1.0, actor.currentFloor)
+      ) {
+        actor.cartPosition.set(cartResolved.position.x, floorY, cartResolved.position.z);
+      }
       actor.cartGroup.position.copy(actor.cartPosition);
       actor.cartGroup.rotation.y = lerpAngle(
         actor.cartGroup.rotation.y,
@@ -1543,6 +1600,16 @@ export class CustomerAISystem {
         1.0,
         actor.currentFloor,
       );
+    }
+
+    if (
+      Math.hypot(
+        routeTarget.x - actor.position.x,
+        routeTarget.z - actor.position.z,
+      ) < 0.28 &&
+      actor.walkRouteIdx < actor.walkRoute.length - 1
+    ) {
+      actor.walkRouteIdx += 1;
     }
 
     this.animateCustomer(actor, dt, actualSpeed > 0.25);
