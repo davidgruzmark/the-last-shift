@@ -82,9 +82,9 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
     expect(davidDef).toBeDefined();
     expect(davidDef!.visual?.glasses).toBe('round');
     expect(davidDef!.visual?.glassesScale).toBeGreaterThan(1.1);
-    expect(davidDef!.visual?.glassesColor).toBe(0xd0d6de);
+    expect(davidDef!.visual?.glassesColor).toBe(0x8f9aa5);
     expect(davidDef!.visual?.glassesMetalness).toBeCloseTo(0.88, 2);
-    expect(davidDef!.visual?.glassesRoughness).toBeCloseTo(0.22, 2);
+    expect(davidDef!.visual?.glassesRoughness).toBeCloseTo(0.32, 2);
 
     const assets = new AssetManager();
     const collision = new CollisionManager();
@@ -101,7 +101,7 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
     expect(torusGeo.parameters.tube).toBeCloseTo(0.0055, 4);
 
     const mat = leftRim.material as THREE.MeshStandardMaterial;
-    expect(mat.color.getHex()).toBe(0xd0d6de);
+    expect(mat.color.getHex()).toBe(0x8f9aa5);
     expect(mat.metalness).toBeCloseTo(0.88, 2);
   });
 

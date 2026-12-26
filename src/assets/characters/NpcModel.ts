@@ -199,7 +199,7 @@ export function createNpcModel(
       color: config.glassesColor ?? 0x262930,
       roughness: config.glassesRoughness ?? 0.32,
       metalness,
-      ...(envMap ? { envMap, envMapIntensity: 1.35 } : {}),
+      ...(envMap ? { envMap, envMapIntensity: 0.5 } : {}),
       flatShading: true,
     });
     const glasses = new THREE.Group();
