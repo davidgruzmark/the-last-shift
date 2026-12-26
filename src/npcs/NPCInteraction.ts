@@ -25,6 +25,23 @@ export interface NpcDefinition {
 
 export type DialogueLinesOrResolver = DialogueLine[] | (() => DialogueLine[]);
 
+export function randomNaturalPause(): number {
+  return 3.5 + Math.random() * 5.5;
+}
+
+export function pickRandomPatrolIndex(
+  pointCount: number,
+  currentIndex: number,
+  random: () => number = Math.random,
+): number {
+  if (pointCount <= 1) return 0;
+  const candidates: number[] = [];
+  for (let i = 0; i < pointCount; i++) {
+    if (i !== currentIndex) candidates.push(i);
+  }
+  return candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
+}
+
 const CONTROL_ROOM_MIN_CLEAR_X =
   CONTROL_ROOM_BOUNDS.width / 2 + CONTROL_ROOM_BOUNDS.wallThickness + 0.55;
 
@@ -57,6 +74,7 @@ export class NPCInteraction implements Interactable {
   private readonly patrolSpeed: number;
   private patrolIdx = 1;
   private patrolPause = 0;
+  private midStrollPauseTimer = 8 + Math.random() * 10;
   private idleTime = Math.random() * Math.PI * 2;
   private walkCycle = 0;
   private seated = false;
@@ -226,6 +244,8 @@ export class NPCInteraction implements Interactable {
   }
 
   onInteract(): void {
+    this.patrolPause = randomNaturalPause();
+    this.clearPath();
     const resolvedMission =
       typeof this.missionLines === 'function' ? this.missionLines() : this.missionLines;
     const activeLines = resolvedMission ?? this.ambientResolver?.() ?? this.defaultLines;
@@ -332,6 +352,14 @@ export class NPCInteraction implements Interactable {
         return;
       }
 
+      this.midStrollPauseTimer -= dt;
+      if (this.midStrollPauseTimer <= 0) {
+        this.patrolPause = randomNaturalPause();
+        this.midStrollPauseTimer = 8 + Math.random() * 12;
+        this.applyArticulatedPose('idle', dt, 0);
+        return;
+      }
+
       const target = this.patrolPoints[this.patrolIdx].clone();
       this.clampOutsideControlRoom(target);
       const dx = target.x - this.worldPos.x;
@@ -341,8 +369,8 @@ export class NPCInteraction implements Interactable {
 
       if (dist <= this.patrolSpeed * dt + 0.04) {
         this.worldPos.copy(target);
-        this.patrolIdx = (this.patrolIdx + 1) % this.patrolPoints.length;
-        this.patrolPause = 0.7;
+        this.patrolIdx = pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
+        this.patrolPause = randomNaturalPause();
       } else {
         this.worldPos.x += (dx / dist) * this.patrolSpeed * dt;
         this.worldPos.y += (dy / dist) * this.patrolSpeed * dt;
@@ -362,6 +390,9 @@ export class NPCInteraction implements Interactable {
       const pDz = playerPos.z - this.worldPos.z;
       if (Math.hypot(pDx, pDz) > 0.05) {
         this.rotateToward(Math.atan2(pDx, pDz), dt);
+      }
+      if (this.patrolPoints && this.patrolPause <= 0) {
+        this.patrolPause = randomNaturalPause();
       }
     }
 
@@ -422,7 +453,7 @@ export class NPCInteraction implements Interactable {
     }
 
     if (mode === 'walk') {
-      this.walkCycle += speed * dt * 4.2;
+      this.walkCycle += speed * dt * 3.6;
       const swing = Math.sin(this.walkCycle);
       const bob = Math.abs(Math.cos(this.walkCycle)) * 0.04;
       this.rig.hips.position.y += ((0.78 + bob) * hs - this.rig.hips.position.y) * k;

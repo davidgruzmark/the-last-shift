@@ -91,6 +91,7 @@ interface CustomerActor {
   checkoutSlot: number;
   checkoutPayTimer: number;
   parkingWaypointIdx: number;
+  midPauseTimer: number;
 }
 
 const CUSTOMER_RADIUS = 0.34;
@@ -109,8 +110,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-f1-west-cart',
     floor: 1,
     floorY: 0,
-    speed: 1.42,
-    pauseDuration: 2.6,
+    speed: 1.12,
+    pauseDuration: 3.5,
     hasCart: true,
     startWaypointIndex: 0,
     visual: {
@@ -133,8 +134,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-f1-east-browse',
     floor: 1,
     floorY: 0,
-    speed: 1.28,
-    pauseDuration: 3.3,
+    speed: 1.18,
+    pauseDuration: 4.0,
     hasCart: false,
     startWaypointIndex: 1,
     visual: {
@@ -158,8 +159,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-f1-checkout-cart',
     floor: 1,
     floorY: 0,
-    speed: 1.48,
-    pauseDuration: 2.1,
+    speed: 1.05,
+    pauseDuration: 3.5,
     hasCart: true,
     startWaypointIndex: 2,
     visual: {
@@ -182,8 +183,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-f1-north-cart',
     floor: 1,
     floorY: 0,
-    speed: 1.34,
-    pauseDuration: 2.9,
+    speed: 1.10,
+    pauseDuration: 4.0,
     hasCart: true,
     startWaypointIndex: 3,
     visual: {
@@ -207,8 +208,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-f1-entrance-cart',
     floor: 1,
     floorY: 0,
-    speed: 1.36,
-    pauseDuration: 2.4,
+    speed: 1.12,
+    pauseDuration: 3.5,
     hasCart: true,
     startWaypointIndex: 0,
     visual: {
@@ -231,8 +232,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-f1-stairwell-browse',
     floor: 1,
     floorY: 0,
-    speed: 1.24,
-    pauseDuration: 3.1,
+    speed: 1.08,
+    pauseDuration: 4.5,
     hasCart: false,
     startWaypointIndex: 0,
     visual: {
@@ -254,8 +255,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-f2-showroom-cart',
     floor: 2,
     floorY: 5.8,
-    speed: 1.38,
-    pauseDuration: 2.8,
+    speed: 1.06,
+    pauseDuration: 4.0,
     hasCart: true,
     startWaypointIndex: 0,
     visual: {
@@ -278,8 +279,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-f2-mezz-cart',
     floor: 2,
     floorY: 5.8,
-    speed: 1.44,
-    pauseDuration: 2.5,
+    speed: 1.04,
+    pauseDuration: 3.8,
     hasCart: true,
     startWaypointIndex: 1,
     visual: {
@@ -303,8 +304,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-f2-rest-sit-1',
     floor: 2,
     floorY: 5.8,
-    speed: 1.2,
-    pauseDuration: 3.5,
+    speed: 1.02,
+    pauseDuration: 4.5,
     hasCart: false,
     startWaypointIndex: 0,
     visual: {
@@ -326,8 +327,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-f2-rest-sit-2',
     floor: 2,
     floorY: 5.8,
-    speed: 1.28,
-    pauseDuration: 3.2,
+    speed: 1.08,
+    pauseDuration: 4.0,
     hasCart: false,
     startWaypointIndex: 0,
     visual: {
@@ -361,8 +362,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-esc-rider-a',
     floor: 1,
     floorY: 0,
-    speed: 1.38,
-    pauseDuration: 2.2,
+    speed: 1.16,
+    pauseDuration: 3.5,
     hasCart: false,
     startWaypointIndex: 0,
     visual: {
@@ -401,8 +402,8 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     id: 'cust-esc-rider-b',
     floor: 2,
     floorY: 5.8,
-    speed: 1.36,
-    pauseDuration: 2.4,
+    speed: 1.14,
+    pauseDuration: 3.8,
     hasCart: false,
     startWaypointIndex: 0,
     visual: {
@@ -443,6 +444,10 @@ function lerpAngle(current: number, target: number, alpha: number): number {
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
   return current + diff * alpha;
+}
+
+export function randomBrowsingPause(baseDuration = 4): number {
+  return Math.min(8, Math.max(3, baseDuration + Math.random() * 4));
 }
 
 /**
@@ -591,6 +596,7 @@ export class CustomerAISystem {
         checkoutSlot: -1,
         checkoutPayTimer: 0,
         parkingWaypointIdx: 0,
+        midPauseTimer: 8 + Math.random() * 12,
       };
       if (seated) {
         this.applySeatedPose(actor, 1);
@@ -814,6 +820,15 @@ export class CustomerAISystem {
 
     if (actor.pauseTimer > 0) {
       actor.pauseTimer = Math.max(0, actor.pauseTimer - dt);
+      actor.rig.headGroup.rotation.y = Math.sin(actor.walkCycle * 0.5) * 0.18;
+      this.animateCustomer(actor, dt, false);
+      return;
+    }
+
+    actor.midPauseTimer -= dt;
+    if (actor.midPauseTimer <= 0) {
+      actor.midPauseTimer = 10 + Math.random() * 14;
+      actor.pauseTimer = randomBrowsingPause(actor.def.pauseDuration);
       this.animateCustomer(actor, dt, false);
       return;
     }
@@ -856,9 +871,7 @@ export class CustomerAISystem {
           return;
         }
       }
-      if (actor.waypointIndex % 2 === 1) {
-        actor.pauseTimer = actor.def.pauseDuration;
-      }
+      actor.pauseTimer = randomBrowsingPause(actor.def.pauseDuration);
       this.animateCustomer(actor, dt, false);
       return;
     }
@@ -883,7 +896,8 @@ export class CustomerAISystem {
       const slotIdx = Math.min(actor.checkoutSlot, lane.slots.length - 1);
       const [slotX, slotZ] = lane.slots[slotIdx];
       const dist = Math.hypot(slotX - actor.position.x, slotZ - actor.position.z);
-      if (dist < 0.65) {
+      const arrivalRadius = actor.checkoutSlot === 0 ? 1.2 : 3.0;
+      if (dist < arrivalRadius) {
         actor.position.x = slotX;
         actor.position.z = slotZ;
         actor.facingYaw = 0; // Face register (+Z South)
@@ -898,7 +912,7 @@ export class CustomerAISystem {
         }
         return;
       }
-      this.steerMoveActor(actor, slotX, slotZ, dt, playerPos, playerFloor, employeeNpcs);
+      this.steerMoveActor(actor, slotX, slotZ, dt, playerPos, playerFloor, employeeNpcs, 1.2);
       return;
     }
 
@@ -1005,6 +1019,7 @@ export class CustomerAISystem {
     playerPos: THREE.Vector3,
     playerFloor: FloorId,
     employeeNpcs: readonly NPCInteraction[],
+    speedMultiplier = 1,
   ): void {
     const toTargetX = tx - actor.position.x;
     const toTargetZ = tz - actor.position.z;
@@ -1102,7 +1117,7 @@ export class CustomerAISystem {
     }
 
     const floorY = this.getFloorY(actor.currentFloor);
-    const stepDist = actor.def.speed * speedFactor * dt;
+    const stepDist = actor.def.speed * speedFactor * speedMultiplier * dt;
     const probePos = actor.position.clone();
     probePos.y = floorY;
     const desiredDelta = new THREE.Vector3(steerX * stepDist, 0, steerZ * stepDist);
@@ -1190,7 +1205,7 @@ export class CustomerAISystem {
   private animateCustomer(actor: CustomerActor, dt: number, moving: boolean): void {
     actor.rig.hips.position.y = 0.78;
     if (moving) {
-      actor.walkCycle += dt * (actor.def.speed * 4.4);
+      actor.walkCycle += dt * (actor.def.speed * 3.6);
       const swing = Math.sin(actor.walkCycle) * 0.42;
       actor.rig.leftLeg.rotation.x = swing;
       actor.rig.rightLeg.rotation.x = -swing;
