@@ -902,7 +902,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     title: 'STEAK EMERGENCY',
     titleKey: 'm7.title',
     description:
-      'Return to the Control Room for your lunch break—and grab something hot upstairs after your Wolt order goes missing.',
+      'Return to the Control Room for your lunch break—and head down to the Floor 2 restaurant after your Wolt order goes missing.',
     descriptionKey: 'm7.desc',
     openingPhoneMessage: {
       sender: 'AVI (SECURITY)',
@@ -978,7 +978,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm7-reach-kitchen',
         type: 'reach_location',
-        title: 'Head upstairs to the Floor 2 IKEA Restaurant for lunch',
+        title: 'Head down to the Floor 2 IKEA Restaurant for lunch',
         titleKey: 'm7.obj.reach',
         phaseTitle: 'LUNCH BREAK',
         phaseTitleKey: 'm7.phase.lunch',
@@ -998,7 +998,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'SHIFT MANAGER',
               speakerKey: 'speaker.SHIFT MANAGER',
-              text: 'Kfir! Thank goodness you came up for lunch—our grill cook ran to grab stock and a thick ribeye is seconds from setting off the sprinklers!',
+              text: 'Kfir! Thank goodness you came down for lunch—our grill cook ran to grab stock and a thick ribeye is seconds from setting off the sprinklers!',
               textKey: 'm7.discover.2',
             },
             {
