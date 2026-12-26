@@ -147,9 +147,12 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       expect(getCampaignOrdinal('mission-10')).toBe(6);
       expect(CAMPAIGN_MISSIONS[5].id).toBe('mission-10');
       expect(CAMPAIGN_MISSIONS[6].id).toBe('mission-09');
+      const stallObjective = m10!.objectives.find((objective) => objective.id === 'm10-use-stall');
+      expect(stallObjective?.targetId).toBe('restroom-usable-stall-door');
+      expect(stallObjective?.targetPos?.x).toBeCloseTo(40.75);
     });
 
-    it('completes mission-10 via notifyInteract("restroom-stall-used"), auto-washes hands, and triggers cleaner line', () => {
+    it('completes mission-10 after the restroom sequence emits stallExited', () => {
       let autoWashEmitted = false;
       bus.on('restroom:autoWashHands', () => {
         autoWashEmitted = true;
@@ -159,8 +162,11 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       expect(mm.getActiveMission()?.id).toBe('mission-10');
       expect(mm.getActiveObjective()?.id).toBe('m10-use-stall');
 
-      // Kfir enters and uses the Floor 2 restroom stall
-      mm.notifyInteract('restroom-stall-used');
+      // Opening the door is not completion; the full exit sequence is.
+      mm.notifyInteract('restroom-usable-stall-door');
+      expect(mm.getActiveObjective()?.id).toBe('m10-use-stall');
+      expect(autoWashEmitted).toBe(false);
+      bus.emit('restroom:stallExited', {});
 
       // Stall usage immediately triggers auto hand-wash event and Russian cleaner line
       expect(autoWashEmitted).toBe(true);
@@ -204,7 +210,7 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       expect(mm.getStatus()).toBe('completed_screen');
     });
 
-    it('completes mission-10 via walk-in and walk-out stall tracking in update()', () => {
+    it('does not complete mission-10 from crossing stall bounds without the exit event', () => {
       let autoWashEmitted = false;
       bus.on('restroom:autoWashHands', () => {
         autoWashEmitted = true;
@@ -224,7 +230,7 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       });
       expect(dialogue.isActive()).toBe(false);
 
-      // Step out of stall
+      // Walking out without the scripted door sequence is not a completed use.
       mm.update(0.016, new THREE.Vector3(40.0, 5.8, 17.0), {
         committedFloor: 2,
         onTransition: false,
@@ -233,6 +239,9 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
         supportingSurfaceId: 'f2-restroom-tile',
       });
 
+      expect(autoWashEmitted).toBe(false);
+      expect(mm.getActiveObjective()?.id).toBe('m10-use-stall');
+      bus.emit('restroom:stallExited', {});
       expect(autoWashEmitted).toBe(true);
       expect(dialogue.isActive()).toBe(true);
       expect(dialogue.getCurrentLine()?.textKey).toBe('restroom.cleaner.moscow');

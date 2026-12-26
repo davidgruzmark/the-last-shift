@@ -128,6 +128,7 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
       // Setup restroom easter egg
       const usableDoorGroup = new THREE.Group();
       usableDoorGroup.name = 'restroom-usable-stall-door';
+      usableDoorGroup.position.set(41.8, 5.98, 16.1);
       const egg = setupRestroomInteractions(
         interactions,
         dialogue,
@@ -142,25 +143,29 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
       expect(mm.getActiveObjective()?.id).toBe('m10-use-stall');
       while (dialogue.isActive()) dialogue.advance();
 
-      // 1. Kfir steps inside usable stall bounds (x: 43.0, y: 5.8, z: 17.0, floor 2)
-      egg.update(new THREE.Vector3(43.0, 5.8, 17.0), 2, 0.016);
-      expect(egg.isInStall()).toBe(true);
-
-      // 2. Kfir closes stall door -> triggers exterior holding camera
+      // 1. Kfir enters the closed stall through the scripted door sequence.
+      const playerPos = new THREE.Vector3(40.75, 5.8, 17.15);
+      egg.update(playerPos, 2, 0.016);
       egg.toggleDoor();
+      expect(egg.getStallState()).toBe('entering');
+      for (let i = 0; i < 50 && egg.getStallState() === 'entering'; i++) {
+        egg.update(playerPos, 2, 0.05);
+      }
+      expect(egg.isInStall()).toBe(true);
       expect(egg.isDoorClosed()).toBe(true);
       expect(egg.isStallCameraActive()).toBe(true);
 
-      // Advance past entrance cinematic timer (1.4s)
-      egg.update(new THREE.Vector3(43.0, 5.8, 17.0), 2, 1.5);
       const pose = egg.getStallCameraPose();
       expect(pose.position.x).toBeCloseTo(39.2, 1);
       expect(pose.lookAt.x).toBeCloseTo(41.8, 1);
 
-      // 3. Kfir opens door and exits stall
+      // 2. Kfir exits, the door closes, and mission 10 receives one exit event.
       egg.toggleDoor();
-      egg.update(new THREE.Vector3(40.0, 5.8, 17.0), 2, 0.016);
+      for (let i = 0; i < 50 && egg.getStallState() !== 'closed'; i++) {
+        egg.update(playerPos, 2, 0.05);
+      }
       expect(egg.isInStall()).toBe(false);
+      expect(egg.isDoorClosed()).toBe(true);
       expect(egg.isStallCameraActive()).toBe(false);
 
       // 4. Stall exit triggered auto hand-wash hook

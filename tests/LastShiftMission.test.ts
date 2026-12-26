@@ -92,7 +92,7 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
   });
 
   it('starts mission-10 and progresses to mission-09 after Mission 5 / mission-07 instead of campaign_complete', () => {
-    const { mm, dialogue } = makeHarness();
+    const { bus, mm, dialogue } = makeHarness();
     mm.startCampaign(4);
     expect(mm.getActiveMission()?.id).toBe('mission-07');
     mm.update(0.016, WORLD_ANCHORS.controlRoom.spawn.position.clone(), {
@@ -124,7 +124,7 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     expect(mm.getStatus()).not.toBe('campaign_complete');
 
     // Complete mission-10 -> advances to mission-09
-    mm.notifyInteract('restroom-stall-used');
+    bus.emit('restroom:stallExited', {});
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');
 

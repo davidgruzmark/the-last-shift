@@ -67,6 +67,10 @@ export class PlayerController {
     return this.seatedYaw;
   }
 
+  setScriptedHorizontalSpeed(speed: number): void {
+    this.actualHorizontalSpeed = Math.max(0, speed);
+  }
+
   getFloorState(): FloorState {
     return {
       committedFloor: this.floorState.committedFloor,

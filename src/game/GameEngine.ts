@@ -1530,14 +1530,19 @@ export class GameEngine {
         if (this.steakMiniGame.isActive()) {
           this.thirdPersonCamera.focusStation(rawDt, this.steakMiniGame.getStationPosition());
         } else if (this.restroomEasterEgg.isStallCameraActive()) {
-          const pose = this.restroomEasterEgg.getStallCameraPose();
-          this.thirdPersonCamera.applyCinematic(pose.position, pose.lookAt);
-          this.playerController.update(
-            playerDt,
-            inputState,
-            this.thirdPersonCamera.getYaw(),
-            aimFaceYaw,
-          );
+          if (this.restroomEasterEgg.isStallCameraReturning()) {
+            this.thirdPersonCamera.smoothToFollow(
+              playerDt,
+              this.playerController.position,
+              IDLE_INPUT,
+            );
+          } else {
+            const pose = this.restroomEasterEgg.getStallCameraPose();
+            this.thirdPersonCamera.smoothCinematic(playerDt, pose.position, pose.lookAt);
+          }
+          this.playerController.velocity.set(0, 0, 0);
+          this.playerController.facingYaw = this.restroomEasterEgg.getPlayerFacingYaw();
+          this.playerController.animState = this.restroomEasterEgg.isPlayerMoving() ? 'walk' : 'idle';
         } else if (this.dialogue.isActive()) {
           this.cinematicController.update(worldDt);
         } else {
@@ -1626,6 +1631,13 @@ export class GameEngine {
         playerFloor?.committedFloor ?? 1,
         rawDt,
       );
+      if (this.restroomEasterEgg.isStallCameraActive()) {
+        this.playerController.facingYaw = this.restroomEasterEgg.getPlayerFacingYaw();
+        this.playerController.animState = this.restroomEasterEgg.isPlayerMoving() ? 'walk' : 'idle';
+        this.playerController.setScriptedHorizontalSpeed(
+          this.restroomEasterEgg.getPlayerMotionSpeed(),
+        );
+      }
     }
     if (
       controlsActive &&

@@ -76,7 +76,6 @@ export class MissionManager {
   private m8CctvChecked = false;
   private m0ConfrontedOutOfOrder = false;
   private m8ConfrontedOutOfOrder = false;
-  private m10InStall = false;
   private m7CutsceneDialogueDelivered = false;
 
   constructor(
@@ -406,7 +405,6 @@ export class MissionManager {
     this.m8CctvChecked = false;
     this.m0ConfrontedOutOfOrder = false;
     this.m8ConfrontedOutOfOrder = false;
-    this.m10InStall = false;
     this.startCampaign(0);
   }
 
@@ -737,22 +735,6 @@ export class MissionManager {
       }
     }
 
-    if (mission?.id === 'mission-10' && obj?.id === 'm10-use-stall') {
-      const inStall =
-        playerFloor?.committedFloor === 2 &&
-        playerPos.x >= 41.6 &&
-        playerPos.x <= 44.5 &&
-        playerPos.z >= 16.0 &&
-        playerPos.z <= 18.3;
-      if (inStall) {
-        this.m10InStall = true;
-      } else if (this.m10InStall) {
-        this.m10InStall = false;
-        this.completeCurrentObjective();
-        return;
-      }
-    }
-
     if (obj.type === 'reach_location') {
       if (obj.minPlayerZ !== undefined && playerPos.z < obj.minPlayerZ) return;
       if (obj.maxPlayerZ !== undefined && playerPos.z > obj.maxPlayerZ) return;
@@ -950,6 +932,14 @@ export class MissionManager {
     if (!mission || !obj) return;
 
     if (
+      mission.id === 'mission-10' &&
+      obj.id === 'm10-use-stall' &&
+      targetId === 'restroom-usable-stall-door'
+    ) {
+      return;
+    }
+
+    if (
       (obj.type === 'interact' || obj.type === 'collect' || obj.type === 'activate_switch') &&
       obj.targetId === targetId
     ) {
@@ -966,13 +956,6 @@ export class MissionManager {
     }
 
     if (mission.id === 'mission-10') {
-      if (
-        (targetId === 'restroom-stall-used' || targetId === 'restroom-usable-stall-door') &&
-        obj.id === 'm10-use-stall'
-      ) {
-        this.completeCurrentObjective();
-        return;
-      }
       if (targetId === 'restroom-sink-mirror' && obj.id === 'm10-wash-hands') {
         this.completeCurrentObjective();
         return;

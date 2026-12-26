@@ -11,7 +11,6 @@ import { DayNightSystem } from '../src/world/DayNightSystem';
 import { FLOOR2_Y } from '../src/world/ShowroomFloor2Builder';
 import {
   RESTROOM_FLOOR_Y,
-  RESTROOM_USABLE_STALL_BOUNDS,
   setupRestroomInteractions,
 } from '../src/world/RestroomBuilder';
 import { RoadTrafficSystem } from '../src/world/RoadTrafficSystem';
@@ -283,16 +282,15 @@ describe('Stream A: Audio, Environment 3D, Restroom, Traffic & Day-Night Shift',
 
       const doorPivot = new THREE.Group();
       doorPivot.name = 'restroom-usable-stall-door';
-      doorPivot.position.set(41.8, RESTROOM_FLOOR_Y + 0.18, 16.08);
-      doorPivot.rotation.y = Math.PI * 0.44;
+      doorPivot.position.set(41.8, RESTROOM_FLOOR_Y + 0.18, 16.1);
+      doorPivot.rotation.y = 0;
 
       collision.addBox(
         'f2-restroom-stall-door-2',
-        new THREE.Vector3(41.74, RESTROOM_FLOOR_Y + 0.18, 16.08),
-        new THREE.Vector3(41.86, RESTROOM_FLOOR_Y + 0.18 + 2.1, 17.04),
+        new THREE.Vector3(41.74, RESTROOM_FLOOR_Y + 0.18, 16.1),
+        new THREE.Vector3(41.86, RESTROOM_FLOOR_Y + 0.18 + 2.1, 18.25),
         true,
       );
-      collision.setColliderEnabled('f2-restroom-stall-door-2', false);
 
       const enteredEvents: number[] = [];
       const closedEvents: number[] = [];
@@ -306,44 +304,45 @@ describe('Stream A: Audio, Environment 3D, Restroom, Traffic & Day-Night Shift',
       const isDoorColliderEnabled = () =>
         collision.getColliders().find((c) => c.id === 'f2-restroom-stall-door-2')?.enabled ?? false;
 
-      // 1. Initial state: door is open
-      expect(easterEgg.isDoorClosed()).toBe(false);
-      expect(isDoorColliderEnabled()).toBe(false);
-
-      // 2. Kfir walks into the usable stall zone
-      const insidePos = new THREE.Vector3(
-        (RESTROOM_USABLE_STALL_BOUNDS.minX + RESTROOM_USABLE_STALL_BOUNDS.maxX) / 2,
-        RESTROOM_FLOOR_Y,
-        (RESTROOM_USABLE_STALL_BOUNDS.minZ + RESTROOM_USABLE_STALL_BOUNDS.maxZ) / 2,
-      );
-      easterEgg.update(insidePos, 2, 0.016);
-      expect(easterEgg.isInStall()).toBe(true);
-      expect(enteredEvents.length).toBe(1);
-
-      // 3. Kfir presses E to close the stall door from inside
-      const doorClosedResult = easterEgg.toggleDoor();
-      expect(doorClosedResult).toBe(true);
+      // 1. The usable door is closed and collidable from the start.
       expect(easterEgg.isDoorClosed()).toBe(true);
+      expect(doorPivot.rotation.y).toBe(0);
       expect(isDoorColliderEnabled()).toBe(true);
-      expect(closedEvents.length).toBe(1);
-      expect(easterEgg.isStallCameraActive()).toBe(true);
 
-      // 4. Entering cinematic framing
+      // 2. Entering opens the door, walks Kfir in, then closes it flush again.
+      const playerPos = new THREE.Vector3(40.75, RESTROOM_FLOOR_Y, 17.15);
+      easterEgg.update(playerPos, 2, 0.016);
+      easterEgg.toggleDoor();
+      expect(easterEgg.getStallState()).toBe('entering');
+      for (let i = 0; i < 50 && easterEgg.getStallState() === 'entering'; i++) {
+        easterEgg.update(playerPos, 2, 0.05);
+      }
+      expect(easterEgg.getStallState()).toBe('occupied');
+      expect(easterEgg.isDoorClosed()).toBe(true);
+      expect(doorPivot.rotation.y).toBeCloseTo(0, 1);
+      expect(isDoorColliderEnabled()).toBe(true);
+      expect(easterEgg.isStallCameraActive()).toBe(true);
+      expect(enteredEvents.length).toBe(1);
+      expect(closedEvents.length).toBe(1);
+
+      // 3. Occupied framing remains outside and faces the closed door.
       const enteringPose = easterEgg.getStallCameraPose();
       expect(enteringPose.position).toBeDefined();
       expect(enteringPose.lookAt).toBeDefined();
+      expect(enteringPose.position.x).toBeLessThan(40.0);
+      expect(enteringPose.lookAt.x).toBeGreaterThanOrEqual(41.8);
 
-      // Advance past 1.4s cinematic timer -> exterior holding camera
-      easterEgg.update(insidePos, 2, 1.5);
-      const exteriorPose = easterEgg.getStallCameraPose();
-      expect(exteriorPose.position.x).toBeLessThan(40.0); // Outside stall looking back at closed stall
-      expect(exteriorPose.lookAt.x).toBeGreaterThanOrEqual(41.8);
-
-      // 5. Kfir presses E to open the door and exit
-      const doorOpenResult = easterEgg.toggleDoor();
-      expect(doorOpenResult).toBe(false);
-      expect(easterEgg.isDoorClosed()).toBe(false);
+      // 4. E exits through the opening door and closes it before restoring gameplay.
+      easterEgg.toggleDoor();
+      expect(easterEgg.getStallState()).toBe('exiting');
       expect(isDoorColliderEnabled()).toBe(false);
+      for (let i = 0; i < 50 && easterEgg.getStallState() !== 'closed'; i++) {
+        easterEgg.update(playerPos, 2, 0.05);
+      }
+      expect(easterEgg.getStallState()).toBe('closed');
+      expect(easterEgg.isDoorClosed()).toBe(true);
+      expect(doorPivot.rotation.y).toBe(0);
+      expect(isDoorColliderEnabled()).toBe(true);
       expect(exitedEvents.length).toBe(1);
       expect(easterEgg.isStallCameraActive()).toBe(false);
 

@@ -1297,10 +1297,10 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm10-use-stall',
         type: 'interact',
-        title: 'Rush to the Floor 2 restroom and use the open stall ([E])',
+        title: 'Rush to the Floor 2 restroom and enter the closed stall ([E])',
         titleKey: 'm10.obj.stall',
-        targetId: 'restroom-stall-used',
-        targetPos: new THREE.Vector3(43.0, 5.8, 17.15),
+        targetId: 'restroom-usable-stall-door',
+        targetPos: new THREE.Vector3(40.75, 5.8, 17.15),
         floor: 2,
         radius: 3.0,
       },
