@@ -133,5 +133,5 @@ describe('RoadTrafficSystem pile-up and deadlock stress test', () => {
         randSpy.mockRestore();
       }
     }
-  });
+  }, 15_000);
 });

@@ -662,6 +662,10 @@ export class RoadTrafficSystem {
       car.behavior === 'arriving' ||
       car.lane === 'connector_southbound' ||
       car.lane === 'connector_northbound';
+    const yieldTimedOut = car.waitTimer >= YIELD_TIMEOUT_SEC || car.holdTimer >= YIELD_TIMEOUT_SEC;
+    if (isYieldingManeuver && (yieldTimedOut || this.isCommittedToIntersection(car))) {
+      return false;
+    }
 
     for (const other of this.cars) {
       if (other === car || !other.active) continue;
@@ -677,15 +681,25 @@ export class RoadTrafficSystem {
       // Direct forward following gap (never rear-end or clip any car ahead)
       const lookAhead = other.behavior === 'parked' ? 3.6 : FOLLOW_LOOKAHEAD;
       const halfWidth = other.behavior === 'parked' ? 1.7 : SAME_LANE_HALF_WIDTH;
-      if (along > 0.35 && along < lookAhead && lateral < halfWidth) {
+      if (
+        along > 0.35 &&
+        along < lookAhead &&
+        lateral < halfWidth &&
+        !(isYieldingManeuver && yieldTimedOut)
+      ) {
         return true;
       }
 
       // Personal space is corridor-only so a lot merger cannot freeze the adjacent boulevard lane.
-      if (dist < 2.65) {
+      if (dist < 2.65 && !(isYieldingManeuver && yieldTimedOut)) {
         return true;
       }
-      if (dist < 4.0 && along > 0.25 && lateral < SAME_LANE_HALF_WIDTH) {
+      if (
+        dist < 4.0 &&
+        along > 0.25 &&
+        lateral < SAME_LANE_HALF_WIDTH &&
+        !(isYieldingManeuver && yieldTimedOut)
+      ) {
         return true;
       }
 
@@ -699,7 +713,6 @@ export class RoadTrafficSystem {
 
       // Cross-traffic intersection yielding for cars turning onto/across the boulevard or connector.
       // Once a car has entered the conflict zone it must clear it instead of freezing mid-turn.
-      const yieldTimedOut = car.waitTimer >= YIELD_TIMEOUT_SEC || car.holdTimer >= YIELD_TIMEOUT_SEC;
       if (
         isYieldingManeuver &&
         !yieldTimedOut &&
@@ -730,13 +743,13 @@ export class RoadTrafficSystem {
     }
 
     if (car.behavior === 'leaving' && car.z < MERGE_HOLD_Z && !this.isLotMergeGapClear(car)) {
-      if (car.holdTimer < YIELD_TIMEOUT_SEC || !this.isLotMergeMouthClear(car)) {
+      if (car.holdTimer < YIELD_TIMEOUT_SEC && !this.isLotMergeMouthClear(car)) {
         return true;
       }
     }
 
     if (this.shouldHoldBeforeBoulevardMerge(car) && !this.isConnectorBoulevardGapClear(car)) {
-      if (car.holdTimer < YIELD_TIMEOUT_SEC || !this.isConnectorBoulevardMouthClear()) {
+      if (car.holdTimer < YIELD_TIMEOUT_SEC && !this.isConnectorBoulevardMouthClear()) {
         return true;
       }
     }
