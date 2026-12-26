@@ -489,6 +489,12 @@ export class GameEngine {
         this.playerController.facingYaw = 0;
         this.thirdPersonCamera.snapBehind(0);
       },
+      fadeToBlack: (durationSec) => {
+        this.cinematicController.triggerFadeToBlack(durationSec);
+      },
+      fadeFromBlack: (durationSec) => {
+        this.cinematicController.triggerFadeFromBlack(durationSec, 0.05);
+      },
     });
     this.cinematicController = new CinematicController({
       thirdPersonCamera: this.thirdPersonCamera,

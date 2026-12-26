@@ -262,6 +262,23 @@ export class SoundEffects {
     this.playNoise(0.35, 0.035, 1100, 'bandpass', 0.8);
   }
 
+  /** Signature two-note rising synth arpeggio when the PS5 powers on. */
+  playPs5Startup(): void {
+    this.playTone(130.81, 261.63, 0.95, 'sawtooth', 0.032, 0);
+    this.playTone(392, 523.25, 0.55, 'sine', 0.1, 0);
+    this.playTone(523.25, 659.25, 0.55, 'triangle', 0.095, 0.12);
+    this.playTone(659.25, 783.99, 0.6, 'triangle', 0.09, 0.24);
+    this.playTone(783.99, 1046.5, 0.72, 'sine', 0.085, 0.38);
+    this.playTone(1046.5, 1567.98, 0.55, 'sine', 0.06, 0.54);
+    this.playNoise(0.5, 0.016, 3400, 'highpass', 0.6);
+  }
+
+  /** Soft click when a controller button is pressed. */
+  playControllerClick(): void {
+    this.playTone(1080, 760, 0.04, 'square', 0.09);
+    this.playTone(620, 940, 0.055, 'triangle', 0.085, 0.02);
+  }
+
   setEngine(active: boolean, speed: number): void {
     if (!active && !this.ctx) return;
     const ctx = this.ensureContext();

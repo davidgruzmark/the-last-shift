@@ -8,6 +8,7 @@ import {
 import type { MaterialPalette } from '../assets/materials/Palette';
 import { PARKING_ROAD_EXIT } from '../config/constants';
 import type { CollisionManager, SurfaceMeta } from './CollisionManager';
+import { HomeEntertainment } from './HomeEntertainment';
 import { WORLD_ANCHORS } from './WorldAnchors';
 import { addBox, placeProp } from './WorldGeometryHelpers';
 
@@ -296,6 +297,16 @@ function buildShiranHouse(
     ),
     true,
   );
+
+  // Living-room entertainment set: TV, PS5, DualSense and couch beer.
+  const entertainment = new HomeEntertainment(palette);
+  house.add(entertainment);
+
+  // Warm ceiling light keeps the living room readable during the ending at any time of day.
+  const livingRoomLight = new THREE.PointLight(0xffe8cc, 1.35, 10.5, 1.4);
+  livingRoomLight.name = 'home-living-room-light';
+  livingRoomLight.position.set(48.6, 2.3, 104.6);
+  house.add(livingRoomLight);
 
   parent.add(house);
 }
