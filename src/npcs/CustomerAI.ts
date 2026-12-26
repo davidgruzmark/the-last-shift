@@ -3,6 +3,10 @@ import { createNpcModel, type NpcModelResult, type NpcVisualConfig } from '../as
 import { createShoppingCart } from '../assets/environments/IkeaFurnitureAssets';
 import type { MaterialPalette } from '../assets/materials/Palette';
 import type { CollisionManager, FloorId } from '../world/CollisionManager';
+import {
+  computeDialogueClearancePush,
+  type DialogueClearanceZone,
+} from './DialogueManager';
 import type { NPCInteraction } from './NPCInteraction';
 
 export type CustomerEscalatorPhase = 'none' | 'riding_up' | 'riding_down';
@@ -680,28 +684,165 @@ export class CustomerAISystem {
     );
   }
 
+  clearBystandersFromDialogue(clearance: DialogueClearanceZone): void {
+    for (const actor of this.actors) {
+      this.enforceDialogueClearance(actor, 1 / 30, clearance, true);
+    }
+  }
+
   update(
     dt: number,
     playerPos: THREE.Vector3,
     playerFloor: FloorId,
     employeeNpcs: readonly NPCInteraction[],
+    dialogueClearance?: DialogueClearanceZone | null,
   ): void {
     const safeDt = Math.min(Math.max(dt, 0), 0.1);
     for (const actor of this.actors) {
       const distSq =
         (actor.position.x - playerPos.x) ** 2 + (actor.position.z - playerPos.z) ** 2;
+      const inDialogueFloor =
+        dialogueClearance != null && actor.currentFloor === dialogueClearance.floor;
       const isFarOrOtherFloor =
-        actor.escalatorPhase === 'none' && (actor.currentFloor !== playerFloor || distSq > 36 * 36);
+        actor.escalatorPhase === 'none' &&
+        !inDialogueFloor &&
+        (actor.currentFloor !== playerFloor || distSq > 36 * 36);
       if (isFarOrOtherFloor) {
         actor.distUpdateAccum += safeDt;
         if (actor.distUpdateAccum < DISTANT_UPDATE_STEP) continue;
         const stepDt = actor.distUpdateAccum;
         actor.distUpdateAccum = 0;
-        this.stepActor(actor, stepDt, playerPos, playerFloor, employeeNpcs);
+        this.stepActor(actor, stepDt, playerPos, playerFloor, employeeNpcs, dialogueClearance);
       } else {
-        this.stepActor(actor, safeDt, playerPos, playerFloor, employeeNpcs);
+        this.stepActor(actor, safeDt, playerPos, playerFloor, employeeNpcs, dialogueClearance);
       }
     }
+  }
+
+  private enforceDialogueClearance(
+    actor: CustomerActor,
+    dt: number,
+    clearance: DialogueClearanceZone,
+    immediate: boolean,
+  ): boolean {
+    if (
+      actor.seated ||
+      actor.escalatorPhase !== 'none' ||
+      actor.currentFloor !== clearance.floor
+    ) {
+      return false;
+    }
+
+    const bodyPush = computeDialogueClearancePush(actor.position, clearance);
+    const cartPush = actor.cartGroup
+      ? computeDialogueClearancePush(actor.cartPosition, clearance, -0.1)
+      : { inside: false, minDist: Infinity, dirX: 0, dirZ: 0 };
+
+    if (!bodyPush.inside && !cartPush.inside) {
+      return false;
+    }
+
+    const push = bodyPush.inside ? bodyPush : cartPush;
+    actor.pauseTimer = 0;
+
+    const remaining = Math.max(0.08, clearance.radius - push.minDist + 0.12);
+    const step = immediate
+      ? push.minDist < 1.15
+        ? Math.min(remaining, Math.max(0.45, 1.25 - push.minDist))
+        : Math.min(remaining, 0.28)
+      : Math.min(remaining, Math.max(actor.def.speed * 1.9, 2.2) * dt);
+
+    const floorY = this.getFloorY(actor.currentFloor);
+    const probePos = actor.position.clone();
+    probePos.y = floorY;
+
+    let bestPos = this.collision.resolvePlayerMovement(
+      probePos,
+      new THREE.Vector3(push.dirX * step, 0, push.dirZ * step),
+      CUSTOMER_RADIUS,
+      1.75,
+      actor.def.id,
+    ).position;
+    let bestMoved = Math.hypot(bestPos.x - probePos.x, bestPos.z - probePos.z);
+    let moveDirX = push.dirX;
+    let moveDirZ = push.dirZ;
+
+    if (bestMoved < step * 0.35) {
+      const tangents: Array<[number, number]> = [
+        [-push.dirZ, push.dirX],
+        [push.dirZ, -push.dirX],
+      ];
+      let bestMinDist = computeDialogueClearancePush(bestPos, clearance).minDist;
+      for (const [tx, tz] of tangents) {
+        const candidate = this.collision.resolvePlayerMovement(
+          probePos,
+          new THREE.Vector3(tx * step, 0, tz * step),
+          CUSTOMER_RADIUS,
+          1.75,
+          actor.def.id,
+        ).position;
+        const candMinDist = computeDialogueClearancePush(candidate, clearance).minDist;
+        if (candMinDist > bestMinDist + 0.01) {
+          bestMinDist = candMinDist;
+          bestPos = candidate;
+          bestMoved = Math.hypot(bestPos.x - probePos.x, bestPos.z - probePos.z);
+          moveDirX = tx;
+          moveDirZ = tz;
+        }
+      }
+    }
+
+    actor.position.set(bestPos.x, floorY, bestPos.z);
+    const desiredYaw = Math.atan2(moveDirX, moveDirZ);
+    actor.facingYaw = immediate
+      ? desiredYaw
+      : lerpAngle(actor.facingYaw, desiredYaw, Math.min(1, 9.5 * dt));
+    actor.rig.root.position.copy(actor.position);
+    actor.rig.root.rotation.y = actor.facingYaw;
+
+    if (actor.cartGroup) {
+      const targetCartX = actor.position.x + Math.sin(actor.facingYaw) * CART_LEAD_DIST;
+      const targetCartZ = actor.position.z + Math.cos(actor.facingYaw) * CART_LEAD_DIST;
+      const cartDelta = new THREE.Vector3(
+        targetCartX - actor.cartPosition.x,
+        0,
+        targetCartZ - actor.cartPosition.z,
+      );
+      const cartResolved = this.collision.resolvePlayerMovement(
+        actor.cartPosition,
+        cartDelta,
+        0.38,
+        1.0,
+        `cart-${actor.def.id}`,
+      );
+      actor.cartPosition.set(cartResolved.position.x, floorY, cartResolved.position.z);
+      actor.cartGroup.position.copy(actor.cartPosition);
+      actor.cartGroup.rotation.y = actor.facingYaw;
+    }
+
+    this.collision.setDynamicActor(
+      actor.def.id,
+      actor.position.x,
+      actor.position.y,
+      actor.position.z,
+      CUSTOMER_RADIUS,
+      1.75,
+      actor.currentFloor,
+    );
+    if (actor.cartGroup) {
+      this.collision.setDynamicActor(
+        `cart-${actor.def.id}`,
+        actor.cartPosition.x,
+        actor.cartPosition.y,
+        actor.cartPosition.z,
+        0.42,
+        1.0,
+        actor.currentFloor,
+      );
+    }
+
+    this.animateCustomer(actor, dt, bestMoved > 0.005);
+    return true;
   }
 
   private getFloorY(floor: FloorId): number {
@@ -714,6 +855,7 @@ export class CustomerAISystem {
     playerPos: THREE.Vector3,
     playerFloor: FloorId,
     employeeNpcs: readonly NPCInteraction[],
+    dialogueClearance?: DialogueClearanceZone | null,
   ): void {
     // 1. Seated in IKEA Restaurant
     if (actor.seated) {
@@ -734,9 +876,14 @@ export class CustomerAISystem {
       return;
     }
 
+    // 2.2. Active Dialogue Clearance Zone: gently push bystanders outside ~1.8m of speaker & Kfir
+    if (dialogueClearance && this.enforceDialogueClearance(actor, dt, dialogueClearance, false)) {
+      return;
+    }
+
     // 2.5. Checkout Queuing, Paying & Parking Lot Cart Exit
     if (actor.checkoutPhase !== 'none') {
-      this.stepCheckoutActor(actor, dt, playerPos, playerFloor, employeeNpcs);
+      this.stepCheckoutActor(actor, dt, playerPos, playerFloor, employeeNpcs, dialogueClearance);
       return;
     }
 
@@ -776,7 +923,7 @@ export class CustomerAISystem {
         this.applySeatedPose(actor, 1);
         return;
       }
-      this.steerMoveActor(actor, sx, sz, dt, playerPos, playerFloor, employeeNpcs);
+      this.steerMoveActor(actor, sx, sz, dt, playerPos, playerFloor, employeeNpcs, 1, dialogueClearance);
       return;
     }
 
@@ -802,7 +949,7 @@ export class CustomerAISystem {
           actor.rig.root.rotation.y = actor.facingYaw;
           return;
         }
-        this.steerMoveActor(actor, bx, bz, dt, playerPos, playerFloor, employeeNpcs);
+        this.steerMoveActor(actor, bx, bz, dt, playerPos, playerFloor, employeeNpcs, 1, dialogueClearance);
         return;
       }
     }
@@ -876,7 +1023,7 @@ export class CustomerAISystem {
       return;
     }
 
-    this.steerMoveActor(actor, tx, tz, dt, playerPos, playerFloor, employeeNpcs);
+    this.steerMoveActor(actor, tx, tz, dt, playerPos, playerFloor, employeeNpcs, 1, dialogueClearance);
   }
 
   private stepCheckoutActor(
@@ -885,6 +1032,7 @@ export class CustomerAISystem {
     playerPos: THREE.Vector3,
     playerFloor: FloorId,
     employeeNpcs: readonly NPCInteraction[],
+    dialogueClearance?: DialogueClearanceZone | null,
   ): void {
     const lane = this.checkoutLanes[actor.checkoutLaneIndex];
     if (!lane) {
@@ -912,7 +1060,7 @@ export class CustomerAISystem {
         }
         return;
       }
-      this.steerMoveActor(actor, slotX, slotZ, dt, playerPos, playerFloor, employeeNpcs, 1.2);
+      this.steerMoveActor(actor, slotX, slotZ, dt, playerPos, playerFloor, employeeNpcs, 1.2, dialogueClearance);
       return;
     }
 
@@ -958,7 +1106,7 @@ export class CustomerAISystem {
           return;
         }
       }
-      this.steerMoveActor(actor, px, pz, dt, playerPos, playerFloor, employeeNpcs);
+      this.steerMoveActor(actor, px, pz, dt, playerPos, playerFloor, employeeNpcs, 1, dialogueClearance);
       return;
     }
   }
@@ -1020,6 +1168,7 @@ export class CustomerAISystem {
     playerFloor: FloorId,
     employeeNpcs: readonly NPCInteraction[],
     speedMultiplier = 1,
+    dialogueClearance?: DialogueClearanceZone | null,
   ): void {
     const toTargetX = tx - actor.position.x;
     const toTargetZ = tz - actor.position.z;
@@ -1074,9 +1223,17 @@ export class CustomerAISystem {
       const pDx = actor.position.x - other.position.x;
       const pDz = actor.position.z - other.position.z;
       const pDist = Math.hypot(pDx, pDz);
+      const minPeerDist = CUSTOMER_RADIUS * 2 + 0.08; // 0.76m
+      if (pDist < minPeerDist) {
+        const pushP = minPeerDist - pDist;
+        const nx = pDist > 1e-4 ? pDx / pDist : 1;
+        const nz = pDist > 1e-4 ? pDz / pDist : 0;
+        actor.position.x += nx * pushP;
+        actor.position.z += nz * pushP;
+      }
       const minGap = actor.def.hasCart || other.def.hasCart ? 2.15 : 1.5;
       if (pDist > 1e-4 && pDist < minGap) {
-        const weight = ((minGap - pDist) / minGap) * 1.35;
+        const weight = ((minGap - pDist) / minGap) * 1.45;
         steerX += (pDx / pDist) * weight;
         steerZ += (pDz / pDist) * weight;
         if (pDist < minGap * 0.65 && other.def.id < actor.def.id) {
@@ -1100,10 +1257,66 @@ export class CustomerAISystem {
       const eDx = actor.position.x - empPos.x;
       const eDz = actor.position.z - empPos.z;
       const eDist = Math.hypot(eDx, eDz);
-      if (eDist > 1e-4 && eDist < 1.55) {
-        const push = ((1.55 - eDist) / 1.55) * 1.15;
-        steerX += (eDx / eDist) * push;
-        steerZ += (eDz / eDist) * push;
+      const minEmpDist = CUSTOMER_RADIUS + 0.44; // 0.78m hard non-overlap
+      if (eDist < minEmpDist) {
+        const pushE = minEmpDist - eDist;
+        const nx = eDist > 1e-4 ? eDx / eDist : 1;
+        const nz = eDist > 1e-4 ? eDz / eDist : 0;
+        actor.position.x += nx * pushE;
+        actor.position.z += nz * pushE;
+      }
+      const avoidEmpRadius = actor.cartGroup ? 2.1 : 1.75;
+      if (eDist > 1e-4 && eDist < avoidEmpRadius) {
+        const nx = eDx / eDist;
+        const nz = eDz / eDist;
+        const aheadDot = -nx * dirX - nz * dirZ;
+        const push = ((avoidEmpRadius - eDist) / avoidEmpRadius) * 2.4;
+        steerX += nx * push;
+        steerZ += nz * push;
+        if (aheadDot > 0.35) {
+          // Smooth lateral detour around stationary/talking NPCs instead of pushing through them
+          const tangentSide = (-nz * dirX + nx * dirZ) >= 0 ? 1 : -1;
+          const tangentWeight = ((avoidEmpRadius - eDist) / avoidEmpRadius) * 1.6;
+          steerX += -nz * tangentSide * tangentWeight;
+          steerZ += nx * tangentSide * tangentWeight;
+        }
+        if (eDist < 1.15 && aheadDot > 0.25) {
+          speedFactor = Math.min(speedFactor, 0.4);
+        }
+      }
+      if (actor.cartGroup) {
+        const ceDx = actor.cartPosition.x - empPos.x;
+        const ceDz = actor.cartPosition.z - empPos.z;
+        const ceDist = Math.hypot(ceDx, ceDz);
+        if (ceDist > 1e-4 && ceDist < 1.35) {
+          steerX += (ceDx / ceDist) * 1.6;
+          steerZ += (ceDz / ceDist) * 1.6;
+          if (ceDist < 0.95) {
+            speedFactor = Math.min(speedFactor, 0.3);
+          }
+        }
+      }
+    }
+
+    if (dialogueClearance && dialogueClearance.floor === actor.currentFloor) {
+      const avoidRadius = dialogueClearance.radius + (actor.cartGroup ? 1.1 : 0.85);
+      for (const center of dialogueClearance.centers) {
+        const cDx = actor.position.x - center.x;
+        const cDz = actor.position.z - center.z;
+        const cDist = Math.hypot(cDx, cDz);
+        if (cDist > 1e-4 && cDist < avoidRadius) {
+          const nx = cDx / cDist;
+          const nz = cDz / cDist;
+          const aheadDot = -nx * dirX - nz * dirZ;
+          const push = ((avoidRadius - cDist) / avoidRadius) * 2.8;
+          steerX += nx * push;
+          steerZ += nz * push;
+          if (aheadDot > 0.2) {
+            const tangentSide = (-nz * dirX + nx * dirZ) >= 0 ? 1 : -1;
+            steerX += -nz * tangentSide * 1.5;
+            steerZ += nx * tangentSide * 1.5;
+          }
+        }
       }
     }
 
@@ -1133,6 +1346,36 @@ export class CustomerAISystem {
     actor.position.x = resolved.position.x;
     actor.position.z = resolved.position.z;
     actor.position.y = floorY;
+
+    // Post-movement safety net: never overlap an employee/talking NPC or enter an active dialogue clearance zone
+    for (const emp of employeeNpcs) {
+      if (emp.floor !== actor.currentFloor) continue;
+      const empPos = emp.getWorldPosition();
+      const eDx = actor.position.x - empPos.x;
+      const eDz = actor.position.z - empPos.z;
+      const eDist = Math.hypot(eDx, eDz);
+      const minEmpDist = CUSTOMER_RADIUS + 0.42;
+      if (eDist < minEmpDist) {
+        const nx = eDist > 1e-4 ? eDx / eDist : 1;
+        const nz = eDist > 1e-4 ? eDz / eDist : 0;
+        actor.position.x = empPos.x + nx * minEmpDist;
+        actor.position.z = empPos.z + nz * minEmpDist;
+      }
+    }
+
+    if (dialogueClearance && dialogueClearance.floor === actor.currentFloor) {
+      for (const center of dialogueClearance.centers) {
+        const cDx = actor.position.x - center.x;
+        const cDz = actor.position.z - center.z;
+        const cDist = Math.hypot(cDx, cDz);
+        if (cDist < dialogueClearance.radius) {
+          const nx = cDist > 1e-4 ? cDx / cDist : 1;
+          const nz = cDist > 1e-4 ? cDz / cDist : 0;
+          actor.position.x = center.x + nx * dialogueClearance.radius;
+          actor.position.z = center.z + nz * dialogueClearance.radius;
+        }
+      }
+    }
 
     const actualMoveX = actor.position.x - probePos.x;
     const actualMoveZ = actor.position.z - probePos.z;

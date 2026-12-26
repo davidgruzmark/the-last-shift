@@ -6,7 +6,12 @@ import { i18n } from '../i18n/LocalizationManager';
 import type { Interactable } from '../interaction/Interactable';
 import type { DoorInteraction } from '../interaction/DoorInteraction';
 import type { CollisionManager, FloorId } from '../world/CollisionManager';
-import type { DialogueLine, DialogueManager } from './DialogueManager';
+import {
+  computeDialogueClearancePush,
+  type DialogueClearanceZone,
+  type DialogueLine,
+  type DialogueManager,
+} from './DialogueManager';
 
 export interface NpcDefinition {
   id: string;
@@ -298,7 +303,69 @@ export class NPCInteraction implements Interactable {
     }
   }
 
-  update(dt: number, playerPos?: THREE.Vector3): void {
+  clearFromDialogueZone(clearance: DialogueClearanceZone): void {
+    this.enforceDialogueClearance(1 / 30, clearance, true);
+  }
+
+  private isDialogueSpeaker(clearance: DialogueClearanceZone): boolean {
+    if (clearance.activeSpeakerId && this.id === clearance.activeSpeakerId) return true;
+    if (
+      clearance.activeSpeakerName &&
+      (this.npcName.toUpperCase() === clearance.activeSpeakerName.toUpperCase() ||
+        this.getLocalizedName().toUpperCase() === clearance.activeSpeakerName.toUpperCase())
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  private enforceDialogueClearance(
+    dt: number,
+    clearance: DialogueClearanceZone,
+    immediate: boolean,
+  ): boolean {
+    if (
+      this.seated ||
+      this.floor !== clearance.floor ||
+      this.isDialogueSpeaker(clearance)
+    ) {
+      return false;
+    }
+
+    const push = computeDialogueClearancePush(this.worldPos, clearance);
+    if (!push.inside) return false;
+
+    const remaining = Math.max(0.08, clearance.radius - push.minDist + 0.12);
+    const step = immediate
+      ? push.minDist < 1.15
+        ? Math.min(remaining, Math.max(0.45, 1.25 - push.minDist))
+        : Math.min(remaining, 0.28)
+      : Math.min(remaining, 2.2 * dt);
+
+    const probe = this.worldPos.clone();
+    const resolved = this.collision.resolvePlayerMovement(
+      probe,
+      new THREE.Vector3(push.dirX * step, 0, push.dirZ * step),
+      0.36,
+      1.75,
+      this.id,
+    );
+    this.worldPos.x = resolved.position.x;
+    this.worldPos.z = resolved.position.z;
+    this.clampOutsideControlRoom(this.worldPos);
+    this.rotateToward(Math.atan2(push.dirX, push.dirZ), immediate ? 1 : dt);
+    this.meshGroup.position.copy(this.worldPos);
+    this.syncCollider();
+    this.applyArticulatedPose('walk', dt, 1.6);
+    return true;
+  }
+
+  update(
+    dt: number,
+    playerPos?: THREE.Vector3,
+    otherNpcs?: readonly NPCInteraction[],
+    dialogueClearance?: DialogueClearanceZone | null,
+  ): void {
     if (playerPos) {
       if (!this.lastPlayerPos) {
         this.lastPlayerPos = playerPos.clone();
@@ -317,6 +384,10 @@ export class NPCInteraction implements Interactable {
       this.meshGroup.position.copy(this.worldPos);
       this.meshGroup.rotation.y = this.seatedYaw;
       this.applyArticulatedPose('sit', dt, 0);
+      return;
+    }
+
+    if (dialogueClearance && this.enforceDialogueClearance(dt, dialogueClearance, false)) {
       return;
     }
 
@@ -406,11 +477,40 @@ export class NPCInteraction implements Interactable {
         this.patrolIdx = pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
         this.patrolPause = randomNaturalPause();
       } else {
-        this.worldPos.x += (dx / dist) * this.patrolSpeed * dt;
+        let dirX = dx / dist;
+        let dirZ = dz / dist;
+        if (otherNpcs) {
+          for (const other of otherNpcs) {
+            if (other === this || other.floor !== this.floor) continue;
+            const oPos = other.getWorldPosition();
+            const oDx = this.worldPos.x - oPos.x;
+            const oDz = this.worldPos.z - oPos.z;
+            const oDist = Math.hypot(oDx, oDz);
+            if (oDist > 1e-4 && oDist < 1.55) {
+              const push = ((1.55 - oDist) / 1.55) * 1.8;
+              dirX += (oDx / oDist) * push;
+              dirZ += (oDz / oDist) * push;
+            }
+          }
+          const dLen = Math.hypot(dirX, dirZ);
+          if (dLen > 1e-4) {
+            dirX /= dLen;
+            dirZ /= dLen;
+          }
+        }
+        this.worldPos.x += dirX * this.patrolSpeed * dt;
         this.worldPos.y += (dy / dist) * this.patrolSpeed * dt;
-        this.worldPos.z += (dz / dist) * this.patrolSpeed * dt;
+        this.worldPos.z += dirZ * this.patrolSpeed * dt;
+        const separated = this.collision.resolveDynamicActorCollisions(
+          this.worldPos,
+          0.38,
+          1.8,
+          this.id,
+        );
+        this.worldPos.x = separated.position.x;
+        this.worldPos.z = separated.position.z;
         this.clampOutsideControlRoom(this.worldPos);
-        this.rotateToward(Math.atan2(dx, dz), dt);
+        this.rotateToward(Math.atan2(dirX, dirZ), dt);
       }
 
       this.meshGroup.position.copy(this.worldPos);

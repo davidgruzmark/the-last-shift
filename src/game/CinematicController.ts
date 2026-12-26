@@ -216,11 +216,6 @@ export class CinematicController {
         this.endDialogueCinematic();
       }
     });
-
-    // Support pressing E to advance cutscenes
-    this.deps.eventBus?.on('input:interact', () => {
-      this.skipOrAdvance();
-    });
   }
 
   // --- Speaker Target Registration ---
@@ -1137,7 +1132,7 @@ export class CinematicController {
       return false;
     }
 
-    if (this.mode === 'dialogue') {
+    if (this.mode === 'dialogue' || this.deps.dialogue.isActive()) {
       return this.deps.dialogue.advance();
     }
 
