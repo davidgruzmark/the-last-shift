@@ -138,23 +138,33 @@ export class CollisionManager {
   ): { position: THREE.Vector3; hit: boolean } {
     const outPos = pos.clone();
     let hit = false;
-    for (const actor of this.dynamicActors.values()) {
-      if (!actor.enabled || actor.id === ignoreId) continue;
-      if (Math.abs(outPos.y - actor.position.y) > Math.min(height, actor.height)) continue;
-      const dx = outPos.x - actor.position.x;
-      const dz = outPos.z - actor.position.z;
-      const dist = Math.hypot(dx, dz);
-      const minDist = radius + actor.radius;
-      if (dist < minDist) {
-        hit = true;
-        if (dist > 1e-4) {
-          const push = minDist - dist;
-          outPos.x += (dx / dist) * push;
-          outPos.z += (dz / dist) * push;
-        } else {
-          outPos.z += minDist;
+    for (let pass = 0; pass < 3; pass++) {
+      let passHit = false;
+      for (const actor of this.dynamicActors.values()) {
+        if (!actor.enabled || actor.id === ignoreId) continue;
+        if (actor.floor !== undefined && ignoreId) {
+          const movingFloor = this.dynamicActors.get(ignoreId)?.floor;
+          if (movingFloor !== undefined && actor.floor !== movingFloor) continue;
+        }
+        if (Math.abs(outPos.y - actor.position.y) > Math.min(height, actor.height)) continue;
+        const dx = outPos.x - actor.position.x;
+        const dz = outPos.z - actor.position.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = radius + actor.radius;
+        if (dist < minDist) {
+          passHit = hit = true;
+          if (dist > 1e-4) {
+            const push = minDist - dist + 0.012;
+            outPos.x += (dx / dist) * push;
+            outPos.z += (dz / dist) * push;
+          } else {
+            const angle = (actor.id.length % 12) * (Math.PI / 6);
+            outPos.x += Math.cos(angle) * minDist;
+            outPos.z += Math.sin(angle) * minDist;
+          }
         }
       }
+      if (!passHit) break;
     }
     return { position: outPos, hit };
   }

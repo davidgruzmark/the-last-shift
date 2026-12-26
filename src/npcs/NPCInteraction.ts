@@ -395,6 +395,27 @@ export class NPCInteraction implements Interactable {
         this.lastPlayerPos.copy(playerPos);
       }
     }
+    if (otherNpcs) {
+      for (const other of otherNpcs) {
+        if (
+          other === this ||
+          other.floor !== this.floor ||
+          Math.abs(other.worldPos.y - this.worldPos.y) >= 2
+        ) continue;
+        const dx = this.worldPos.x - other.worldPos.x;
+        const dz = this.worldPos.z - other.worldPos.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = 0.82;
+        if (dist > 1e-4 && dist < minDist) {
+          const push = minDist - dist;
+          this.worldPos.x += (dx / dist) * push;
+          this.worldPos.z += (dz / dist) * push;
+        } else if (dist <= 1e-4) {
+          this.worldPos.z += minDist;
+        }
+      }
+      this.syncCollider();
+    }
     const sameFloor = playerPos !== undefined && Math.abs(playerPos.y - this.worldPos.y) < 1.8;
     const playerNearby =
       sameFloor &&
@@ -470,9 +491,18 @@ export class NPCInteraction implements Interactable {
           return;
         }
       } else {
+        let dirX = dx / dist;
+        let dirZ = dz / dist;
+        let speedFactor = 1;
+        if (otherNpcs) {
+          const separation = this.computeNpcSeparation(dirX, dirZ, otherNpcs, playerPos);
+          dirX = separation.dirX;
+          dirZ = separation.dirZ;
+          speedFactor = separation.speedFactor;
+        }
         const next = this.worldPos
           .clone()
-          .add(new THREE.Vector3((dx / dist) * step, (dy / dist) * step, (dz / dist) * step));
+          .add(new THREE.Vector3(dirX * step * speedFactor, (dy / dist) * step * speedFactor, dirZ * step * speedFactor));
         if (!this.applyWalkStep(next, this.floor === 2)) {
           this.applyArticulatedPose('idle', dt, 0);
           return;
@@ -610,6 +640,56 @@ export class NPCInteraction implements Interactable {
     this.applyArticulatedPose('idle', dt, 0);
   }
 
+  private computeNpcSeparation(
+    dirX: number,
+    dirZ: number,
+    otherNpcs: readonly NPCInteraction[],
+    playerPos?: THREE.Vector3,
+  ): { dirX: number; dirZ: number; speedFactor: number } {
+    let steerX = dirX;
+    let steerZ = dirZ;
+    let speedFactor = 1;
+
+    for (const other of otherNpcs) {
+      if (
+        other === this ||
+        other.floor !== this.floor ||
+        Math.abs(other.worldPos.y - this.worldPos.y) >= 2
+      ) continue;
+      const dx = this.worldPos.x - other.worldPos.x;
+      const dz = this.worldPos.z - other.worldPos.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = 0.82;
+      if (dist > 1e-4 && dist < 1.8) {
+        const weight = ((1.8 - dist) / 1.8) * 2.2;
+        steerX += (dx / dist) * weight;
+        steerZ += (dz / dist) * weight;
+        if (dist < minDist) speedFactor = Math.min(speedFactor, 0.25);
+        else if (dist < 1.2) speedFactor = Math.min(speedFactor, 0.55);
+      }
+    }
+
+    if (playerPos && Math.abs(playerPos.y - this.worldPos.y) < 1.8) {
+      const dx = this.worldPos.x - playerPos.x;
+      const dz = this.worldPos.z - playerPos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 1e-4 && dist < 1.65) {
+        const weight = ((1.65 - dist) / 1.65) * 2.6;
+        steerX += (dx / dist) * weight;
+        steerZ += (dz / dist) * weight;
+        if (dist < 0.82) speedFactor = 0;
+        else if (dist < 1.15) speedFactor = Math.min(speedFactor, 0.35);
+      }
+    }
+
+    const len = Math.hypot(steerX, steerZ);
+    if (len > 1e-4) {
+      steerX /= len;
+      steerZ /= len;
+    }
+    return { dirX: steerX, dirZ: steerZ, speedFactor };
+  }
+
   private clearWalkRoute(): void {
     this.walkRouteGoal = null;
     this.walkRoute = [];
@@ -661,6 +741,13 @@ export class NPCInteraction implements Interactable {
         this.colliderIds,
         true,
       );
+      const separated = this.collision.resolveDynamicActorCollisions(
+        resolved.position,
+        0.38,
+        1.8,
+        this.id,
+      );
+      resolved.position.copy(separated.position);
       if (
         movementFloor === 2 &&
         !this.collision.isWalkablePosition(

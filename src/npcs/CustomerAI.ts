@@ -117,6 +117,7 @@ interface CustomerActor {
   checkoutSlot: number;
   checkoutPayTimer: number;
   peerAvoidanceSides: Map<string, number>;
+  routeStallTimer: number;
   parkingExitRoute: readonly [number, number][];
   parkingWaypointIdx: number;
   midPauseTimer: number;
@@ -655,6 +656,7 @@ export class CustomerAISystem {
         checkoutSlot: -1,
         checkoutPayTimer: 0,
         peerAvoidanceSides: new Map(),
+        routeStallTimer: 0,
         parkingExitRoute: this.parkingExitPath,
         parkingWaypointIdx: 0,
         midPauseTimer: 4.0 + ((actorIdx * 2.37) % 9.0) + Math.random() * 8.0,
@@ -1654,6 +1656,32 @@ export class CustomerAISystem {
       }
     }
 
+    for (const other of this.actors) {
+      if (other === actor || other.currentFloor !== actor.currentFloor || other.seated) continue;
+      const dx = actor.position.x - other.position.x;
+      const dz = actor.position.z - other.position.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = CUSTOMER_RADIUS + CUSTOMER_RADIUS + 0.06;
+      if (dist > 1e-4 && dist < minDist) {
+        const push = minDist - dist;
+        actor.position.x += (dx / dist) * push;
+        actor.position.z += (dz / dist) * push;
+      } else if (dist <= 1e-4) {
+        actor.position.z += minDist;
+      }
+      if (other.cartGroup) {
+        const cdx = actor.position.x - other.cartPosition.x;
+        const cdz = actor.position.z - other.cartPosition.z;
+        const cdist = Math.hypot(cdx, cdz);
+        const cartMinDist = CUSTOMER_RADIUS + 0.42 + 0.06;
+        if (cdist > 1e-4 && cdist < cartMinDist) {
+          const push = cartMinDist - cdist;
+          actor.position.x += (cdx / cdist) * push;
+          actor.position.z += (cdz / cdist) * push;
+        }
+      }
+    }
+
     if (
       probePos.distanceToSquared(actorStartPos) > 1e-8 ||
       actor.position.distanceToSquared(resolved.position) > 1e-8
@@ -1729,6 +1757,33 @@ export class CustomerAISystem {
         Math.min(1, 6.5 * dt),
         3.0 * dt,
       );
+    }
+
+    for (const other of this.actors) {
+      if (other === actor || !actor.cartGroup || other.currentFloor !== actor.currentFloor) continue;
+      if (other.cartGroup) {
+        const dx = actor.cartPosition.x - other.cartPosition.x;
+        const dz = actor.cartPosition.z - other.cartPosition.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = 0.84;
+        if (dist > 1e-4 && dist < minDist) {
+          const push = minDist - dist;
+          actor.cartPosition.x += (dx / dist) * push;
+          actor.cartPosition.z += (dz / dist) * push;
+        }
+      }
+    }
+
+    if (actor.position.distanceToSquared(actorStartPos) < 0.0001) {
+      actor.routeStallTimer += dt;
+    } else {
+      actor.routeStallTimer = 0;
+    }
+    if (actor.routeStallTimer >= 1.25) {
+      actor.walkRouteGoal = null;
+      actor.walkRoute = [];
+      actor.walkRouteIdx = 0;
+      actor.routeStallTimer = 0;
     }
 
     this.collision.setDynamicActor(

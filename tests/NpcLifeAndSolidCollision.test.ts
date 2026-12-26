@@ -321,6 +321,63 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
     }
   });
 
+  it('keeps adjacent NPCs separated, Lior clear of atrium rails, and checkout shoppers/carts spaced', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
+    const dialogue = new DialogueManager(new EventBus<GameEvents>());
+
+    const liorDef = FRIEND_NPCS.find((friend) => friend.id === 'friend-lior')!;
+    const lior = new NPCInteraction(liorDef, world.palette, collision, dialogue);
+    for (const point of liorDef.patrolPoints!) {
+      for (const railX of [20.32, 23.0, 25.85, 29.78]) {
+        expect(Math.abs(point.x - railX) >= 0.42 || point.z < 1.5 || point.z > 12.8).toBe(true);
+      }
+    }
+
+    const morDef = FRIEND_NPCS.find((friend) => friend.id === 'friend-mor')!;
+    const adjacent = new NPCInteraction(
+      {
+        ...morDef,
+        id: 'adjacent-npc',
+        floor: 1,
+        position: lior.getWorldPosition().clone().add(new THREE.Vector3(0.15, 0, 0)),
+        patrolPoints: undefined,
+      },
+      world.palette,
+      collision,
+      dialogue,
+    );
+    lior.update(1 / 30, new THREE.Vector3(-30, 0, -30), [adjacent]);
+    adjacent.update(1 / 30, new THREE.Vector3(-30, 5.8, -30), [lior]);
+    expect(lior.getWorldPosition().distanceTo(adjacent.getWorldPosition())).toBeGreaterThanOrEqual(0.76);
+
+    const customers = new CustomerAISystem(world.palette, collision);
+    const ids = [
+      'cust-f1-checkout-cart',
+      'cust-f1-entrance-cart',
+      'cust-f1-east-browse',
+    ];
+    for (let i = 0; i < ids.length; i++) {
+      expect(customers.sendShopperToCheckout(ids[i], 0)).toBe(true);
+    }
+    for (let i = 0; i < 300; i++) {
+      customers.update(1 / 30, new THREE.Vector3(-40, 0, -40), 1, [lior, adjacent]);
+    }
+    const laneStates = customers
+      .getCustomerStates()
+      .filter((state) => state.checkoutLane === 1);
+    for (let i = 1; i < laneStates.length; i++) {
+      expect(
+        laneStates[i - 1].position.distanceTo(laneStates[i].position),
+      ).toBeGreaterThanOrEqual(1.5);
+    }
+    for (const state of customers.getCustomerStates()) {
+      if (!state.cartPosition) continue;
+      expect(state.cartPosition.distanceTo(state.position)).toBeLessThan(1.35);
+    }
+  });
+
   it('Task 4: Cleaner name removes "רוסייה" and "Russian" while keeping Moscow intellectual line, with older appearance', () => {
     // English name
     i18n.setLanguage('en');
