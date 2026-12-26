@@ -17,6 +17,74 @@ export interface SpeakerTarget {
   seated?: boolean;
 }
 
+export const DEFAULT_DIALOGUE_CLEARANCE_RADIUS = 1.8;
+
+export interface DialogueClearanceZone {
+  readonly floor: number;
+  readonly centers: readonly THREE.Vector3[];
+  readonly radius: number;
+  readonly activeSpeakerId?: string;
+  readonly activeSpeakerName?: string;
+}
+
+export function computeDialogueClearancePush(
+  pos: THREE.Vector3,
+  clearance: DialogueClearanceZone,
+  extraRadius = 0,
+): { inside: boolean; minDist: number; dirX: number; dirZ: number } {
+  const effectiveRadius = Math.max(0.1, clearance.radius + extraRadius);
+  let minDist = Infinity;
+  let pushX = 0;
+  let pushZ = 0;
+  let insideCount = 0;
+
+  for (const center of clearance.centers) {
+    const dx = pos.x - center.x;
+    const dz = pos.z - center.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < minDist) minDist = dist;
+    if (dist < effectiveRadius) {
+      insideCount += 1;
+      const weight = (effectiveRadius - dist) / effectiveRadius + 0.35;
+      if (dist > 1e-4) {
+        pushX += (dx / dist) * weight;
+        pushZ += (dz / dist) * weight;
+      }
+    }
+  }
+
+  if (insideCount === 0) {
+    return { inside: false, minDist, dirX: 0, dirZ: 0 };
+  }
+
+  if (clearance.centers.length >= 2) {
+    const c0 = clearance.centers[0];
+    const c1 = clearance.centers[1];
+    const axisX = c1.x - c0.x;
+    const axisZ = c1.z - c0.z;
+    const axisLen = Math.hypot(axisX, axisZ);
+    if (axisLen > 0.1) {
+      const t = ((pos.x - c0.x) * axisX + (pos.z - c0.z) * axisZ) / (axisLen * axisLen);
+      const pushLen = Math.hypot(pushX, pushZ);
+      if ((t >= -0.15 && t <= 1.15) || pushLen < 0.25) {
+        const perpX = -axisZ / axisLen;
+        const perpZ = axisX / axisLen;
+        const perpDot = (pos.x - c0.x) * perpX + (pos.z - c0.z) * perpZ;
+        const sideSign = perpDot >= 0 ? 1 : -1;
+        const boost = pushLen < 0.25 ? 1.8 : 1.0;
+        pushX += perpX * sideSign * boost;
+        pushZ += perpZ * sideSign * boost;
+      }
+    }
+  }
+
+  const len = Math.hypot(pushX, pushZ);
+  if (len > 1e-4) {
+    return { inside: true, minDist, dirX: pushX / len, dirZ: pushZ / len };
+  }
+  return { inside: true, minDist, dirX: 1, dirZ: 0 };
+}
+
 /**
  * Manages active NPC and scripted story conversations, line advancement,
  * auto-advance timer, speaker targets for camera framing, optional close

@@ -25,7 +25,11 @@ import { i18n } from '../i18n/LocalizationManager';
 import type { ComputerInteraction } from '../interaction/ComputerInteraction';
 import type { DoorInteraction } from '../interaction/DoorInteraction';
 import { InteractionManager } from '../interaction/InteractionManager';
-import { DialogueManager } from '../npcs/DialogueManager';
+import {
+  DEFAULT_DIALOGUE_CLEARANCE_RADIUS,
+  DialogueManager,
+  type DialogueClearanceZone,
+} from '../npcs/DialogueManager';
 import { CinematicController } from './CinematicController';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
 import { HomeSweetHomeEnding } from '../missions/HomeSweetHomeEnding';
@@ -1014,6 +1018,13 @@ export class GameEngine {
     this.eventBus.on('dialogue:changed', ({ active, index }) => {
       if (active && index === 0) {
         this.lastDialogueKeyAdvanceMs = performance.now();
+        const clearance = this.getActiveDialogueClearance();
+        if (clearance) {
+          this.customerAI.clearBystandersFromDialogue(clearance);
+          for (const npc of this.npcs) {
+            npc.clearFromDialogueZone(clearance);
+          }
+        }
       }
     });
 
@@ -1030,7 +1041,9 @@ export class GameEngine {
         const now = performance.now();
         if (now - this.lastDialogueKeyAdvanceMs < 180) return;
         this.lastDialogueKeyAdvanceMs = now;
-        this.cinematicController.skipOrAdvance();
+        if (!this.cinematicController.skipOrAdvance()) {
+          this.dialogue.advance();
+        }
         return;
       }
       if (this.state.activeOverlay === 'none') {
@@ -1354,6 +1367,55 @@ export class GameEngine {
     this.eventBus.on('phone:callChanged', () => this.syncOverlayState());
   }
 
+  private getActiveDialogueClearance(): DialogueClearanceZone | null {
+    if (!this.dialogue.isActive()) return null;
+    const state = this.dialogue.getState();
+    const playerFloor = this.playerController.getFloorState().committedFloor;
+    const playerPos = this.playerController.position.clone();
+    const centers: THREE.Vector3[] = [playerPos];
+
+    const targetKey = state.npcName.trim().toUpperCase();
+    let activeSpeakerId: string | undefined;
+    let activeSpeakerName: string | undefined;
+
+    if (targetKey) {
+      const matchedNpc = this.npcs.find(
+        (npc) =>
+          npc.getNpcName().toUpperCase() === targetKey ||
+          npc.id.toUpperCase() === targetKey ||
+          npc.getLocalizedName().toUpperCase() === targetKey,
+      );
+      if (matchedNpc) {
+        activeSpeakerId = matchedNpc.id;
+        activeSpeakerName = matchedNpc.getNpcName();
+        if (matchedNpc.floor === playerFloor) {
+          centers.push(matchedNpc.getWorldPosition().clone());
+        }
+      } else {
+        const speakerTarget = this.dialogue.getSpeakerTarget(state.npcName);
+        if (
+          speakerTarget &&
+          Math.abs(speakerTarget.position.y - playerPos.y) < 1.8 &&
+          Math.hypot(
+            speakerTarget.position.x - playerPos.x,
+            speakerTarget.position.z - playerPos.z,
+          ) < 10
+        ) {
+          activeSpeakerName = state.npcName;
+          centers.push(speakerTarget.position.clone());
+        }
+      }
+    }
+
+    return {
+      floor: playerFloor,
+      centers,
+      radius: DEFAULT_DIALOGUE_CLEARANCE_RADIUS,
+      activeSpeakerId,
+      activeSpeakerName,
+    };
+  }
+
   private syncCollectionProgress(): void {
     const pProgress = this.perfumeCollection.getProgress();
     this.state.perfumesCollected = pProgress.collected;
@@ -1656,8 +1718,9 @@ export class GameEngine {
     const onFootInteractActive = controlsActive && !this.vehicleManager.isInVehicle();
 
     const npcDt = worldFrozen ? 0 : rawDt * worldScale;
+    const dialogueClearance = this.getActiveDialogueClearance();
     for (const npc of this.npcs) {
-      npc.update(npcDt, this.playerController.position);
+      npc.update(npcDt, this.playerController.position, this.npcs, dialogueClearance);
     }
 
     this.customerAI.update(
@@ -1665,6 +1728,7 @@ export class GameEngine {
       focusPos,
       playerFloor?.committedFloor ?? 1,
       this.npcs,
+      dialogueClearance,
     );
 
     this.interactions.update(
