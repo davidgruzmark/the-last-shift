@@ -30,7 +30,7 @@ import {
   DialogueManager,
   type DialogueClearanceZone,
 } from '../npcs/DialogueManager';
-import { CinematicController } from './CinematicController';
+import { CinematicController, isKfirSpeaker } from './CinematicController';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
 import { HomeSweetHomeEnding } from '../missions/HomeSweetHomeEnding';
 import { BreachIntruderSystem } from '../missions/BreachIntruderSystem';
@@ -78,6 +78,7 @@ import {
   setupRestroomInteractions,
   type RestroomEasterEgg,
   RESTROOM_CLEANER_POS,
+  RESTROOM_CLEANER_YAW,
 } from '../world/RestroomBuilder';
 import { RoadTrafficSystem } from '../world/RoadTrafficSystem';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
@@ -199,6 +200,7 @@ export class GameEngine {
   private menuClock = 0;
   private controlRoomUnlockedOutsideTimer = 0;
   private lastDialogueKeyAdvanceMs = 0;
+  private wasStallOccupied = false;
   private preTestWorldSnapshot: {
     playerPosition: THREE.Vector3;
     playerFacingYaw: number;
@@ -359,6 +361,7 @@ export class GameEngine {
       this.interactions,
       this.collision,
       () => this.persistCampaignState(),
+      this.dialogue,
     );
     this.parkingIntroSystem = new ParkingLotIntroSystem({
       missions: this.missionManager,
@@ -525,9 +528,9 @@ export class GameEngine {
         );
       }
     }
-    this.cinematicController.registerSpeaker('RUSSIAN CLEANER', RESTROOM_CLEANER_POS, 0, 1.55);
-    this.cinematicController.registerSpeaker('CLEANER', RESTROOM_CLEANER_POS, 0, 1.55);
-    this.cinematicController.registerSpeaker('מנקה', RESTROOM_CLEANER_POS, 0, 1.55);
+    this.cinematicController.registerSpeaker('RUSSIAN CLEANER', RESTROOM_CLEANER_POS, RESTROOM_CLEANER_YAW, 1.55);
+    this.cinematicController.registerSpeaker('CLEANER', RESTROOM_CLEANER_POS, RESTROOM_CLEANER_YAW, 1.55);
+    this.cinematicController.registerSpeaker('מנקה', RESTROOM_CLEANER_POS, RESTROOM_CLEANER_YAW, 1.55);
 
     const chairDefs: Array<{
       id: string;
@@ -862,6 +865,7 @@ export class GameEngine {
       this.preTestWorldSnapshot = null;
       this.beerCollection.setPersistenceEnabled(true);
       this.stairFloor2Trigger.setPersistenceEnabled(true);
+      this.cinematicController.stopAll();
       this.dialogue.close();
       this.computer.close();
       this.phone.closePhone();
@@ -955,7 +959,7 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:slowmo', () => {
-      if (this.state.activeOverlay === 'none' && !this.dialogue.isActive()) {
+      if (this.state.activeOverlay === 'none' && !this.isGameplayShortcutBlocked()) {
         this.timeScale.tryActivate();
       }
     });
@@ -1017,6 +1021,11 @@ export class GameEngine {
     this.eventBus.on('dialogue:changed', ({ active, index }) => {
       if (active && index === 0) {
         this.lastDialogueKeyAdvanceMs = performance.now();
+        this.playerController.velocity.set(0, 0, 0);
+        this.playerController.setScriptedHorizontalSpeed(0);
+        if (!this.playerController.isSeated()) {
+          this.playerController.animState = 'idle';
+        }
         const clearance = this.getActiveDialogueClearance();
         if (clearance) {
           this.customerAI.clearBystandersFromDialogue(clearance);
@@ -1040,9 +1049,7 @@ export class GameEngine {
         const now = performance.now();
         if (now - this.lastDialogueKeyAdvanceMs < 180) return;
         this.lastDialogueKeyAdvanceMs = now;
-        if (!this.cinematicController.skipOrAdvance()) {
-          this.dialogue.advance();
-        }
+        this.dialogue.advance();
         return;
       }
       if (this.state.activeOverlay === 'none') {
@@ -1213,7 +1220,7 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:phone', () => {
-      if (this.dialogue.isActive() || this.computer.isOpen()) return;
+      if (this.isGameplayShortcutBlocked()) return;
       this.collectionUI.close();
       this.settingsUI.close();
       this.phone.toggle();
@@ -1233,11 +1240,7 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:collection', () => {
-      if (
-        this.dialogue.isActive() ||
-        this.computer.isOpen() ||
-        this.missionManager.getStatus() === 'completed_screen'
-      ) {
+      if (this.isGameplayShortcutBlocked()) {
         return;
       }
       this.phone.closePhone();
@@ -1246,11 +1249,7 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:settings', () => {
-      if (
-        this.dialogue.isActive() ||
-        this.computer.isOpen() ||
-        this.missionManager.getStatus() === 'completed_screen'
-      ) {
+      if (this.isGameplayShortcutBlocked()) {
         return;
       }
       this.phone.closePhone();
@@ -1261,6 +1260,16 @@ export class GameEngine {
     this.eventBus.on('input:cancel', () => {
       if (this.restroomEasterEgg.getStallState() === 'occupied') {
         this.restroomEasterEgg.requestExit();
+        return;
+      }
+      if (this.restroomEasterEgg.isStallCameraActive() || this.restroomEasterEgg.isPostExitSequenceActive()) {
+        if (this.dialogue.isActive()) {
+          this.dialogue.close();
+        }
+        return;
+      }
+      if (this.cinematicController.isCutsceneActive()) {
+        this.cinematicController.skipOrAdvance();
         return;
       }
       if (this.homeEnding.isActive()) {
@@ -1296,25 +1305,27 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:pause', () => {
-      if (!this.sessionActive || this.homeEnding.isActive() || this.mainMenu.isVisible()) return;
+      if (
+        !this.sessionActive ||
+        this.mainMenu.isVisible() ||
+        this.isGameplayShortcutBlocked()
+      ) {
+        return;
+      }
       if (this.pauseMenu.isVisible()) this.closePauseMenu();
       else this.openPauseMenu();
     });
 
     this.eventBus.on('input:map', () => {
-      if (!this.sessionActive || this.homeEnding.isActive() || this.mainMenu.isVisible()) return;
+      if (!this.sessionActive || this.mainMenu.isVisible() || this.isGameplayShortcutBlocked()) {
+        return;
+      }
       if (this.worldMap.isOpen()) this.closeMapPanel();
       else this.openMapPanel();
     });
 
     this.eventBus.on('input:inventory', () => {
-      if (
-        !this.sessionActive ||
-        this.dialogue.isActive() ||
-        this.computer.isOpen() ||
-        this.homeEnding.isActive() ||
-        this.missionManager.getStatus() === 'completed_screen'
-      ) {
+      if (!this.sessionActive || this.isGameplayShortcutBlocked()) {
         return;
       }
       if (this.collectionUI.isOpen()) {
@@ -1331,20 +1342,35 @@ export class GameEngine {
 
     this.eventBus.on('steak:stateChanged', (snap) => {
       this.achievements.noteSteakResult(snap.won, snap.reasonKey);
-      this.syncOverlayState();
-      if (snap.won) {
-        this.cinematicController.startSteakEatingCutscene();
+      if (snap.won && !this.cinematicController.isCutsceneActive()) {
+        this.cinematicController.startSteakEatingCutscene(undefined, () => {
+          if (this.steakMiniGame.isActive()) {
+            this.steakMiniGame.leave();
+          }
+          this.syncOverlayState();
+        });
       } else if (!snap.visible && !this.cinematicController.isCutsceneActive()) {
         this.thirdPersonCamera.beginSmoothReturn(undefined, 0.55);
       }
+      this.syncOverlayState();
+    });
+
+    this.eventBus.on('cinematic:stateChanged', () => {
+      this.syncOverlayState();
     });
 
     this.eventBus.on('restroom:autoWashHands', () => {
-      this.cinematicController.triggerFadeFromBlack(0.38, 0.06);
-      this.playerController.facingYaw = 0;
-      this.playerController.velocity.set(0, 0, 0);
-      sfx.playWaterWash();
+      if (!this.restroomEasterEgg.isPlayerMoving()) {
+        this.playerController.facingYaw = Math.PI;
+        this.playerController.velocity.set(0, 0, 0);
+        sfx.playWaterWash();
+      }
+      this.syncOverlayState();
     });
+
+    this.eventBus.on('restroom:stallEntered', () => this.syncOverlayState());
+    this.eventBus.on('restroom:stallExited', () => this.syncOverlayState());
+    this.eventBus.on('restroom:postExitFresheningComplete', () => this.syncOverlayState());
 
     this.eventBus.on('dialogue:changed', ({ active }) => {
       if (active && this.computer.isOpen()) {
@@ -1363,6 +1389,19 @@ export class GameEngine {
       this.syncOverlayState();
     });
     this.eventBus.on('phone:callChanged', () => this.syncOverlayState());
+  }
+
+  private isGameplayShortcutBlocked(): boolean {
+    return (
+      this.dialogue.isActive() ||
+      this.computer.isOpen() ||
+      this.cinematicController.isCutsceneActive() ||
+      this.steakMiniGame.isActive() ||
+      this.restroomEasterEgg.isStallCameraActive() ||
+      this.restroomEasterEgg.isPostExitSequenceActive() ||
+      this.homeEnding.isActive() ||
+      this.missionManager.getStatus() === 'completed_screen'
+    );
   }
 
   private getActiveDialogueClearance(): DialogueClearanceZone | null {
@@ -1460,15 +1499,20 @@ export class GameEngine {
                     ? 'pause'
                     : this.missionManager.getStatus() === 'completed_screen'
                       ? 'mission_complete'
-                      : this.steakMiniGame.isActive()
-                        ? 'steak'
-                        : this.dialogue.isActive()
-                          ? 'dialogue'
-                          : this.computer.isOpen()
-                            ? 'computer'
-                            : this.phone.isOpen()
-                              ? 'phone'
-                              : 'none';
+                      : this.cinematicController.isCutsceneActive()
+                        ? 'cutscene'
+                        : this.steakMiniGame.isActive()
+                          ? 'steak'
+                          : this.dialogue.isActive()
+                            ? 'dialogue'
+                            : this.restroomEasterEgg.isStallCameraActive() ||
+                                this.restroomEasterEgg.isPostExitSequenceActive()
+                              ? 'cutscene'
+                              : this.computer.isOpen()
+                                ? 'computer'
+                                : this.phone.isOpen()
+                                  ? 'phone'
+                                  : 'none';
 
     if (nextOverlay !== this.state.activeOverlay) {
       this.state.activeOverlay = nextOverlay;
@@ -1660,11 +1704,22 @@ export class GameEngine {
             this.playerController.facingYaw = this.restroomEasterEgg.getPlayerFacingYaw();
             this.playerController.animState = this.restroomEasterEgg.isPlayerMoving() ? 'walk' : 'idle';
           } else if (this.restroomEasterEgg.isPostExitSequenceActive()) {
-            const pose = this.restroomEasterEgg.getPostExitCameraPose();
-            this.thirdPersonCamera.smoothCinematic(playerDt, pose.position, pose.lookAt);
             this.playerController.velocity.set(0, 0, 0);
             this.playerController.facingYaw = this.restroomEasterEgg.getPlayerFacingYaw();
             this.playerController.animState = this.restroomEasterEgg.isPlayerMoving() ? 'walk' : 'idle';
+            if (this.restroomEasterEgg.isPostExitDialoguePhase() && this.dialogue.isActive()) {
+              const curLine = this.dialogue.getCurrentLine();
+              if (curLine && isKfirSpeaker(curLine.speaker, curLine.speakerKey)) {
+                const pose = this.restroomEasterEgg.getPostExitCameraPose();
+                this.thirdPersonCamera.smoothCinematic(playerDt, pose.position, pose.lookAt);
+                this.dialogue.update(worldDt);
+              } else {
+                this.cinematicController.update(worldDt);
+              }
+            } else {
+              const pose = this.restroomEasterEgg.getPostExitCameraPose();
+              this.thirdPersonCamera.smoothCinematic(playerDt, pose.position, pose.lookAt);
+            }
           } else if (this.dialogue.isActive()) {
             this.cinematicController.update(worldDt);
           } else {
@@ -1751,19 +1806,35 @@ export class GameEngine {
         this.dialogue,
         controlsActive && !this.dialogue.isActive(),
       );
+      const prevStallCamera =
+        this.restroomEasterEgg.isStallCameraActive() ||
+        this.restroomEasterEgg.isPostExitSequenceActive();
       this.restroomEasterEgg.update(
         this.playerController.position,
         playerFloor?.committedFloor ?? 1,
         rawDt,
       );
-      if (this.restroomEasterEgg.getStallState() === 'occupied') {
+      const nextStallCamera =
+        this.restroomEasterEgg.isStallCameraActive() ||
+        this.restroomEasterEgg.isPostExitSequenceActive();
+      if (prevStallCamera !== nextStallCamera) {
+        this.syncOverlayState();
+      }
+      const isStallOccupied = this.restroomEasterEgg.getStallState() === 'occupied';
+      if (isStallOccupied) {
         this.eventBus.emit('interaction:promptChanged', {
           prompt: i18n.getLanguage() === 'he'
             ? '[E] צא מהתא'
             : '[E] Exit stall',
           targetId: 'restroom-usable-stall-door',
         });
+      } else if (this.wasStallOccupied) {
+        this.eventBus.emit('interaction:promptChanged', {
+          prompt: null,
+          targetId: null,
+        });
       }
+      this.wasStallOccupied = isStallOccupied;
       if (this.restroomEasterEgg.isStallCameraActive()) {
         this.playerController.facingYaw = this.restroomEasterEgg.getPlayerFacingYaw();
         this.playerController.animState = this.restroomEasterEgg.isPlayerMoving() ? 'walk' : 'idle';
@@ -1799,7 +1870,14 @@ export class GameEngine {
     }
     this.missionManager.update(worldFrozen ? 0 : rawDt * worldScale, focusPos, playerFloor);
     this.phone.update(worldFrozen || this.homeEnding.isActive() ? 0 : rawDt);
-    this.objectiveMarker.setTarget(this.missionManager.getCurrentMarkerPosition());
+    const hideWorldMarker =
+      this.cinematicController.isCutsceneActive() ||
+      this.restroomEasterEgg.isStallCameraActive() ||
+      this.restroomEasterEgg.isPostExitSequenceActive() ||
+      this.dialogue.isActive();
+    this.objectiveMarker.setTarget(
+      hideWorldMarker ? null : this.missionManager.getCurrentMarkerPosition(),
+    );
     this.objectiveMarker.update(rawDt);
     this.missionUI.updateNavigation(
       this.state.activeOverlay !== 'none'
@@ -1944,6 +2022,7 @@ export class GameEngine {
   }
 
   private resetWorldForMissionTransition(spawnPos: THREE.Vector3, spawnYaw: number): void {
+    this.cinematicController.stopAll();
     this.dialogue.close();
     this.computer.close();
     this.phone.closePhone();
@@ -2071,6 +2150,7 @@ export class GameEngine {
     const fallbackPos = snap?.playerPosition ?? WORLD_ANCHORS.controlRoom.spawn.position;
     const fallbackYaw = snap?.playerFacingYaw ?? WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI;
 
+    this.cinematicController.stopAll();
     this.dialogue.close();
     this.computer.close();
     this.phone.closePhone();

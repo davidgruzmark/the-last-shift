@@ -286,6 +286,7 @@ export function buildShowroomFloor2(
     hairColor: 0x3b2618,
     shirtColor: 0xffda1a,
     pantsColor: 0x1f2b3a,
+    badgeLabel: 'IKEA',
   });
   cashierRig.root.name = 'f2-rest-cashier';
   cashierRig.root.position.set(37.6, FLOOR2_Y, -13.25);

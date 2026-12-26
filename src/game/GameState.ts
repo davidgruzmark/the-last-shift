@@ -6,6 +6,7 @@ import type { PlayerAnimState } from '../core/EventBus';
 export type ActiveOverlay =
   | 'none'
   | 'dialogue'
+  | 'cutscene'
   | 'computer'
   | 'phone'
   | 'collection'

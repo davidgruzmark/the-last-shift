@@ -36,6 +36,8 @@ export const RESTROOM_SINK_MIRROR_POS = new THREE.Vector3(38.4, RESTROOM_FLOOR_Y
 
 /** World position for the Russian Cleaner NPC watching the sinks from inside the entrance. */
 export const RESTROOM_CLEANER_POS = new THREE.Vector3(36.4, RESTROOM_FLOOR_Y, 19.2);
+/** Default facing yaw of the Restroom Cleaner (facing North-East toward the sinks & entrance). */
+export const RESTROOM_CLEANER_YAW = Math.PI * 0.86;
 
 export interface RestroomEasterEgg {
   /** Updates stall entry/exit tracking, door animation, and cinematic camera timers. */
@@ -59,6 +61,8 @@ export interface RestroomEasterEgg {
   isStallCameraActive(): boolean;
   /** Returns true during the automatic post-exit walk, wash, and mirror sequence. */
   isPostExitSequenceActive(): boolean;
+  /** Returns true specifically while the post-exit mirror/cleaner dialogue is active. */
+  isPostExitDialoguePhase(): boolean;
   /** Returns a framing pose for the post-exit sink and mirror shot. */
   getPostExitCameraPose(): { position: THREE.Vector3; lookAt: THREE.Vector3 };
   /** Returns the active camera pose while inside the stall. */
@@ -608,7 +612,7 @@ export function buildRestrooms(
   });
   cleanerRig.root.name = 'npc-restroom-cleaner';
   cleanerRig.root.position.copy(RESTROOM_CLEANER_POS);
-  cleanerRig.root.rotation.y = Math.PI * 0.86; // Facing North-East toward the sinks & entrance
+  cleanerRig.root.rotation.y = RESTROOM_CLEANER_YAW; // Facing North-East toward the sinks & entrance
 
   // Add cleaner apron over torso
   const apron = new THREE.Mesh(
@@ -801,6 +805,11 @@ export function setupRestroomInteractions(
     getPromptText: () => i18n.t('prompt.talkNpc', { name: i18n.t('npc.RussianCleaner') }),
     canInteract: () => !dialogue.isActive(),
     onInteract: () => {
+      const cleanerPos = RESTROOM_CLEANER_POS.clone();
+      dialogue.registerSpeaker('RUSSIAN CLEANER', cleanerPos, RESTROOM_CLEANER_YAW, 1.55);
+      dialogue.registerSpeaker('CLEANER', cleanerPos, RESTROOM_CLEANER_YAW, 1.55);
+      dialogue.registerSpeaker(i18n.t('npc.RussianCleaner'), cleanerPos, RESTROOM_CLEANER_YAW, 1.55);
+      dialogue.registerSpeaker(i18n.t('speaker.RUSSIAN CLEANER'), cleanerPos, RESTROOM_CLEANER_YAW, 1.55);
       dialogue.start(i18n.t('npc.RussianCleaner'), [
         {
           speaker: i18n.t('speaker.RUSSIAN CLEANER'),
@@ -849,21 +858,26 @@ export function setupRestroomInteractions(
           );
           playerMotionSpeed =
             dt > 0 ? previousPlayerPos.distanceTo(playerPos) / dt : 0;
-          playerFacingYaw = THREE.MathUtils.lerp(-Math.PI / 2, 0, progress);
+          // Turn smoothly from exiting West (-PI/2) toward North (PI) facing the sink & mirror
+          playerFacingYaw = THREE.MathUtils.lerp(-Math.PI / 2, -Math.PI, progress);
           if (progress >= 1) {
             postExitPhase = 'washing';
             postExitElapsed = 0;
             playerMoving = false;
             playerMotionSpeed = 0;
-            playerFacingYaw = 0;
+            playerFacingYaw = Math.PI;
             playerPos.copy(sinkPosition);
             eventBus?.emit('restroom:autoWashHands', {});
           }
         } else if (postExitPhase === 'washing') {
-          playerFacingYaw = 0;
+          playerFacingYaw = Math.PI;
           if (postExitElapsed >= 2) {
             postExitPhase = 'dialogue';
             postExitElapsed = 0;
+            const cleanerPos = RESTROOM_CLEANER_POS.clone();
+            dialogue.registerSpeaker('RUSSIAN CLEANER', cleanerPos, RESTROOM_CLEANER_YAW, 1.55);
+            dialogue.registerSpeaker('CLEANER', cleanerPos, RESTROOM_CLEANER_YAW, 1.55);
+            dialogue.registerSpeaker(i18n.t('speaker.RUSSIAN CLEANER'), cleanerPos, RESTROOM_CLEANER_YAW, 1.55);
             dialogue.start(i18n.t('npc.Kfir'), [
               {
                 speaker: i18n.t('speaker.KFIR'),
@@ -884,6 +898,8 @@ export function setupRestroomInteractions(
               eventBus?.emit('restroom:postExitFresheningComplete', {});
             });
           }
+        } else if (postExitPhase === 'dialogue') {
+          playerFacingYaw = Math.PI;
         }
         lastPlayerPosition.copy(playerPos);
         return;
@@ -993,9 +1009,10 @@ export function setupRestroomInteractions(
       postExitPhase === 'walking' ||
       postExitPhase === 'washing' ||
       postExitPhase === 'dialogue',
+    isPostExitDialoguePhase: () => postExitPhase === 'dialogue',
     getPostExitCameraPose: () => ({
-      position: new THREE.Vector3(39.8, 7.15, 16.15),
-      lookAt: new THREE.Vector3(38.4, 6.95, 14.85),
+      position: new THREE.Vector3(39.65, 7.25, 16.05),
+      lookAt: new THREE.Vector3(38.35, 7.15, 14.35),
     }),
     toggleDoor,
     requestExit,

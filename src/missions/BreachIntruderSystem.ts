@@ -5,6 +5,7 @@ import { sfx } from '../audio/SoundEffects';
 import { i18n } from '../i18n/LocalizationManager';
 import type { Interactable, InteractableType } from '../interaction/Interactable';
 import type { InteractionManager } from '../interaction/InteractionManager';
+import type { DialogueManager } from '../npcs/DialogueManager';
 import type { ShootableTarget } from '../weapons/HitscanSystem';
 import type { CollisionManager, FloorId } from '../world/CollisionManager';
 import type { MissionManager } from './MissionManager';
@@ -194,8 +195,8 @@ class BreachIntruderActor implements Interactable, ShootableTarget {
       roughness: 0.78,
       flatShading: true,
     });
-    const beanie = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.42), beanieMat);
-    beanie.position.y = 0.24;
+    const beanie = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.36), beanieMat);
+    beanie.position.y = 0.34;
     const armBand = new THREE.Mesh(
       new THREE.BoxGeometry(0.19, 0.11, 0.19),
       new THREE.MeshStandardMaterial({
@@ -291,6 +292,19 @@ class BreachIntruderActor implements Interactable, ShootableTarget {
 
   getWorldPosition(): THREE.Vector3 {
     return this.position;
+  }
+
+  getFacingYaw(): number {
+    return this.facingYaw;
+  }
+
+  faceToward(target: THREE.Vector3): void {
+    const dx = target.x - this.position.x;
+    const dz = target.z - this.position.z;
+    if (Math.hypot(dx, dz) > 0.05) {
+      this.facingYaw = Math.atan2(dx, dz);
+      this.rig.root.rotation.y = this.facingYaw;
+    }
   }
 
   getWorldCenter(): THREE.Vector3 {
@@ -558,6 +572,8 @@ export class BreachIntruderSystem {
   private readonly missions: MissionManager;
   private readonly collision: CollisionManager;
   private readonly onIntruderStateChange?: () => void;
+  private readonly dialogue?: DialogueManager;
+  private lastPlayerPos: THREE.Vector3 | null = null;
 
   private readonly vanGroup: THREE.Group;
   private readonly junctionProp: M8DeviceInteractable;
@@ -577,11 +593,13 @@ export class BreachIntruderSystem {
     interactions: InteractionManager,
     collision: CollisionManager,
     onIntruderStateChange?: () => void,
+    dialogue?: DialogueManager,
   ) {
     this.group.name = 'M8SecurityBreachGroup';
     this.missions = missions;
     this.collision = collision;
     this.onIntruderStateChange = onIntruderStateChange;
+    this.dialogue = dialogue;
 
     this.vanGroup = buildGetawayVanMesh();
     this.vanGroup.position.copy(GETAWAY_VAN_POS);
@@ -656,6 +674,15 @@ export class BreachIntruderSystem {
     const onSurrender = (actor: BreachIntruderActor): void => {
       if (!this.missions.hasCheckedControlRoomCctv('mission-08')) {
         this.missions.setConfrontedOutOfOrder('mission-08', true);
+      }
+      if (this.lastPlayerPos) {
+        actor.faceToward(this.lastPlayerPos);
+      }
+      if (this.dialogue) {
+        const pos = actor.getWorldPosition().clone();
+        const yaw = actor.getFacingYaw();
+        this.dialogue.registerSpeaker('INTRUDER', pos, yaw, 1.56);
+        this.dialogue.registerSpeaker(i18n.t('speaker.INTRUDER'), pos, yaw, 1.56);
       }
       if (actor.id === 'm8-intruder-leader') {
         this.duffelProp.setPosition(
@@ -799,6 +826,10 @@ export class BreachIntruderSystem {
   }
 
   update(dt: number, playerPos?: THREE.Vector3): void {
+    if (playerPos) {
+      if (!this.lastPlayerPos) this.lastPlayerPos = playerPos.clone();
+      else this.lastPlayerPos.copy(playerPos);
+    }
     const activeMission = this.missions.getActiveMission();
     const activeObj = this.missions.getActiveObjective();
     const isM8Active =

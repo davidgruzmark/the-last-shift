@@ -100,12 +100,12 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     expect(liorBox.max.y).toBeLessThan(davidBox.max.y);
     expect(liorBox.max.y).toBeLessThan(morBox.max.y);
 
-    // Verify all security guards wear Kfir's exact security uniform (badge, collar, belt, buckle, holster)
+    // Verify all security guards wear security uniforms with their own chest badge, collar, belt, buckle, holster
     expect(handles.staffGuards.length).toBeGreaterThanOrEqual(2);
     for (const guard of handles.staffGuards) {
       const badge = guard.meshGroup.getObjectByName('NpcSecurityBadge') as THREE.Mesh | undefined;
       expect(badge).toBeDefined();
-      expect(badge!.material).toBe(world.palette.kfirBadge);
+      expect(badge!.material).toBe(world.palette.getBadgeMaterial(guard.getNpcName()));
       expect(guard.meshGroup.getObjectByName('NpcSecurityCollar')).toBeDefined();
       expect(guard.meshGroup.getObjectByName('NpcSecurityBelt')).toBeDefined();
       expect(guard.meshGroup.getObjectByName('NpcSecurityBuckle')).toBeDefined();

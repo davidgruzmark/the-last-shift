@@ -26,6 +26,7 @@ export interface NpcDefinition {
   patrolSpeed?: number;
   allowControlRoomEntry?: boolean;
   seated?: boolean;
+  extraColliderIds?: readonly string[];
 }
 
 export type DialogueLinesOrResolver = DialogueLine[] | (() => DialogueLine[]);
@@ -60,8 +61,12 @@ export class NPCInteraction implements Interactable {
   readonly type = 'npc' as const;
   readonly radius = 2.6;
   readonly floor: FloorId;
-  readonly colliderIds: readonly string[];
+  private readonly _colliderIds: string[];
   readonly meshGroup: THREE.Group;
+
+  get colliderIds(): readonly string[] {
+    return this._colliderIds;
+  }
 
   private readonly rig: NpcModelResult;
   private readonly npcName: string;
@@ -129,7 +134,7 @@ export class NPCInteraction implements Interactable {
     this.meshGroup.rotation.y = def.facingYaw;
 
     const colliderId = `npc-col-${def.id}`;
-    this.colliderIds = [colliderId];
+    this._colliderIds = [colliderId, ...(def.extraColliderIds ?? [])];
 
     collision.addBox(
       colliderId,
@@ -153,6 +158,12 @@ export class NPCInteraction implements Interactable {
 
   setNavigationDoors(doors: readonly DoorInteraction[]): void {
     this.navDoors = doors;
+  }
+
+  addIgnoredColliderId(colliderId: string): void {
+    if (!this._colliderIds.includes(colliderId)) {
+      this._colliderIds.push(colliderId);
+    }
   }
 
   setPath(points: readonly THREE.Vector3[], onArrive?: () => void, speed = 2.15): void {
@@ -255,7 +266,8 @@ export class NPCInteraction implements Interactable {
 
   getPromptText(): string {
     const name = this.npcNameKey ? i18n.t(this.npcNameKey) : this.npcName;
-    return i18n.t('prompt.talkNpc', { name: name.toUpperCase() });
+    const displayName = i18n.isRtl() ? name : name.toUpperCase();
+    return i18n.t('prompt.talkNpc', { name: displayName });
   }
 
   getPriority(): number {

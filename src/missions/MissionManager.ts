@@ -1308,6 +1308,12 @@ export class MissionManager {
             text: "Cameras are green across all three floors, Kfir. Grab your Wolt bag at the staff table upstairs—and don't leave the fries unattended!",
             textKey: 'm7.npc.avi.1',
           },
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: 'Copy that, Avi—heading up to grab my lunch before it gets cold.',
+            textKey: 'm7.npc.avi.2',
+          },
         ],
         null,
       );
@@ -1318,6 +1324,12 @@ export class MissionManager {
             speakerKey: 'speaker.OMER (SECURITY)',
             text: "I swear I didn't touch the staff table upstairs, bro... though it sure smelled like shawarma around here twenty minutes ago.",
             textKey: 'm7.npc.omer.1',
+          },
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: 'Relax, Omer—I am heading up to check on my order right now.',
+            textKey: 'm7.npc.omer.2',
           },
         ],
         null,

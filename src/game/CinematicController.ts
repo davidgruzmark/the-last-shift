@@ -178,6 +178,8 @@ export class CinematicController {
   private lunchElapsed = 0;
   private lunchCamInitialized = false;
   private lunchTablePos = new THREE.Vector3();
+  private lunchFloorY = 11.4;
+  private lunchTableTopY = 12.15;
   private lunchTableYaw = 0;
   private lunchStandPos = new THREE.Vector3();
   private lunchOnComplete: (() => void) | null = null;
@@ -211,7 +213,11 @@ export class CinematicController {
         return;
       }
       if (active) {
-        this.startDialogueCinematic(npcName);
+        if (this.mode !== 'dialogue') {
+          this.startDialogueCinematic(npcName);
+        } else if (npcName) {
+          this.currentNpcName = npcName;
+        }
       } else if (this.mode === 'dialogue') {
         this.endDialogueCinematic();
       }
@@ -661,7 +667,11 @@ export class CinematicController {
       const kfirLateral = toKfir.dot(right);
       let idealDist = 1.34;
       let sideOffset = -0.34;
-      if (kfirAlongForward > 0.4 && kfirAlongForward < 1.9 && Math.abs(kfirLateral) < 0.75) {
+      if (target.seated && kfirAlongForward < 0.15) {
+        // Seated operator facing a console/desk (e.g. Avi at Station B): frame cleanly from 3/4 side-front
+        sideOffset = kfirLateral >= 0 ? 0.72 : -0.72;
+        idealDist = 1.12;
+      } else if (kfirAlongForward > 0.4 && kfirAlongForward < 1.9 && Math.abs(kfirLateral) < 0.75) {
         // Place camera slightly off to the opposite shoulder of Kfir and avoid sitting behind Kfir's head
         sideOffset = kfirLateral >= 0 ? -0.44 : 0.44;
         if (kfirAlongForward < 1.45) {
@@ -783,13 +793,23 @@ export class CinematicController {
     this.lunchTablePos.copy(baseTable);
     this.lunchTableYaw = tableAnchor?.facingYaw ?? 0;
 
-    // Position Kfir standing south of the table looking north at the stolen lunch
-    this.lunchStandPos.set(this.lunchTablePos.x, this.lunchTablePos.y, this.lunchTablePos.z + 0.82);
+    // WORLD_ANCHORS.floor3.woltOrder sits at tabletop height (12.15) above Floor 3 (11.40).
+    // Keep Kfir's feet planted on the actual floor while targeting the tabletop for the bag close-up.
+    if (baseTable.y >= 11.8) {
+      this.lunchFloorY = 11.4;
+      this.lunchTableTopY = baseTable.y;
+    } else {
+      this.lunchFloorY = baseTable.y;
+      this.lunchTableTopY = baseTable.y + 0.76;
+    }
 
-    // Initial approach position slightly back
+    // Position Kfir standing south of the table on the floor looking north at the stolen lunch
+    this.lunchStandPos.set(this.lunchTablePos.x, this.lunchFloorY, this.lunchTablePos.z + 0.92);
+
+    // Initial approach position slightly back on the corridor floor
     this.deps.playerController.position.set(
       this.lunchTablePos.x + 0.9,
-      this.lunchTablePos.y,
+      this.lunchFloorY,
       this.lunchTablePos.z + 2.0,
     );
     this.deps.playerController.facingYaw = Math.PI;
@@ -814,14 +834,14 @@ export class CinematicController {
 
       // Shot 1: 3/4 medium tracking shot of Kfir approaching the table
       const camPos = new THREE.Vector3(
-        this.lunchTablePos.x + 2.2,
-        this.lunchTablePos.y + 1.85,
-        this.lunchTablePos.z + 2.4,
+        this.lunchTablePos.x + 2.1,
+        this.lunchFloorY + 1.8,
+        this.lunchTablePos.z + 2.35,
       );
       const camLook = new THREE.Vector3(
         this.lunchTablePos.x,
-        this.lunchTablePos.y + 1.2,
-        this.lunchTablePos.z + 0.4,
+        this.lunchFloorY + 1.05,
+        this.lunchTablePos.z + 0.35,
       );
       if (!this.lunchCamInitialized) {
         this.deps.thirdPersonCamera.applyCinematic(camPos, camLook);
@@ -839,15 +859,15 @@ export class CinematicController {
       this.deps.playerController.facingYaw = Math.PI;
 
       // Shot 2: Smooth glide into close-up on the open/empty Wolt bag, cold fries, and dip container
-      const tableTopY = this.lunchTablePos.y + 0.78;
+      const tableTopY = this.lunchTableTopY;
       const camPos = new THREE.Vector3(
-        this.lunchTablePos.x + 0.42,
-        tableTopY + 0.38,
-        this.lunchTablePos.z + 0.48,
+        this.lunchTablePos.x + 0.36,
+        tableTopY + 0.34,
+        this.lunchTablePos.z + 0.56,
       );
       const camLook = new THREE.Vector3(
         this.lunchTablePos.x,
-        tableTopY + 0.05,
+        tableTopY + 0.08,
         this.lunchTablePos.z,
       );
       this.deps.thirdPersonCamera.smoothCinematic(dt, camPos, camLook, 4.2);
@@ -860,15 +880,15 @@ export class CinematicController {
       this.deps.playerController.animState = 'idle';
       this.deps.playerController.facingYaw = Math.PI;
 
-      // Shot 3: Smooth tilt/pan up to low-angle reaction shot of Kfir's frustrated face
+      // Shot 3: Smooth tilt/pan up to eye-level reaction shot of Kfir's frustrated face
       const camPos = new THREE.Vector3(
-        this.lunchTablePos.x - 0.45,
-        this.lunchTablePos.y + 1.35,
-        this.lunchTablePos.z + 0.15,
+        this.lunchTablePos.x - 0.38,
+        this.lunchFloorY + 1.48,
+        this.lunchTablePos.z + 0.25,
       );
       const camLook = new THREE.Vector3(
         this.lunchStandPos.x,
-        this.lunchStandPos.y + 1.62,
+        this.lunchFloorY + 1.56,
         this.lunchStandPos.z,
       );
       this.deps.thirdPersonCamera.smoothCinematic(dt, camPos, camLook, 4.5);
@@ -915,6 +935,12 @@ export class CinematicController {
     this.mode = 'idle';
     this.lunchPhase = 'done';
     this.deps.dialogue.close();
+    this.deps.playerController.position.set(
+      this.lunchTablePos.x,
+      this.lunchFloorY,
+      this.lunchTablePos.z + 1.15,
+    );
+    this.deps.playerController.facingYaw = Math.PI;
     this.triggerFadeFromBlack(0.4, 0.06);
     this.deps.thirdPersonCamera.beginSmoothReturn(Math.PI, 0.58);
     this.deps.eventBus?.emit('cinematic:stateChanged', { active: false, mode: 'idle' });
@@ -935,7 +961,8 @@ export class CinematicController {
     this.steakPhase = 'celebrate';
     this.steakElapsed = 0;
     this.steakMidFadeTriggered = false;
-    this.steakOrbitAngle = 0.2;
+    // Start in front-3/4 East of seated Kfir (who faces Math.PI / North) so his face & plate are clearly visible without clipping neighboring diners
+    this.steakOrbitAngle = Math.PI + 0.85;
     this.steakOnComplete = onComplete ?? null;
 
     // Restaurant dining table f2-rest-table-1 (or nearest open table)
@@ -986,8 +1013,8 @@ export class CinematicController {
       );
       this.deps.thirdPersonCamera.applyCinematic(camPos, lookTarget);
 
-      // Transition to stand up once dialogue closes or after eating beat
-      if (!this.deps.dialogue.isActive() || this.steakElapsed >= 4.5) {
+      // Transition to stand up once dialogue closes (or safety timeout if auto-advance is disabled)
+      if (!this.deps.dialogue.isActive() || this.steakElapsed >= 12.0) {
         this.enterSteakPhase('stand_up');
       }
     } else if (this.steakPhase === 'stand_up') {
@@ -1008,14 +1035,14 @@ export class CinematicController {
       this.deps.playerController.setSeated(true, this.steakSeatPos, this.steakSeatYaw);
       this.deps.playerController.animState = 'eat';
 
-      // Place cooked steak plate on the table in front of Kfir
+      // Place cooked steak plate cleanly on top of the table in front of Kfir (tabletop surface = +0.80)
       if (!this.steakPlateMesh && this.deps.scene) {
         this.steakPlateMesh = createSteakPlateMesh();
-        const tableTopY = this.steakTablePos.y + 0.76;
+        const tableTopY = this.steakTablePos.y + 0.805;
         this.steakPlateMesh.position.set(
           this.steakSeatPos.x,
           tableTopY,
-          this.steakSeatPos.z - 0.38,
+          this.steakSeatPos.z - 0.36,
         );
         this.deps.scene.add(this.steakPlateMesh);
       }
@@ -1033,15 +1060,19 @@ export class CinematicController {
       this.deps.thirdPersonCamera.applyCinematic(camPos, lookTarget);
       this.triggerFadeFromBlack(0.42, 0.08);
 
-      // Satisfied line
-      this.deps.dialogue.start(i18n.t('speaker.KFIR'), [
-        {
-          speaker: 'KFIR',
-          speakerKey: 'speaker.KFIR',
-          text: i18n.t('m7.done.1'),
-          textKey: 'm7.done.1',
-        },
-      ]);
+      // Start satisfied line only if M07 completion dialogue is not already active (preserving its onClose callback!)
+      if (!this.deps.dialogue.isActive()) {
+        this.deps.dialogue.start(i18n.t('speaker.KFIR'), [
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: i18n.t('m7.done.1'),
+            textKey: 'm7.done.1',
+          },
+        ]);
+      } else {
+        this.deps.dialogue.resetAutoAdvanceTimer();
+      }
     } else if (next === 'stand_up') {
       this.deps.dialogue.close();
       this.deps.playerController.setSeated(false);
@@ -1155,8 +1186,11 @@ export class CinematicController {
     // 0. Advance fade-to-black curtain
     this.updateFade(dt);
 
-    // 1. Advance dialogue timer if dialogue is active
-    if (this.deps.dialogue.isActive()) {
+    // 1. Advance dialogue timer if dialogue is active (pause during steak celebrate transition beat)
+    if (
+      this.deps.dialogue.isActive() &&
+      !(this.mode === 'steak_eating' && this.steakPhase === 'celebrate')
+    ) {
       this.deps.dialogue.update(dt);
     }
 

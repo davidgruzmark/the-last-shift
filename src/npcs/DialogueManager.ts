@@ -235,7 +235,7 @@ export class DialogueManager {
     this.index = 0;
     this.onCloseCallback = onClose ?? null;
     this.autoAdvanceTimer = 0;
-    this.autoAdvanceDuration = this.calculateLineDuration(lines[0]?.text ?? '');
+    this.autoAdvanceDuration = this.calculateLineDuration(this.getCurrentLine()?.text ?? '');
     this.emitState();
     this.emitProgress(0);
   }
@@ -245,7 +245,7 @@ export class DialogueManager {
     this.autoAdvanceTimer = 0;
     if (this.index + 1 < this.lines.length) {
       this.index += 1;
-      this.autoAdvanceDuration = this.calculateLineDuration(this.lines[this.index]?.text ?? '');
+      this.autoAdvanceDuration = this.calculateLineDuration(this.getCurrentLine()?.text ?? '');
       this.emitState();
       this.emitProgress(0);
       return true;
