@@ -43,6 +43,7 @@ export class SurveillanceCameraSystem {
   private readonly mainTarget: THREE.WebGLRenderTarget;
   private readonly thumbTarget: THREE.WebGLRenderTarget;
   private readonly wallTargets: THREE.WebGLRenderTarget[];
+  private readonly wallScreenCache = new WeakMap<THREE.Scene, THREE.Mesh[]>();
   private readonly mainPixelBuf = new Uint8Array(MAIN_WIDTH * MAIN_HEIGHT * 4);
   private readonly thumbPixelBuf = new Uint8Array(THUMB_WIDTH * THUMB_HEIGHT * 4);
 
@@ -267,6 +268,13 @@ export class SurveillanceCameraSystem {
     const prevTarget = renderer.getRenderTarget();
     const prevAutoUpdate = renderer.shadowMap.autoUpdate;
     const savedLights = lights ? this.captureLights(lights) : null;
+    // Hide meshes displaying wallTargets textures while rendering into wallTargets
+    // to avoid WebGL framebuffer-texture feedback loops (GL_INVALID_OPERATION 1282).
+    const screenMeshes = this.getWallScreenMeshes(scene);
+    const savedVisibility = screenMeshes.map((m) => m.visible);
+    for (const m of screenMeshes) {
+      m.visible = false;
+    }
     renderer.shadowMap.autoUpdate = false;
 
     try {
@@ -294,12 +302,39 @@ export class SurveillanceCameraSystem {
         this.wallTimer = 0;
       }
     } finally {
+      for (let i = 0; i < screenMeshes.length; i++) {
+        screenMeshes[i].visible = savedVisibility[i];
+      }
       if (lights && savedLights) {
         this.restoreLights(lights, savedLights);
       }
       renderer.setRenderTarget(prevTarget);
       renderer.shadowMap.autoUpdate = prevAutoUpdate;
     }
+  }
+
+  private getWallScreenMeshes(scene: THREE.Scene): THREE.Mesh[] {
+    const cached = this.wallScreenCache.get(scene);
+    if (cached) return cached;
+    const targetTextures = new Set<THREE.Texture>(this.wallTargets.map((rt) => rt.texture));
+    const found: THREE.Mesh[] = [];
+    scene.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        const std = mat as THREE.MeshStandardMaterial;
+        if (
+          (std.map && targetTextures.has(std.map)) ||
+          (std.emissiveMap && targetTextures.has(std.emissiveMap))
+        ) {
+          found.push(obj);
+          break;
+        }
+      }
+    });
+    this.wallScreenCache.set(scene, found);
+    return found;
   }
 
   dispose(): void {
