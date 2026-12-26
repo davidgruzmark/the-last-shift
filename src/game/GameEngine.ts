@@ -987,6 +987,10 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:interact', () => {
+      if (this.restroomEasterEgg.getStallState() === 'occupied') {
+        this.restroomEasterEgg.requestExit();
+        return;
+      }
       if (this.cinematicController.isCutsceneActive()) {
         this.cinematicController.skipOrAdvance();
         return;
@@ -1090,6 +1094,13 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:steakKey', ({ code }) => {
+      if (
+        code === 'Space' &&
+        this.restroomEasterEgg.getStallState() === 'occupied'
+      ) {
+        this.restroomEasterEgg.requestExit();
+        return;
+      }
       if (!this.steakMiniGame.isActive()) return;
       if (code === 'Digit2') {
         this.steakMiniGame.addGarlic();
@@ -1205,6 +1216,10 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:cancel', () => {
+      if (this.restroomEasterEgg.getStallState() === 'occupied') {
+        this.restroomEasterEgg.requestExit();
+        return;
+      }
       if (this.homeEnding.isActive()) {
         if (
           this.homeEnding.isHoldingTheEnd() &&
@@ -1641,6 +1656,14 @@ export class GameEngine {
         playerFloor?.committedFloor ?? 1,
         rawDt,
       );
+      if (this.restroomEasterEgg.getStallState() === 'occupied') {
+        this.eventBus.emit('interaction:promptChanged', {
+          prompt: i18n.getLanguage() === 'he'
+            ? '[E] צא מהתא'
+            : '[E] Exit stall',
+          targetId: 'restroom-usable-stall-door',
+        });
+      }
       if (this.restroomEasterEgg.isStallCameraActive()) {
         this.playerController.facingYaw = this.restroomEasterEgg.getPlayerFacingYaw();
         this.playerController.animState = this.restroomEasterEgg.isPlayerMoving() ? 'walk' : 'idle';
