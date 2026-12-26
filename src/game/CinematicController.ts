@@ -10,6 +10,26 @@ import { WORLD_ANCHORS } from '../world/WorldAnchors';
 
 export type CinematicMode = 'idle' | 'dialogue' | 'lunch_discovery' | 'steak_eating';
 
+export type FadePhase = 'idle' | 'fading_in' | 'holding' | 'fading_out';
+
+export interface FadeCurtainState {
+  phase: FadePhase;
+  opacity: number;
+  durationSec: number;
+}
+
+export interface FadeTransitionOptions {
+  fadeInSec?: number;
+  holdSec?: number;
+  fadeOutSec?: number;
+  onComplete?: () => void;
+}
+
+function easeInOutCubic(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+}
+
 export type LunchCutscenePhase =
   | 'idle'
   | 'arrive'
@@ -102,11 +122,28 @@ export class CinematicController {
   private lastSpeaker = '';
   private readonly camPos = new THREE.Vector3();
   private readonly camLookAt = new THREE.Vector3();
+  private readonly dialogueStartPos = new THREE.Vector3();
+  private readonly dialogueStartLookAt = new THREE.Vector3();
+  private dialogueBlendElapsed = 0;
+  private dialogueBlendDuration = 0.72;
   private dialogueCamInitialized = false;
+
+  // Fade-to-black curtain state
+  private fadePhase: FadePhase = 'idle';
+  private fadeOpacity = 0;
+  private fadeElapsed = 0;
+  private fadeInSec = 0.38;
+  private fadeHoldSec = 0.08;
+  private fadeOutSec = 0.42;
+  private fadeStartOpacity = 0;
+  private fadeHoldOnly = false;
+  private fadeOnBlackout: (() => void) | null = null;
+  private fadeOnComplete: (() => void) | null = null;
 
   // Wolt Lunch discovery cutscene state
   private lunchPhase: LunchCutscenePhase = 'idle';
   private lunchElapsed = 0;
+  private lunchCamInitialized = false;
   private lunchTablePos = new THREE.Vector3();
   private lunchTableYaw = 0;
   private lunchStandPos = new THREE.Vector3();
@@ -115,6 +152,7 @@ export class CinematicController {
   // Steak eating cutscene state
   private steakPhase: SteakCutscenePhase = 'idle';
   private steakElapsed = 0;
+  private steakMidFadeTriggered = false;
   private steakOrbitAngle = 0;
   private steakTablePos = new THREE.Vector3();
   private steakSeatPos = new THREE.Vector3();
@@ -205,14 +243,153 @@ export class CinematicController {
     return this.mode;
   }
 
+  // --- Fade-to-Black Curtain Transitions ---
+
+  getFadeState(): FadeCurtainState {
+    return {
+      phase: this.fadePhase,
+      opacity: this.fadeOpacity,
+      durationSec:
+        this.fadePhase === 'fading_in'
+          ? this.fadeInSec
+          : this.fadePhase === 'fading_out'
+            ? this.fadeOutSec
+            : 0,
+    };
+  }
+
+  isFadeActive(): boolean {
+    return this.fadePhase !== 'idle' || this.fadeOpacity > 0.001;
+  }
+
+  /**
+   * Runs a full AAA fade-to-black curtain: fade in to black -> brief hold & run `onBlackout`
+   * (where scene/camera/player repositioning happens unseen) -> fade back out to gameplay.
+   */
+  triggerFadeTransition(onBlackout?: () => void, options?: FadeTransitionOptions): void {
+    this.fadeInSec = Math.max(0.05, options?.fadeInSec ?? 0.38);
+    this.fadeHoldSec = Math.max(0, options?.holdSec ?? 0.08);
+    this.fadeOutSec = Math.max(0.05, options?.fadeOutSec ?? 0.42);
+    this.fadeStartOpacity = this.fadeOpacity;
+    this.fadeElapsed = 0;
+    this.fadeHoldOnly = false;
+    this.fadeOnBlackout = onBlackout ?? null;
+    this.fadeOnComplete = options?.onComplete ?? null;
+    this.fadePhase = 'fading_in';
+    this.emitFade(0.04);
+  }
+
+  /**
+   * Immediately raises the black curtain (masking a synchronous scene/camera cut)
+   * and smoothly fades out from black back into the scene.
+   */
+  triggerFadeFromBlack(fadeOutSec = 0.42, holdSec = 0.08, onComplete?: () => void): void {
+    this.fadeOutSec = Math.max(0.05, fadeOutSec);
+    this.fadeHoldSec = Math.max(0, holdSec);
+    this.fadeOpacity = 1;
+    this.fadeStartOpacity = 1;
+    this.fadeElapsed = 0;
+    this.fadeHoldOnly = false;
+    this.fadeOnBlackout = null;
+    this.fadeOnComplete = onComplete ?? null;
+    this.fadePhase = this.fadeHoldSec > 0 ? 'holding' : 'fading_out';
+    this.emitFade(0);
+  }
+
+  /**
+   * Smoothly fades the screen to black and holds until `triggerFadeFromBlack` is called.
+   */
+  triggerFadeToBlack(fadeInSec = 0.38, onBlackout?: () => void): void {
+    this.fadeInSec = Math.max(0.05, fadeInSec);
+    this.fadeHoldSec = 0;
+    this.fadeStartOpacity = this.fadeOpacity;
+    this.fadeElapsed = 0;
+    this.fadeHoldOnly = true;
+    this.fadeOnBlackout = onBlackout ?? null;
+    this.fadeOnComplete = null;
+    this.fadePhase = 'fading_in';
+    this.emitFade(0.04);
+  }
+
+  /** Advances the fade curtain state machine by `dt` seconds. */
+  updateFade(dt: number): void {
+    if (this.fadePhase === 'idle' || dt <= 0) return;
+
+    this.fadeElapsed += dt;
+
+    if (this.fadePhase === 'fading_in') {
+      const t = Math.min(1, this.fadeElapsed / this.fadeInSec);
+      const eased = easeInOutCubic(t);
+      this.fadeOpacity = this.fadeStartOpacity + (1 - this.fadeStartOpacity) * eased;
+      this.emitFade(0.04);
+
+      if (t >= 1) {
+        this.fadeOpacity = 1;
+        this.fadeElapsed = 0;
+        this.fadePhase = 'holding';
+        const cb = this.fadeOnBlackout;
+        this.fadeOnBlackout = null;
+        cb?.();
+        this.emitFade(0);
+      }
+      return;
+    }
+
+    if (this.fadePhase === 'holding') {
+      this.fadeOpacity = 1;
+      if (this.fadeHoldOnly) return;
+
+      if (this.fadeElapsed >= this.fadeHoldSec) {
+        this.fadeElapsed = 0;
+        this.fadePhase = 'fading_out';
+        this.emitFade(0.04);
+      }
+      return;
+    }
+
+    if (this.fadePhase === 'fading_out') {
+      const t = Math.min(1, this.fadeElapsed / this.fadeOutSec);
+      const eased = easeInOutCubic(t);
+      this.fadeOpacity = 1 - eased;
+      this.emitFade(0.04);
+
+      if (t >= 1) {
+        this.fadeOpacity = 0;
+        this.fadeElapsed = 0;
+        this.fadePhase = 'idle';
+        this.emitFade(0);
+        const cb = this.fadeOnComplete;
+        this.fadeOnComplete = null;
+        cb?.();
+      }
+    }
+  }
+
+  private emitFade(durationSec: number): void {
+    this.deps.eventBus?.emit('cinematic:fadeChanged', {
+      opacity: this.fadeOpacity,
+      durationSec,
+      phase: this.fadePhase,
+    });
+  }
+
   // --- Dialogue Cinematic Framing ---
 
   startDialogueCinematic(npcName?: string, npcPos?: THREE.Vector3, npcFacingYaw?: number): void {
     this.mode = 'dialogue';
     this.dialogueActive = true;
-    this.dialogueCamInitialized = false;
     this.currentNpcName = npcName ?? '';
     this.lastSpeaker = '';
+
+    // Capture the camera's exact live third-person pose so we glide smoothly into dialogue framing
+    const currentPose = this.deps.thirdPersonCamera.getCurrentPose();
+    this.dialogueStartPos.copy(currentPose.position);
+    this.dialogueStartLookAt.copy(currentPose.lookAt);
+    this.camPos.copy(currentPose.position);
+    this.camLookAt.copy(currentPose.lookAt);
+    this.dialogueBlendElapsed = 0;
+    this.dialogueBlendDuration = 0.72;
+    this.dialogueCamInitialized = true;
 
     // Update Kfir's speaker position
     this.deps.dialogue.registerSpeaker(
@@ -235,7 +412,8 @@ export class CinematicController {
       this.dialogueActive = false;
       this.dialogueCamInitialized = false;
       this.deps.eventBus?.emit('cinematic:stateChanged', { active: false, mode: 'idle' });
-      this.deps.thirdPersonCamera.snapBehind(this.deps.playerController.facingYaw);
+      // Smoothly glide camera back to the player's normal follow camera instead of snapping
+      this.deps.thirdPersonCamera.beginSmoothReturn(undefined, 0.6);
     }
   }
 
@@ -337,19 +515,42 @@ export class CinematicController {
     const speaker = currentLine?.speaker ?? this.currentNpcName;
     const targetFrame = this.calculateDialogueCameraFrame(speaker);
 
-    if (!this.dialogueCamInitialized || speaker !== this.lastSpeaker) {
+    if (!this.dialogueCamInitialized) {
+      const currentPose = this.deps.thirdPersonCamera.getCurrentPose();
+      this.dialogueStartPos.copy(currentPose.position);
+      this.dialogueStartLookAt.copy(currentPose.lookAt);
+      this.camPos.copy(currentPose.position);
+      this.camLookAt.copy(currentPose.lookAt);
+      this.dialogueBlendElapsed = 0;
+      this.dialogueBlendDuration = 0.72;
+      this.dialogueCamInitialized = true;
       this.lastSpeaker = speaker;
-      if (!this.dialogueCamInitialized) {
-        this.camPos.copy(targetFrame.position);
-        this.camLookAt.copy(targetFrame.lookAt);
-        this.dialogueCamInitialized = true;
+    } else if (speaker !== this.lastSpeaker) {
+      // Smoothly pan/dolly from current interpolated pose when speaker switches mid-dialogue
+      if (this.lastSpeaker !== '') {
+        this.dialogueStartPos.copy(this.camPos);
+        this.dialogueStartLookAt.copy(this.camLookAt);
+        this.dialogueBlendElapsed = 0;
+        this.dialogueBlendDuration = 0.58;
       }
+      this.lastSpeaker = speaker;
     }
 
-    // Smooth exponential blend toward the target speaker angle
-    const blend = 1 - Math.exp(-12 * Math.max(0.001, dt));
-    this.camPos.lerp(targetFrame.position, blend);
-    this.camLookAt.lerp(targetFrame.lookAt, blend);
+    const stepDt = Math.max(0.001, dt);
+    if (this.dialogueBlendElapsed < this.dialogueBlendDuration) {
+      this.dialogueBlendElapsed = Math.min(
+        this.dialogueBlendDuration,
+        this.dialogueBlendElapsed + stepDt,
+      );
+      const alpha = easeInOutCubic(this.dialogueBlendElapsed / this.dialogueBlendDuration);
+      this.camPos.lerpVectors(this.dialogueStartPos, targetFrame.position, alpha);
+      this.camLookAt.lerpVectors(this.dialogueStartLookAt, targetFrame.lookAt, alpha);
+    } else {
+      // Gentle damped follow once settled on speaker
+      const blend = 1 - Math.exp(-5.5 * stepDt);
+      this.camPos.lerp(targetFrame.position, blend);
+      this.camLookAt.lerp(targetFrame.lookAt, blend);
+    }
 
     this.deps.thirdPersonCamera.applyCinematic(this.camPos, this.camLookAt);
   }
@@ -367,6 +568,7 @@ export class CinematicController {
     this.mode = 'lunch_discovery';
     this.lunchPhase = 'arrive';
     this.lunchElapsed = 0;
+    this.lunchCamInitialized = false;
     this.lunchOnComplete = onComplete ?? null;
 
     const baseTable = tableAnchor?.position ?? WORLD_ANCHORS.floor3.woltOrder.position;
@@ -384,6 +586,9 @@ export class CinematicController {
     );
     this.deps.playerController.facingYaw = Math.PI;
     this.deps.playerController.velocity.set(0, 0, 0);
+
+    // Fade in from black so the location cut to Floor 3 feels cinematic
+    this.triggerFadeFromBlack(0.42, 0.08);
 
     // Notify UI for letterbox bars
     this.deps.eventBus?.emit('cinematic:stateChanged', { active: true, mode: 'lunch_discovery' });
@@ -410,7 +615,12 @@ export class CinematicController {
         this.lunchTablePos.y + 1.2,
         this.lunchTablePos.z + 0.4,
       );
-      this.deps.thirdPersonCamera.applyCinematic(camPos, camLook);
+      if (!this.lunchCamInitialized) {
+        this.deps.thirdPersonCamera.applyCinematic(camPos, camLook);
+        this.lunchCamInitialized = true;
+      } else {
+        this.deps.thirdPersonCamera.smoothCinematic(dt, camPos, camLook, 4.5);
+      }
 
       if (this.lunchElapsed >= 1.5) {
         this.enterLunchPhase('bag_closeup');
@@ -420,7 +630,7 @@ export class CinematicController {
       this.deps.playerController.animState = 'idle';
       this.deps.playerController.facingYaw = Math.PI;
 
-      // Shot 2: Close-up on the open/empty Wolt bag, cold fries, and dip container
+      // Shot 2: Smooth glide into close-up on the open/empty Wolt bag, cold fries, and dip container
       const tableTopY = this.lunchTablePos.y + 0.78;
       const camPos = new THREE.Vector3(
         this.lunchTablePos.x + 0.42,
@@ -432,7 +642,7 @@ export class CinematicController {
         tableTopY + 0.05,
         this.lunchTablePos.z,
       );
-      this.deps.thirdPersonCamera.applyCinematic(camPos, camLook);
+      this.deps.thirdPersonCamera.smoothCinematic(dt, camPos, camLook, 4.2);
 
       if (this.lunchElapsed >= 1.8) {
         this.enterLunchPhase('reaction');
@@ -442,7 +652,7 @@ export class CinematicController {
       this.deps.playerController.animState = 'idle';
       this.deps.playerController.facingYaw = Math.PI;
 
-      // Shot 3: Low-angle reaction shot looking up at Kfir's frustrated face
+      // Shot 3: Smooth tilt/pan up to low-angle reaction shot of Kfir's frustrated face
       const camPos = new THREE.Vector3(
         this.lunchTablePos.x - 0.45,
         this.lunchTablePos.y + 1.35,
@@ -453,7 +663,7 @@ export class CinematicController {
         this.lunchStandPos.y + 1.62,
         this.lunchStandPos.z,
       );
-      this.deps.thirdPersonCamera.applyCinematic(camPos, camLook);
+      this.deps.thirdPersonCamera.smoothCinematic(dt, camPos, camLook, 4.5);
 
       // If dialogue ended, complete the cutscene
       if (!this.deps.dialogue.isActive() && this.lunchElapsed > 0.4) {
@@ -497,7 +707,8 @@ export class CinematicController {
     this.mode = 'idle';
     this.lunchPhase = 'done';
     this.deps.dialogue.close();
-    this.deps.thirdPersonCamera.snapBehind(Math.PI);
+    this.triggerFadeFromBlack(0.4, 0.06);
+    this.deps.thirdPersonCamera.beginSmoothReturn(Math.PI, 0.58);
     this.deps.eventBus?.emit('cinematic:stateChanged', { active: false, mode: 'idle' });
 
     const cb = this.lunchOnComplete;
@@ -515,6 +726,7 @@ export class CinematicController {
     this.mode = 'steak_eating';
     this.steakPhase = 'celebrate';
     this.steakElapsed = 0;
+    this.steakMidFadeTriggered = false;
     this.steakOrbitAngle = 0.2;
     this.steakOnComplete = onComplete ?? null;
 
@@ -536,11 +748,17 @@ export class CinematicController {
       this.deps.playerController.velocity.set(0, 0, 0);
       this.deps.playerController.animState = 'idle';
 
-      // Shot 1: Celebration shot of Kfir at the skillet station
+      // Shot 1: Smoothly glide from the skillet camera into the celebration framing
       const kfirPos = this.deps.playerController.position;
       const camPos = new THREE.Vector3(kfirPos.x + 0.85, kfirPos.y + 1.85, kfirPos.z + 1.65);
       const camLook = new THREE.Vector3(kfirPos.x, kfirPos.y + 1.48, kfirPos.z);
-      this.deps.thirdPersonCamera.applyCinematic(camPos, camLook);
+      this.deps.thirdPersonCamera.smoothCinematic(dt, camPos, camLook, 4.5);
+
+      // Begin fading to black just before cutting to the dining table
+      if (!this.steakMidFadeTriggered && this.steakElapsed >= 0.82) {
+        this.steakMidFadeTriggered = true;
+        this.triggerFadeToBlack(0.38);
+      }
 
       if (this.steakElapsed >= 1.2) {
         this.enterSteakPhase('sit_and_eat');
@@ -578,7 +796,7 @@ export class CinematicController {
     this.steakElapsed = 0;
 
     if (next === 'sit_and_eat') {
-      // Seat Kfir on restaurant chair
+      // Seat Kfir on restaurant chair under the black curtain, then fade back in
       this.deps.playerController.setSeated(true, this.steakSeatPos, this.steakSeatYaw);
       this.deps.playerController.animState = 'eat';
 
@@ -593,6 +811,19 @@ export class CinematicController {
         );
         this.deps.scene.add(this.steakPlateMesh);
       }
+
+      const lookTarget = new THREE.Vector3(
+        this.steakSeatPos.x,
+        this.steakSeatPos.y + 1.22,
+        this.steakSeatPos.z - 0.22,
+      );
+      const camPos = new THREE.Vector3(
+        this.steakSeatPos.x + Math.sin(this.steakOrbitAngle) * 1.82,
+        this.steakSeatPos.y + 1.48,
+        this.steakSeatPos.z + Math.cos(this.steakOrbitAngle) * 1.82,
+      );
+      this.deps.thirdPersonCamera.applyCinematic(camPos, lookTarget);
+      this.triggerFadeFromBlack(0.42, 0.08);
 
       // Satisfied line
       this.deps.dialogue.start(i18n.t('speaker.KFIR'), [
@@ -619,7 +850,8 @@ export class CinematicController {
         this.steakPlateMesh = null;
       }
 
-      this.deps.thirdPersonCamera.snapBehind(Math.PI);
+      this.triggerFadeFromBlack(0.38, 0.06);
+      this.deps.thirdPersonCamera.beginSmoothReturn(Math.PI, 0.6);
     }
   }
 
@@ -634,7 +866,9 @@ export class CinematicController {
       this.steakPlateMesh.removeFromParent();
       this.steakPlateMesh = null;
     }
-    this.deps.thirdPersonCamera.snapBehind(this.deps.playerController.facingYaw);
+    if (!this.deps.thirdPersonCamera.isReturning()) {
+      this.deps.thirdPersonCamera.beginSmoothReturn(this.deps.playerController.facingYaw, 0.55);
+    }
     this.deps.eventBus?.emit('cinematic:stateChanged', { active: false, mode: 'idle' });
 
     const cb = this.steakOnComplete;
@@ -710,6 +944,9 @@ export class CinematicController {
   // --- Per-Frame Update Loop ---
 
   update(dt: number): void {
+    // 0. Advance fade-to-black curtain
+    this.updateFade(dt);
+
     // 1. Advance dialogue timer if dialogue is active
     if (this.deps.dialogue.isActive()) {
       this.deps.dialogue.update(dt);

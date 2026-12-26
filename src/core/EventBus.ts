@@ -88,6 +88,11 @@ export interface GameEvents {
     active: boolean;
     mode?: string;
   };
+  'cinematic:fadeChanged': {
+    opacity: number;
+    durationSec: number;
+    phase: 'idle' | 'fading_in' | 'holding' | 'fading_out';
+  };
   'collectible:collected': {
     id: string;
     name: string;

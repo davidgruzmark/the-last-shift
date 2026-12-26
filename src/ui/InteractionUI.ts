@@ -42,6 +42,8 @@ export class InteractionUI {
   private dialogueCloseBtnEl!: HTMLButtonElement;
   private cinematicBarTopEl!: HTMLElement;
   private cinematicBarBottomEl!: HTMLElement;
+  private cinematicVignetteEl!: HTMLElement;
+  private cinematicFadeEl!: HTMLElement;
   private cinematicActive = false;
   private terminalBadgeEl!: HTMLElement;
   private terminalTitleEl!: HTMLElement;
@@ -106,8 +108,10 @@ export class InteractionUI {
     this.container.innerHTML = `
       <div class="toast-stack" id="toast-stack"></div>
 
+      <div class="cinematic-vignette" id="cinematic-vignette" aria-hidden="true"></div>
       <div class="cinematic-letterbox cinematic-letterbox-top hidden" id="cinematic-bar-top" aria-hidden="true"></div>
       <div class="cinematic-letterbox cinematic-letterbox-bottom hidden" id="cinematic-bar-bottom" aria-hidden="true"></div>
+      <div class="cinematic-fade-curtain" id="cinematic-fade-curtain" aria-hidden="true"></div>
 
       <div class="hud-panel interaction-prompt hidden" id="interaction-prompt"></div>
 
@@ -219,8 +223,10 @@ export class InteractionUI {
     `;
 
     this.toastStackEl = this.container.querySelector('#toast-stack')!;
+    this.cinematicVignetteEl = this.container.querySelector('#cinematic-vignette')!;
     this.cinematicBarTopEl = this.container.querySelector('#cinematic-bar-top')!;
     this.cinematicBarBottomEl = this.container.querySelector('#cinematic-bar-bottom')!;
+    this.cinematicFadeEl = this.container.querySelector('#cinematic-fade-curtain')!;
     this.promptEl = this.container.querySelector('#interaction-prompt')!;
     this.dialogueEl = this.container.querySelector('#dialogue-panel')!;
     this.dialogueSpeakerEl = this.container.querySelector('#dialogue-speaker')!;
@@ -325,6 +331,7 @@ export class InteractionUI {
   private syncCinematicLetterboxes(active: boolean): void {
     this.cinematicBarTopEl?.classList.toggle('hidden', !active);
     this.cinematicBarBottomEl?.classList.toggle('hidden', !active);
+    this.cinematicVignetteEl?.classList.toggle('active', active);
   }
 
   private bindEvents(): void {
@@ -361,6 +368,11 @@ export class InteractionUI {
       this.eventBus.on('cinematic:stateChanged', ({ active }) => {
         this.cinematicActive = active;
         this.syncCinematicLetterboxes(this.dialogue.isActive() || this.cinematicActive);
+      }),
+      this.eventBus.on('cinematic:fadeChanged', ({ opacity, durationSec }) => {
+        if (!this.cinematicFadeEl) return;
+        this.cinematicFadeEl.style.transitionDuration = durationSec > 0 ? `${durationSec}s` : '0s';
+        this.cinematicFadeEl.style.opacity = String(Math.max(0, Math.min(1, opacity)));
       }),
       this.eventBus.on('computer:changed', ({ open, activeCam }) => {
         this.computerEl.classList.toggle('hidden', !open);
