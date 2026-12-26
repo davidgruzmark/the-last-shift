@@ -362,6 +362,9 @@ export class CollisionManager {
     const stepX = desiredDelta.x / substeps;
     const stepZ = desiredDelta.z / substeps;
     const jumpingUp = desiredDelta.y > 0.08;
+    const movingFloor = ignoreActorId
+      ? this.dynamicActors.get(ignoreActorId)?.floor
+      : undefined;
 
     for (let step = 0; step < substeps; step++) {
       nextPos.x += stepX;
@@ -406,6 +409,9 @@ export class CollisionManager {
     // 1.5. Dynamic Actor Separation (NPCs, shoppers, carts)
     for (const actor of ignoreDynamicActors ? [] : this.dynamicActors.values()) {
       if (!actor.enabled) continue;
+      if (movingFloor !== undefined && actor.floor !== undefined && actor.floor !== movingFloor) {
+        continue;
+      }
       if (
         ignoreActorId &&
         (actor.id === ignoreActorId ||

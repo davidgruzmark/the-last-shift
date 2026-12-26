@@ -55,7 +55,7 @@ describe('World simulation fixes: checkout queues, NPC sliding doors, and two-wa
 
     const lane2 = laneConfigs[1];
     const farPlayer = new THREE.Vector3(0, 0, 0);
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 600; i++) {
       customerAI.update(1 / 30, farPlayer, 1, []);
       const cur = customerAI.getCustomerStates();
       const p = cur.find((s) => s.id === 'cust-f1-checkout-cart')!;

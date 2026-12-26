@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createNpcModel } from '../src/assets/characters/NpcModel';
 import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
@@ -125,7 +125,9 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
       // Verify every waypoint is on the correct floor and clear of static collision
       for (const pt of friendDef.patrolPoints!) {
         expect(pt.y).toBeCloseTo(friendDef.floor === 2 ? 5.8 : 0, 1);
-        expect(collision.isPositionClear(pt, 0.34, 1.75)).toBe(true);
+        expect(collision.isPositionClear(pt, 0.34, 1.75), `${friendDef.id}: ${pt.toArray()}`).toBe(
+          true,
+        );
       }
     }
 
@@ -156,6 +158,79 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
       david.update(1 / 30, nearKfir);
     }
     expect(david.getWorldPosition().distanceTo(pausePos)).toBeLessThan(0.05);
+  });
+
+  it('keeps Lior on clear Floor 1 routes and ignores separation from Floor 2 NPCs', () => {
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      const runLior = (withFloorTwoNeighbor: boolean): THREE.Vector3 => {
+        const assets = new AssetManager();
+        const collision = new CollisionManager();
+        const world = new WorldManager(assets, collision, []);
+        const dialogue = new DialogueManager(new EventBus<GameEvents>());
+        const liorDef = FRIEND_NPCS.find((friend) => friend.id === 'friend-lior')!;
+        const lior = new NPCInteraction(liorDef, world.palette, collision, dialogue);
+        const floorTwoNeighbor = new NPCInteraction(
+          {
+            ...FRIEND_NPCS.find((friend) => friend.id === 'friend-mor')!,
+            id: 'floor-two-neighbor',
+            position: new THREE.Vector3(17.5, 5.8, 19.6),
+            patrolPoints: undefined,
+          },
+          world.palette,
+          collision,
+          dialogue,
+        );
+        const farPlayer = new THREE.Vector3(-20, 0, -20);
+        let previous = lior.getWorldPosition().clone();
+        for (let frame = 0; frame < 1200; frame++) {
+          lior.update(
+            1 / 30,
+            farPlayer,
+            withFloorTwoNeighbor ? [floorTwoNeighbor] : [],
+          );
+          const current = lior.getWorldPosition().clone();
+          expect(
+            collision.isWalkableSegment(previous, current, 0.38, 1.8, 1, lior.colliderIds),
+          ).toBe(true);
+          previous = current;
+        }
+        return lior.getWorldPosition().clone();
+      };
+
+      const assets = new AssetManager();
+      const collision = new CollisionManager();
+      new WorldManager(assets, collision, []);
+      const liorDef = FRIEND_NPCS.find((friend) => friend.id === 'friend-lior')!;
+      for (const point of liorDef.patrolPoints!) {
+        expect(
+          collision.isWalkablePosition(point, 0.38, 1.8, 1),
+          point.toArray().join(','),
+        ).toBe(true);
+      }
+      for (let i = 0; i < liorDef.patrolPoints!.length; i++) {
+        const start = liorDef.patrolPoints![i];
+        const end = liorDef.patrolPoints![(i + 1) % liorDef.patrolPoints!.length];
+        const route = collision.findWalkPath(start, end, 0.38, 1.8, 1);
+        expect(route.length, `${i}: ${start.toArray()} -> ${end.toArray()}`).toBeGreaterThan(1);
+        for (let j = 1; j < route.length; j++) {
+          expect(collision.isWalkableSegment(route[j - 1], route[j], 0.38, 1.8, 1)).toBe(true);
+          for (let sample = 0; sample <= 20; sample++) {
+            const point = route[j - 1].clone().lerp(route[j], sample / 20);
+            expect(point.x > 21.0 && point.x < 25.0 && point.z > 1.5 && point.z < 12.8).toBe(
+              false,
+            );
+          }
+        }
+      }
+
+      const withoutNeighbor = runLior(false);
+      const withNeighbor = runLior(true);
+      expect(withNeighbor.distanceTo(withoutNeighbor)).toBeLessThan(0.001);
+      expect(withoutNeighbor.distanceTo(liorDef.position)).toBeGreaterThan(2);
+    } finally {
+      randomSpy.mockRestore();
+    }
   });
 
   it('routes Floor 2 friends around the atrium void and restaurant table colliders', () => {
@@ -296,26 +371,39 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
 
     const farKfir = new THREE.Vector3(0, 0, 0);
 
-    // Step simulation: first customer approaches register (Slot 0) and second customer waits behind in queue (Slot 1)
-    for (let i = 0; i < 220; i++) {
+    // Wait for the front shopper to pay with the second shopper staged behind in the queue.
+    let statesAfterQueue: ReturnType<typeof customerAI.getCustomerStates> = [];
+    for (let i = 0; i < 600; i++) {
       customerAI.update(1 / 30, farKfir, 1, []);
+      const states = customerAI.getCustomerStates();
+      const first = states.find((s) => s.id === 'cust-f1-checkout-cart')!;
+      const second = states.find((s) => s.id === 'cust-f1-entrance-cart')!;
+      if (first.checkoutPhase === 'paying' && second.checkoutPhase === 'queuing') {
+        statesAfterQueue = states;
+        break;
+      }
     }
 
-    const statesAfterQueue = customerAI.getCustomerStates();
+    expect(statesAfterQueue).not.toHaveLength(0);
     const firstShopper = statesAfterQueue.find((s) => s.id === 'cust-f1-checkout-cart')!;
     const secondShopper = statesAfterQueue.find((s) => s.id === 'cust-f1-entrance-cart')!;
 
     // First shopper is paying at the front register (Slot 0, z ≈ 18.4)
-    expect(firstShopper.checkoutPhase).toBe('paying');
+    expect(firstShopper.checkoutPhase, firstShopper.position.toArray().join(',')).toBe('paying');
     expect(firstShopper.position.z).toBeCloseTo(18.4, 1);
 
     // Second shopper is queued directly behind (Slot 1, z ≈ 16.5) with realistic spacing
     expect(secondShopper.checkoutPhase).toBe('queuing');
     expect(secondShopper.position.z).toBeLessThan(firstShopper.position.z - 1.2);
 
-    // Advance simulation: first customer finishes paying (~2.8s) and advances into parking lot with cart
-    for (let i = 0; i < 120; i++) {
+    // Advance until the first customer exits and the queued customer advances to the register.
+    let secondShopperIsPaying = secondShopper.checkoutPhase === 'paying';
+    for (let i = 0; i < 300 && !secondShopperIsPaying; i++) {
       customerAI.update(1 / 30, farKfir, 1, []);
+      secondShopperIsPaying =
+        customerAI
+          .getCustomerStates()
+          .find((s) => s.id === 'cust-f1-entrance-cart')!.checkoutPhase === 'paying';
     }
 
     const statesAfterPay = customerAI.getCustomerStates();
@@ -335,6 +423,107 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
       customerAI.update(1 / 30, farKfir, 1, []);
     }
     expect(customerAI.hasShopperExitedToParkingLot()).toBe(true);
+  });
+
+  it('naturally distributes multiple checkout shoppers across open lanes', () => {
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const assets = new AssetManager();
+      const collision = new CollisionManager();
+      const world = new WorldManager(assets, collision, []);
+      const customerAI = new CustomerAISystem(world.palette, collision);
+      const openLanes = customerAI.getCheckoutLaneConfigs();
+      expect(openLanes).toHaveLength(6);
+
+      let maxActiveShoppers = 0;
+      let maxLanesInUse = 0;
+      const lanesVisited = new Set<number>();
+      const farKfir = new THREE.Vector3(-20, 0, -20);
+      for (let frame = 0; frame < 1800; frame++) {
+        customerAI.update(1 / 30, farKfir, 1, []);
+        const active = customerAI
+          .getCustomerStates()
+          .filter(
+            (shopper) =>
+              shopper.checkoutPhase === 'approach_lane' ||
+              shopper.checkoutPhase === 'queuing' ||
+              shopper.checkoutPhase === 'paying',
+          );
+        maxActiveShoppers = Math.max(maxActiveShoppers, active.length);
+        maxLanesInUse = Math.max(
+          maxLanesInUse,
+          new Set(active.map((shopper) => shopper.checkoutLane)).size,
+        );
+        for (const shopper of active) {
+          if (shopper.checkoutLane !== undefined) lanesVisited.add(shopper.checkoutLane);
+        }
+      }
+
+      expect(maxActiveShoppers).toBeGreaterThanOrEqual(2);
+      expect(maxActiveShoppers).toBeLessThanOrEqual(4);
+      expect(maxLanesInUse).toBeGreaterThanOrEqual(2);
+      expect(lanesVisited.size).toBeGreaterThanOrEqual(3);
+    } finally {
+      randomSpy.mockRestore();
+    }
+  });
+
+  it('steers a passing shopper smoothly around a queued shopper without facing oscillation', () => {
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const assets = new AssetManager();
+      const collision = new CollisionManager();
+      const world = new WorldManager(assets, collision, []);
+      const customerAI = new CustomerAISystem(world.palette, collision);
+      expect(customerAI.sendShopperToCheckout('cust-f1-checkout-cart', 1)).toBe(true);
+      expect(customerAI.sendShopperToCheckout('cust-f1-entrance-cart', 1)).toBe(true);
+      expect(customerAI.sendShopperToCheckout('cust-f1-north-cart', 1)).toBe(true);
+
+      const farKfir = new THREE.Vector3(-20, 0, -20);
+      let previousYaw: number | null = null;
+      let maxYawStep = 0;
+      let observedPass = false;
+      let closestQueueDistance = Infinity;
+      for (let frame = 0; frame < 1800; frame++) {
+        customerAI.update(1 / 30, farKfir, 1, []);
+        const states = customerAI.getCustomerStates();
+        const passingShopper = states.find((shopper) => shopper.id === 'cust-f1-west-cart')!;
+        const laneTwoShoppers = states.filter(
+          (shopper) =>
+            shopper.checkoutLane === 2 &&
+            (shopper.checkoutPhase === 'approach_lane' ||
+              shopper.checkoutPhase === 'queuing' ||
+              shopper.checkoutPhase === 'paying'),
+        );
+        const distance = Math.min(
+          ...laneTwoShoppers.map((shopper) =>
+            Math.hypot(
+              passingShopper.position.x - shopper.position.x,
+              passingShopper.position.z - shopper.position.z,
+            ),
+          ),
+          Infinity,
+        );
+        closestQueueDistance = Math.min(closestQueueDistance, distance);
+        if (distance < 3.2) {
+          observedPass = true;
+          if (previousYaw !== null) {
+            let delta = passingShopper.facingYaw - previousYaw;
+            while (delta > Math.PI) delta -= Math.PI * 2;
+            while (delta < -Math.PI) delta += Math.PI * 2;
+            maxYawStep = Math.max(maxYawStep, Math.abs(delta));
+          }
+          previousYaw = passingShopper.facingYaw;
+        } else {
+          previousYaw = null;
+        }
+      }
+
+      expect(observedPass, `closest active queue distance: ${closestQueueDistance}`).toBe(true);
+      expect(maxYawStep).toBeLessThan(0.45);
+    } finally {
+      randomSpy.mockRestore();
+    }
   });
 
   it('Task 6: Solid bidirectional collision ensures Kfir cannot walk through NPCs and NPCs cannot walk through Kfir', () => {

@@ -93,7 +93,10 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
       const distMoved = updated[i].position.distanceTo(initialStates[i].position);
       if (distMoved > 0.5) movedCount += 1;
       if (!updated[i].seated && updated[i].escalatorPhase === 'none') {
-        expect(collision.isPositionClear(updated[i].position, 0.34, 1.75)).toBe(true);
+        expect(
+          collision.isPositionClear(updated[i].position, 0.34, 1.75),
+          `${updated[i].id} at ${updated[i].position.toArray().join(',')}`,
+        ).toBe(true);
       }
       if (updated[i].cartPosition) {
         expect(collision.isPositionClear(updated[i].cartPosition!, 0.34, 1.0)).toBe(true);

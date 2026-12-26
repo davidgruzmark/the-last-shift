@@ -429,7 +429,13 @@ export class ParkingLotSuspectActor implements Interactable, ShootableTarget {
 
     // Inter-suspect separation so fleeing suspects never overlap or pin each other
     for (const other of options.otherSuspects) {
-      if (other === this || other.isStopped()) continue;
+      if (
+        other === this ||
+        other.isStopped() ||
+        Math.abs(other.position.y - this.position.y) >= 2.0
+      ) {
+        continue;
+      }
       const sx = this.position.x - other.position.x;
       const sz = this.position.z - other.position.z;
       const sDist = Math.hypot(sx, sz);
