@@ -357,4 +357,219 @@ describe('Stream D: Cinematic Dialogues, Auto-Advance, Wolt & Steak Eating Cutsc
       expect(scene.getObjectByName('cinematic-steak-plate')).toBeUndefined();
     });
   });
+
+  describe('5. Smooth Cinematic Transitions & Fade-to-Black Curtain', () => {
+    const idleInput = {
+      moveX: 0,
+      moveZ: 0,
+      sprint: false,
+      jumpPressed: false,
+      lookDeltaX: 0,
+      lookDeltaY: 0,
+    };
+
+    it('runs full fade-to-black curtain lifecycle (fading_in -> holding/onBlackout -> fading_out -> idle)', () => {
+      const fadeEvents: Array<{ phase: string; opacity: number }> = [];
+      bus.on('cinematic:fadeChanged', ({ phase, opacity }) => {
+        fadeEvents.push({ phase, opacity });
+      });
+
+      let blackoutCalled = false;
+      let completeCalled = false;
+
+      cinematic.triggerFadeTransition(
+        () => {
+          blackoutCalled = true;
+        },
+        {
+          fadeInSec: 0.4,
+          holdSec: 0.1,
+          fadeOutSec: 0.4,
+          onComplete: () => {
+            completeCalled = true;
+          },
+        },
+      );
+
+      expect(cinematic.isFadeActive()).toBe(true);
+      expect(cinematic.getFadeState().phase).toBe('fading_in');
+
+      // Halfway through fade-in: opacity is between 0 and 1, blackout not fired yet
+      cinematic.updateFade(0.2);
+      expect(cinematic.getFadeState().phase).toBe('fading_in');
+      expect(cinematic.getFadeState().opacity).toBeGreaterThan(0.2);
+      expect(cinematic.getFadeState().opacity).toBeLessThan(0.8);
+      expect(blackoutCalled).toBe(false);
+
+      // Reach full black -> holding phase + onBlackout callback fires
+      cinematic.updateFade(0.25);
+      expect(cinematic.getFadeState().phase).toBe('holding');
+      expect(cinematic.getFadeState().opacity).toBe(1);
+      expect(blackoutCalled).toBe(true);
+      expect(completeCalled).toBe(false);
+
+      // Past hold -> enters fading_out
+      cinematic.updateFade(0.12);
+      expect(cinematic.getFadeState().phase).toBe('fading_out');
+
+      // Mid fade-out -> opacity decreasing smoothly
+      cinematic.updateFade(0.2);
+      expect(cinematic.getFadeState().phase).toBe('fading_out');
+      expect(cinematic.getFadeState().opacity).toBeGreaterThan(0.1);
+      expect(cinematic.getFadeState().opacity).toBeLessThan(0.9);
+
+      // Complete fade-out -> idle with opacity 0 and onComplete fired
+      cinematic.updateFade(0.25);
+      expect(cinematic.getFadeState().phase).toBe('idle');
+      expect(cinematic.getFadeState().opacity).toBe(0);
+      expect(cinematic.isFadeActive()).toBe(false);
+      expect(completeCalled).toBe(true);
+      expect(fadeEvents.length).toBeGreaterThanOrEqual(5);
+    });
+
+    it('triggers fade-to-black curtains when entering and exiting Wolt lunch and Steak eating cutscenes', () => {
+      // Wolt lunch cutscene starts with fade-from-black curtain
+      cinematic.startLunchDiscoveryCutscene({
+        position: new THREE.Vector3(27.5, 11.4, 21.4),
+        facingYaw: 0,
+      });
+      expect(cinematic.isFadeActive()).toBe(true);
+      expect(cinematic.getFadeState().opacity).toBe(1);
+
+      // Fade clears smoothly over ~0.55s
+      cinematic.update(0.1);
+      cinematic.update(0.5);
+      expect(cinematic.getFadeState().opacity).toBe(0);
+
+      cinematic.stopAll();
+      // Stopping / finishing cutscene triggers exit fade-from-black curtain
+      expect(cinematic.isFadeActive()).toBe(true);
+      expect(cinematic.getFadeState().opacity).toBe(1);
+
+      // Clear fade before testing Steak eating cutscene
+      cinematic.updateFade(0.1);
+      cinematic.updateFade(0.5);
+      expect(cinematic.isFadeActive()).toBe(false);
+
+      // Steak cutscene fades to black before cutting to the dining table
+      cinematic.startSteakEatingCutscene(new THREE.Vector3(34.0, 5.8, -8.2));
+      cinematic.update(0.9);
+      expect(cinematic.getFadeState().phase).toBe('fading_in');
+
+      // Entering sit_and_eat reveals seated Kfir from black
+      cinematic.update(0.35);
+      expect(cinematic.getCutscenePhase()).toBe('sit_and_eat');
+      expect(cinematic.getFadeState().opacity).toBe(1);
+
+      cinematic.stopAll();
+    });
+
+    it('gradually blends camera from live gameplay pose into NPC dialogue framing without snapping on frame 0', () => {
+      const kfirPos = new THREE.Vector3(10.0, 0, 5.0);
+      const npcPos = new THREE.Vector3(10.0, 0, 2.0);
+      playerController.position.copy(kfirPos);
+      playerController.facingYaw = 0;
+
+      // Settle live third-person gameplay camera behind Kfir
+      for (let i = 0; i < 60; i++) {
+        camera.update(0.016, kfirPos, idleInput);
+      }
+      const gameplayCamPos = camera.camera.position.clone();
+
+      cinematic.registerSpeaker('YOSSI', npcPos, Math.PI, 1.6);
+      const targetNpcFrame = cinematic.calculateDialogueCameraFrame('YOSSI');
+      const totalStartDist = gameplayCamPos.distanceTo(targetNpcFrame.position);
+      expect(totalStartDist).toBeGreaterThan(1.5);
+
+      // Start dialogue (simulates pressing E)
+      dialogue.start('YOSSI', [
+        { speaker: 'YOSSI', text: 'Hey Kfir, good shift today?' },
+        { speaker: 'KFIR', text: 'Trying to survive the last shift!' },
+      ]);
+
+      // Frame 1 (16ms): camera MUST remain close to gameplay pose (no instant snap!)
+      cinematic.update(0.016);
+      const distFromGameplayFrame1 = camera.camera.position.distanceTo(gameplayCamPos);
+      expect(distFromGameplayFrame1).toBeLessThan(totalStartDist * 0.1);
+
+      // Midpoint (~0.36s): camera is smoothly partway toward speaker framing
+      for (let i = 0; i < 22; i++) {
+        cinematic.update(0.016);
+      }
+      const distMid = camera.camera.position.distanceTo(targetNpcFrame.position);
+      expect(distMid).toBeGreaterThan(totalStartDist * 0.15);
+      expect(distMid).toBeLessThan(totalStartDist * 0.85);
+
+      // After blend completes (~0.8s total): camera converges onto NPC framing
+      for (let i = 0; i < 35; i++) {
+        cinematic.update(0.016);
+      }
+      expect(camera.camera.position.distanceTo(targetNpcFrame.position)).toBeLessThan(0.15);
+
+      // Switch speaker to KFIR -> should glide smoothly instead of snapping on frame 1
+      const beforeSwitchPose = camera.getCurrentPose();
+      const targetKfirFrame = cinematic.calculateDialogueCameraFrame('KFIR');
+      const switchPosDist = beforeSwitchPose.position.distanceTo(targetKfirFrame.position);
+      const switchLookDist = beforeSwitchPose.lookAt.distanceTo(targetKfirFrame.lookAt);
+      expect(switchPosDist).toBeGreaterThan(0.2);
+      expect(switchLookDist).toBeGreaterThan(2.0);
+
+      dialogue.advance();
+      cinematic.update(0.016);
+      const afterOneFramePose = camera.getCurrentPose();
+      expect(afterOneFramePose.position.distanceTo(beforeSwitchPose.position)).toBeLessThan(
+        switchPosDist * 0.1,
+      );
+      expect(afterOneFramePose.lookAt.distanceTo(beforeSwitchPose.lookAt)).toBeLessThan(
+        switchLookDist * 0.1,
+      );
+
+      // Converges smoothly onto Kfir after ~0.65s
+      for (let i = 0; i < 45; i++) {
+        cinematic.update(0.016);
+      }
+      const settledPose = camera.getCurrentPose();
+      expect(settledPose.position.distanceTo(targetKfirFrame.position)).toBeLessThan(0.15);
+      expect(settledPose.lookAt.distanceTo(targetKfirFrame.lookAt)).toBeLessThan(0.15);
+    });
+
+    it('smoothly blends camera back to third-person gameplay follow pose when dialogue ends', () => {
+      const kfirPos = new THREE.Vector3(10.0, 0, 5.0);
+      const npcPos = new THREE.Vector3(10.0, 0, 2.0);
+      playerController.position.copy(kfirPos);
+      playerController.facingYaw = 0;
+
+      // Establish gameplay camera pose
+      for (let i = 0; i < 60; i++) {
+        camera.update(0.016, kfirPos, idleInput);
+      }
+      const originalGameplayPos = camera.camera.position.clone();
+
+      cinematic.registerSpeaker('YOSSI', npcPos, Math.PI, 1.6);
+      dialogue.start('YOSSI', [{ speaker: 'YOSSI', text: 'See you around!' }]);
+
+      // Converge into dialogue framing
+      for (let i = 0; i < 60; i++) {
+        cinematic.update(0.016);
+      }
+      const dialogueCamPos = camera.camera.position.clone();
+      const returnDistance = dialogueCamPos.distanceTo(originalGameplayPos);
+      expect(returnDistance).toBeGreaterThan(1.5);
+
+      // End dialogue -> triggers smooth return
+      dialogue.close();
+      expect(camera.isReturning()).toBe(true);
+
+      // First gameplay frame after dialogue ends: stays near dialogue pose (no jump-cut!)
+      camera.update(0.016, kfirPos, idleInput);
+      expect(camera.camera.position.distanceTo(dialogueCamPos)).toBeLessThan(returnDistance * 0.1);
+
+      // Smoothly glides back to original gameplay follow pose over ~0.65s
+      for (let i = 0; i < 45; i++) {
+        camera.update(0.016, kfirPos, idleInput);
+      }
+      expect(camera.isReturning()).toBe(false);
+      expect(camera.camera.position.distanceTo(originalGameplayPos)).toBeLessThan(0.15);
+    });
+  });
 });

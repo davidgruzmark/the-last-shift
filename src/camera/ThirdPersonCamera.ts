@@ -3,6 +3,11 @@ import { CAMERA_CONFIG } from '../config/constants';
 import type { InputState } from '../core/InputManager';
 import type { CollisionManager } from '../world/CollisionManager';
 
+function easeInOutCubic(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+}
+
 /**
  * Third-person orbital camera with smooth target tracking, mouse yaw/pitch control,
  * and wall-collision raycasting to prevent clipping through walls.
@@ -18,6 +23,13 @@ export class ThirdPersonCamera {
   private activeFov = 60;
   private readonly smoothedPivot = new THREE.Vector3();
   private initialized = false;
+
+  // Smooth return-to-gameplay blend state (after dialogue / cutscene / minigame)
+  private returnActive = false;
+  private returnElapsed = 0;
+  private returnDuration = 0.6;
+  private readonly returnStartPos = new THREE.Vector3();
+  private readonly returnStartLookAt = new THREE.Vector3();
 
   private readonly collision: CollisionManager;
 
@@ -36,6 +48,18 @@ export class ThirdPersonCamera {
 
   getCurrentDistance(): number {
     return this.currentDistance;
+  }
+
+  /** Returns the camera's exact current world position and lookAt target. */
+  getCurrentPose(): { position: THREE.Vector3; lookAt: THREE.Vector3 } {
+    return {
+      position: this.camera.position.clone(),
+      lookAt: this.smoothedPivot.clone(),
+    };
+  }
+
+  isReturning(): boolean {
+    return this.returnActive;
   }
 
   getGazeRay(): { origin: THREE.Vector3; direction: THREE.Vector3 } {
@@ -143,6 +167,42 @@ export class ThirdPersonCamera {
       targetPosition.z + rightZ,
     );
 
+    if (this.returnActive) {
+      const horizDist = desiredDistance * Math.cos(this.pitch);
+      const vertOffset = desiredDistance * Math.sin(this.pitch);
+
+      const idealPos = new THREE.Vector3(
+        targetPivot.x + Math.sin(this.yaw) * horizDist,
+        targetPivot.y + vertOffset,
+        targetPivot.z + Math.cos(this.yaw) * horizDist,
+      );
+
+      const clampedPos = this.collision.raycastCamera(
+        targetPivot,
+        idealPos,
+        CAMERA_CONFIG.collisionPadding,
+        CAMERA_CONFIG.minDistance,
+      );
+      const targetDist = clampedPos.distanceTo(targetPivot);
+      this.currentDistance = targetDist;
+
+      const dir = idealPos.clone().sub(targetPivot).normalize();
+      const finalFollowPos = targetPivot.clone().addScaledVector(dir, targetDist);
+
+      this.returnElapsed = Math.min(this.returnDuration, this.returnElapsed + Math.max(0.001, dt));
+      const alpha = easeInOutCubic(this.returnElapsed / this.returnDuration);
+
+      this.camera.position.lerpVectors(this.returnStartPos, finalFollowPos, alpha);
+      this.smoothedPivot.lerpVectors(this.returnStartLookAt, targetPivot, alpha);
+      this.camera.lookAt(this.smoothedPivot);
+
+      if (this.returnElapsed >= this.returnDuration) {
+        this.returnActive = false;
+        this.initialized = true;
+      }
+      return;
+    }
+
     if (!this.initialized) {
       this.smoothedPivot.copy(targetPivot);
       this.initialized = true;
@@ -183,6 +243,7 @@ export class ThirdPersonCamera {
 
   /** Places the camera for a scripted cinematic shot and resets follow smoothing afterward. */
   applyCinematic(position: THREE.Vector3, lookAt: THREE.Vector3): void {
+    this.returnActive = false;
     this.camera.position.copy(position);
     this.smoothedPivot.copy(lookAt);
     this.camera.lookAt(lookAt);
@@ -193,6 +254,7 @@ export class ThirdPersonCamera {
    * Smoothly interpolates the camera toward a cinematic shot position and target.
    */
   smoothCinematic(dt: number, position: THREE.Vector3, lookAt: THREE.Vector3, speed = 12): void {
+    this.returnActive = false;
     const blend = 1 - Math.exp(-speed * Math.max(0.001, dt));
     this.camera.position.lerp(position, blend);
     this.smoothedPivot.lerp(lookAt, blend);
@@ -201,11 +263,30 @@ export class ThirdPersonCamera {
   }
 
   /**
+   * Smoothly glides the camera back from its current cinematic/dialogue pose
+   * into the normal third-person follow camera over `durationSec` seconds.
+   */
+  beginSmoothReturn(facingYaw?: number, durationSec = 0.62): void {
+    this.returnStartPos.copy(this.camera.position);
+    this.returnStartLookAt.copy(this.smoothedPivot);
+    if (facingYaw !== undefined) {
+      this.yaw = facingYaw + Math.PI;
+      this.pitch = 0.24;
+      this.currentDistance = CAMERA_CONFIG.distance;
+    }
+    this.returnActive = true;
+    this.returnElapsed = 0;
+    this.returnDuration = Math.max(0.05, durationSec);
+    this.initialized = true;
+  }
+
+  /**
    * Restores the follow camera behind a character facing `facingYaw`.
    * Character local forward is +Z, and camera yaw 0 sits on +Z, so behind is facingYaw + PI.
    * facingYaw 0 → camera yaw PI → camera south of the player, looking north.
    */
   snapBehind(facingYaw: number): void {
+    this.returnActive = false;
     this.yaw = facingYaw + Math.PI;
     this.pitch = 0.24;
     this.currentDistance = CAMERA_CONFIG.distance;
@@ -214,6 +295,7 @@ export class ThirdPersonCamera {
 
   /** Smoothly frames the Steak Master 3D skillet while active. */
   focusStation(dt: number, stationPos: THREE.Vector3): void {
+    this.returnActive = false;
     const blend = 1 - Math.exp(-8.5 * Math.max(0.016, dt));
     const lookTarget = new THREE.Vector3(stationPos.x, stationPos.y + 1.12, stationPos.z);
     const camTarget = new THREE.Vector3(

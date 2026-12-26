@@ -957,6 +957,7 @@ export class GameEngine {
       }
       if (eventId === 'm9_start_ending') {
         if (!this.sessionActive) return;
+        this.cinematicController.triggerFadeFromBlack(0.45, 0.1);
         this.beginHomeSweetHomeEnding();
       }
     });
@@ -1275,10 +1276,13 @@ export class GameEngine {
       this.syncOverlayState();
       if (snap.won) {
         this.cinematicController.startSteakEatingCutscene();
+      } else if (!snap.visible && !this.cinematicController.isCutsceneActive()) {
+        this.thirdPersonCamera.beginSmoothReturn(undefined, 0.55);
       }
     });
 
     this.eventBus.on('restroom:autoWashHands', () => {
+      this.cinematicController.triggerFadeFromBlack(0.38, 0.06);
       this.playerController.position.set(38.4, 5.8, 15.15);
       this.playerController.facingYaw = 0;
       this.playerController.velocity.set(0, 0, 0);
@@ -1485,74 +1489,80 @@ export class GameEngine {
 
       if (this.cinematicController.isCutsceneActive()) {
         this.cinematicController.update(worldDt);
-      } else if (this.homeEnding.isActive()) {
-        this.homeEnding.update(worldDt);
-        this.playerAnimation.update(worldDt, 'idle', 0, {
-          drawn: false,
-          aiming: false,
-          reloading: false,
-          recoil: 0,
-          pitch: 0,
-        });
-        this.homeEnding.applyHeldPoses();
-        const pose = this.homeEnding.getCameraPose();
-        this.thirdPersonCamera.applyCinematic(pose.position, pose.lookAt);
-      } else if (!this.sessionActive || this.mainMenu.isVisible()) {
-        this.applyMenuCamera();
-      } else if (this.vehicleManager.isInVehicle()) {
-        this.vehicleManager.updateDriving(playerDt, inputState, controlsActive);
-        const activeCar = this.vehicleManager.getActiveVehicle();
-        if (activeCar) {
-          this.thirdPersonCamera.updateDriving(
-            playerDt,
-            activeCar.position,
-            activeCar.yaw,
-            activeCar.getSpeed(),
-            inputState,
-          );
-        } else {
-          this.thirdPersonCamera.update(
-            PHYSICS_STEP,
-            this.playerController.position,
-            inputState,
-          );
-        }
       } else {
-        this.weaponController.setAiming(controlsActive && Boolean(inputState.aiming));
-        this.weaponController.setKeyAimHeld(controlsActive && Boolean(inputState.keyAimHeld));
-        const isAiming = this.weaponController.isAiming();
-        this.input.setLaptopAimActive(isAiming);
-        const aimFaceYaw =
-          isAiming || this.weaponController.getState() === 'firing'
-            ? this.thirdPersonCamera.getYaw() + Math.PI
-            : undefined;
-        this.vehicleManager.updateIdle(worldDt);
-        if (this.steakMiniGame.isActive()) {
-          this.thirdPersonCamera.focusStation(rawDt, this.steakMiniGame.getStationPosition());
-        } else if (this.restroomEasterEgg.isStallCameraActive()) {
-          const pose = this.restroomEasterEgg.getStallCameraPose();
+        // Keep fade-to-black curtain running smoothly even after a cutscene ends
+        if (!this.dialogue.isActive() && this.cinematicController.isFadeActive()) {
+          this.cinematicController.updateFade(worldDt);
+        }
+        if (this.homeEnding.isActive()) {
+          this.homeEnding.update(worldDt);
+          this.playerAnimation.update(worldDt, 'idle', 0, {
+            drawn: false,
+            aiming: false,
+            reloading: false,
+            recoil: 0,
+            pitch: 0,
+          });
+          this.homeEnding.applyHeldPoses();
+          const pose = this.homeEnding.getCameraPose();
           this.thirdPersonCamera.applyCinematic(pose.position, pose.lookAt);
-          this.playerController.update(
-            playerDt,
-            inputState,
-            this.thirdPersonCamera.getYaw(),
-            aimFaceYaw,
-          );
-        } else if (this.dialogue.isActive()) {
-          this.cinematicController.update(worldDt);
+        } else if (!this.sessionActive || this.mainMenu.isVisible()) {
+          this.applyMenuCamera();
+        } else if (this.vehicleManager.isInVehicle()) {
+          this.vehicleManager.updateDriving(playerDt, inputState, controlsActive);
+          const activeCar = this.vehicleManager.getActiveVehicle();
+          if (activeCar) {
+            this.thirdPersonCamera.updateDriving(
+              playerDt,
+              activeCar.position,
+              activeCar.yaw,
+              activeCar.getSpeed(),
+              inputState,
+            );
+          } else {
+            this.thirdPersonCamera.update(
+              PHYSICS_STEP,
+              this.playerController.position,
+              inputState,
+            );
+          }
         } else {
-          this.thirdPersonCamera.update(
-            PHYSICS_STEP,
-            this.playerController.position,
-            inputState,
-            isAiming,
-          );
-          this.playerController.update(
-            playerDt,
-            inputState,
-            this.thirdPersonCamera.getYaw(),
-            aimFaceYaw,
-          );
+          this.weaponController.setAiming(controlsActive && Boolean(inputState.aiming));
+          this.weaponController.setKeyAimHeld(controlsActive && Boolean(inputState.keyAimHeld));
+          const isAiming = this.weaponController.isAiming();
+          this.input.setLaptopAimActive(isAiming);
+          const aimFaceYaw =
+            isAiming || this.weaponController.getState() === 'firing'
+              ? this.thirdPersonCamera.getYaw() + Math.PI
+              : undefined;
+          this.vehicleManager.updateIdle(worldDt);
+          if (this.steakMiniGame.isActive()) {
+            this.thirdPersonCamera.focusStation(rawDt, this.steakMiniGame.getStationPosition());
+          } else if (this.restroomEasterEgg.isStallCameraActive()) {
+            const pose = this.restroomEasterEgg.getStallCameraPose();
+            this.thirdPersonCamera.applyCinematic(pose.position, pose.lookAt);
+            this.playerController.update(
+              playerDt,
+              inputState,
+              this.thirdPersonCamera.getYaw(),
+              aimFaceYaw,
+            );
+          } else if (this.dialogue.isActive()) {
+            this.cinematicController.update(worldDt);
+          } else {
+            this.thirdPersonCamera.update(
+              PHYSICS_STEP,
+              this.playerController.position,
+              inputState,
+              isAiming,
+            );
+            this.playerController.update(
+              playerDt,
+              inputState,
+              this.thirdPersonCamera.getYaw(),
+              aimFaceYaw,
+            );
+          }
         }
       }
 
