@@ -56,7 +56,8 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
     const buckle = giantNpc.meshGroup.getObjectByName('NpcSecurityBuckle');
     const holster = giantNpc.meshGroup.getObjectByName('NpcSecurityHolster');
     expect(badge).toBeDefined();
-    expect(badge!.material).toBe(world.palette.kfirBadge);
+    expect(badge!.material).toBe(world.palette.giantBadge);
+    expect(badge!.userData.badgeLabel).toBe('GIANT');
     expect(collar).toBeDefined();
     expect(belt).toBeDefined();
     expect(buckle).toBeDefined();

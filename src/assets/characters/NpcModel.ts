@@ -29,6 +29,8 @@ export interface NpcVisualConfig {
   mature?: boolean;
   securityUniform?: boolean;
   buildScale?: NpcBuildScale;
+  badgeLabel?: string;
+  badgeText?: string;
 }
 
 export interface NpcModelResult {
@@ -42,6 +44,7 @@ export interface NpcModelResult {
   rightLeg: THREE.Group;
   highlightRing: THREE.Mesh;
   heightScale: number;
+  badge?: THREE.Mesh;
 }
 
 function mat(color: number, roughness = 0.82): THREE.MeshStandardMaterial {
@@ -88,6 +91,12 @@ export function createNpcModel(
   });
   const collarMat = isSecurityUniform ? mat(IKEA_COLORS.poloCollar, 0.8) : null;
   const eyeMat = mat(0x141418, 0.3);
+
+  const badgeLabel = config.badgeLabel ?? config.badgeText ?? 'KFIR';
+  const badgeMat = palette.getBadgeMaterial
+    ? palette.getBadgeMaterial(badgeLabel)
+    : (badgeLabel === 'GIANT' && palette.giantBadge ? palette.giantBadge : palette.kfirBadge);
+  let badgeMesh: THREE.Mesh | undefined;
 
   const hips = new THREE.Group();
   hips.position.y = 0.78 * hScale;
@@ -220,10 +229,16 @@ export function createNpcModel(
       const collar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.065, 0.18), palette.ikeaBlue);
       collar.name = 'NpcCollar';
       collar.position.set(0, 0.505, 0.01);
-      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.055, 0.02), palette.kfirBadge);
+      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.055, 0.02), badgeMat);
       badge.name = 'NpcBadge';
+      badge.userData = {
+        ...badge.userData,
+        badgeLabel,
+        badgeText: badgeLabel,
+      };
       badge.position.set(0.1, 0.34, 0.112);
       torso.add(collar, badge);
+      badgeMesh = badge;
     }
 
     leftArm = buildArm(0.255, 0.105, 0.085);
@@ -411,10 +426,16 @@ export function createNpcModel(
 
       const badge = new THREE.Mesh(
         new THREE.BoxGeometry(0.125, 0.068, 0.02),
-        palette.kfirBadge,
+        badgeMat,
       );
       badge.name = 'NpcSecurityBadge';
+      badge.userData = {
+        ...badge.userData,
+        badgeLabel,
+        badgeText: badgeLabel,
+      };
       badge.position.set(0.125 * wScale, 0.345 * hScale, 0.128 * dScale);
+      badgeMesh = badge;
 
       const belt = new THREE.Mesh(
         new THREE.BoxGeometry(0.46 * wScale, 0.068 * hScale, 0.252 * dScale),
@@ -461,11 +482,17 @@ export function createNpcModel(
       collar.position.set(0, 0.52 * hScale, 0.01 * dScale);
       const badge = new THREE.Mesh(
         new THREE.BoxGeometry(0.11 * wScale, 0.06 * hScale, 0.02),
-        palette.kfirBadge,
+        badgeMat,
       );
       badge.name = 'NpcBadge';
+      badge.userData = {
+        ...badge.userData,
+        badgeLabel,
+        badgeText: badgeLabel,
+      };
       badge.position.set(0.12 * wScale, 0.36 * hScale, 0.125 * dScale);
       torso.add(collar, badge);
+      badgeMesh = badge;
     }
 
     leftArm = buildArm(0.31, 0.13, 0.1);
@@ -713,5 +740,6 @@ export function createNpcModel(
     rightLeg,
     highlightRing,
     heightScale: hScale,
+    badge: badgeMesh,
   };
 }
