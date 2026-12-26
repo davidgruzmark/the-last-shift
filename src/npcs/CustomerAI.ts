@@ -116,6 +116,7 @@ interface CustomerActor {
   checkoutLaneIndex: number;
   checkoutSlot: number;
   checkoutPayTimer: number;
+  peerAvoidanceSides: Map<string, number>;
   parkingExitRoute: readonly [number, number][];
   parkingWaypointIdx: number;
   midPauseTimer: number;
@@ -177,7 +178,7 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
     waypoints: [
       [32.4, -7.2],
       [32.4, 5.2],
-      [32.4, 13.1],
+      [32.4, 15.2],
       [17.8, 13.1],
       [17.8, 4.2],
     ],
@@ -227,7 +228,9 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
       [16.8, -12.6],
       [29.4, -12.6],
       [32.6, -6.0],
-      [32.6, 13.1],
+      [32.6, 15.2],
+      [25.0, 15.2],
+      [25.0, 13.1],
       [17.8, 13.1],
     ],
   },
@@ -466,11 +469,16 @@ export const CUSTOMER_DEFS: readonly CustomerRouteDef[] = [
   },
 ] as const;
 
-function lerpAngle(current: number, target: number, alpha: number): number {
+function lerpAngle(
+  current: number,
+  target: number,
+  alpha: number,
+  maxDelta = Infinity,
+): number {
   let diff = target - current;
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
-  return current + diff * alpha;
+  return current + THREE.MathUtils.clamp(diff * alpha, -maxDelta, maxDelta);
 }
 
 export function randomBrowsingPause(baseDuration = 4): number {
@@ -487,47 +495,32 @@ export class CustomerAISystem {
   private readonly actors: CustomerActor[] = [];
   private readonly occupiedSeats = new Set<string>();
   private readonly collision: CollisionManager;
+  private checkoutLaneCursor = 0;
 
   /**
-   * Checkout lanes aligned with physical EnvironmentBuilder checkout counters:
-   * - Lane 1 serves chk-lane-2 (counter x=14.2, cashier at x=15.06, z=18.45 facing -X)
-   * - Lane 2 serves chk-lane-3 (counter x=26.8, cashier at x=27.66, z=18.45 facing -X)
-   * Customer aisle is on the -X (customer) side of each counter (counterX - 1.05),
-   * with Slot 0 aligned at z=18.45 facing +X (+Math.PI/2) directly across from the cashier,
-   * and queued shoppers lined up behind Slot 0 along the same aisle (parallel to the lane).
+   * Six checkout lanes aligned with the physical registers. Queues stay on each counter's
+   * customer side (counterX - 1.05), with three slots parallel to the register.
    */
-  private readonly checkoutLanes = [
-    {
-      id: 1,
-      counterX: 14.2,
-      cashierX: 15.06,
-      cashierZ: 18.45,
-      laneX: 13.15,
-      payFacingYaw: Math.PI / 2,
-      queueFacingYaw: 0,
-      slots: [
-        [13.15, 18.42],
-        [13.15, 16.5],
-        [13.15, 14.7],
-      ] as [number, number][],
-      queue: [] as CustomerActor[],
+  private readonly checkoutLanes = [14.2, 26.8, 10.2, 31.2, 35.8, 40.2].map(
+    (counterX, index) => {
+      const laneX = counterX - 1.05;
+      return {
+        id: index + 1,
+        counterX,
+        cashierX: counterX + 0.86,
+        cashierZ: 18.45,
+        laneX,
+        payFacingYaw: Math.PI / 2,
+        queueFacingYaw: 0,
+        slots: [
+          [laneX, 18.42],
+          [laneX, 16.5],
+          [laneX, 14.7],
+        ] as [number, number][],
+        queue: [] as CustomerActor[],
+      };
     },
-    {
-      id: 2,
-      counterX: 26.8,
-      cashierX: 27.66,
-      cashierZ: 18.45,
-      laneX: 25.75,
-      payFacingYaw: Math.PI / 2,
-      queueFacingYaw: 0,
-      slots: [
-        [25.75, 18.42],
-        [25.75, 16.5],
-        [25.75, 14.7],
-      ] as [number, number][],
-      queue: [] as CustomerActor[],
-    },
-  ];
+  );
 
   private readonly parkingExitPath: readonly [number, number][] = [
     [21.0, 21.4],
@@ -661,6 +654,7 @@ export class CustomerAISystem {
         checkoutLaneIndex: -1,
         checkoutSlot: -1,
         checkoutPayTimer: 0,
+        peerAvoidanceSides: new Map(),
         parkingExitRoute: this.parkingExitPath,
         parkingWaypointIdx: 0,
         midPauseTimer: 4.0 + ((actorIdx * 2.37) % 9.0) + Math.random() * 8.0,
@@ -725,12 +719,23 @@ export class CustomerAISystem {
     ) {
       return false;
     }
-    let laneIdx = preferredLaneIndex ?? 1;
+    let laneIdx = preferredLaneIndex ?? -1;
     if (preferredLaneIndex === undefined) {
-      laneIdx = this.checkoutLanes[0].queue.length < this.checkoutLanes[1].queue.length ? 0 : 1;
+      let shortestQueue = Infinity;
+      for (let offset = 0; offset < this.checkoutLanes.length; offset++) {
+        const candidate = (this.checkoutLaneCursor + offset) % this.checkoutLanes.length;
+        const queueLength = this.checkoutLanes[candidate].queue.length;
+        if (
+          queueLength < shortestQueue &&
+          queueLength < this.checkoutLanes[candidate].slots.length
+        ) {
+          laneIdx = candidate;
+          shortestQueue = queueLength;
+        }
+      }
     }
     const lane = this.checkoutLanes[laneIdx];
-    if (lane.queue.length >= lane.slots.length) {
+    if (!lane || lane.queue.length >= lane.slots.length) {
       return false;
     }
     actor.checkoutLaneIndex = laneIdx;
@@ -738,10 +743,11 @@ export class CustomerAISystem {
     actor.pauseTimer = 0;
     lane.queue.push(actor);
     actor.checkoutPhase = 'approach_lane';
+    this.checkoutLaneCursor = (laneIdx + 1) % this.checkoutLanes.length;
     return true;
   }
 
-  sendShopperToCheckout(actorId: string, laneIndex = 1): boolean {
+  sendShopperToCheckout(actorId: string, laneIndex?: number): boolean {
     const actor = this.actors.find((a) => a.def.id === actorId);
     if (!actor) return false;
     return this.assignActorToCheckout(actor, laneIndex);
@@ -876,7 +882,7 @@ export class CustomerAISystem {
     const desiredYaw = Math.atan2(moveDirX, moveDirZ);
     actor.facingYaw = immediate
       ? desiredYaw
-      : lerpAngle(actor.facingYaw, desiredYaw, Math.min(1, 9.5 * dt));
+      : lerpAngle(actor.facingYaw, desiredYaw, Math.min(1, 9.5 * dt), 3.0 * dt);
     actor.rig.root.position.copy(actor.position);
     actor.rig.root.rotation.y = actor.facingYaw;
 
@@ -974,16 +980,14 @@ export class CustomerAISystem {
       !actor.seated &&
       actor.escalatorPhase === 'none'
     ) {
-      if (actor.def.id === 'cust-f1-checkout-cart' && actor.waypointIndex === 1) {
-        this.assignActorToCheckout(actor, 1);
-        return;
-      }
       if (
-        actor.def.id === 'cust-f1-entrance-cart' &&
-        actor.waypointIndex === 1 &&
-        this.checkoutLanes[1].queue.length > 0
+        (actor.def.id === 'cust-f1-checkout-cart' &&
+          actor.loopCycles === 0 &&
+          actor.waypointIndex === actor.def.startWaypointIndex) ||
+        (actor.def.id === 'cust-f1-entrance-cart' && actor.waypointIndex === 1) ||
+        (actor.def.id === 'cust-f1-east-browse' && actor.waypointIndex === 2)
       ) {
-        this.assignActorToCheckout(actor, 1);
+        this.assignActorToCheckout(actor);
         return;
       }
     }
@@ -1095,7 +1099,9 @@ export class CustomerAISystem {
           actor.loopCycles > 0 &&
           (actor.def.id === 'cust-f1-checkout-cart' ||
             actor.def.id === 'cust-f1-entrance-cart' ||
-            actor.def.id === 'cust-f1-west-cart')
+            actor.def.id === 'cust-f1-west-cart' ||
+            actor.def.id === 'cust-f1-north-cart' ||
+            actor.def.id === 'cust-f1-east-browse')
         ) {
           this.assignActorToCheckout(actor);
           return;
@@ -1127,7 +1133,7 @@ export class CustomerAISystem {
       const slotIdx = Math.min(actor.checkoutSlot, lane.slots.length - 1);
       const [slotX, slotZ] = lane.slots[slotIdx];
       const dist = Math.hypot(slotX - actor.position.x, slotZ - actor.position.z);
-      const arrivalRadius = 0.55;
+      const arrivalRadius = 0.85;
       if (dist < arrivalRadius) {
         actor.position.x = slotX;
         actor.position.z = slotZ;
@@ -1164,7 +1170,7 @@ export class CustomerAISystem {
         }
         if (actor.checkoutSlot === 0) {
           actor.checkoutPhase = 'paying';
-          actor.checkoutPayTimer = 2.5 + Math.random() * 0.7;
+          actor.checkoutPayTimer = 4.0 + Math.random();
         } else {
           actor.checkoutPhase = 'queuing';
           this.animateCustomer(actor, dt, false);
@@ -1185,7 +1191,7 @@ export class CustomerAISystem {
         aheadInQueue.position.z < slotZ + 0.6;
 
       if (actor.position.z < 14.35) {
-        const doorX = lane.id === 1 ? 16.8 : 25.0;
+        const doorX = lane.counterX < 16.5 ? 16.8 : 25.0;
         if (actor.position.x < 16.2 || actor.position.x > 25.8 || Math.abs(slotX - doorX) > 1.2) {
           navX = doorX;
           navZ = 14.8;
@@ -1215,7 +1221,7 @@ export class CustomerAISystem {
         navZ = Math.min(slotZ - 1.1, 14.8);
       }
 
-      this.steerMoveActor(actor, navX, navZ, dt, playerPos, playerFloor, employeeNpcs, 1.45, dialogueClearance);
+      this.steerMoveActor(actor, navX, navZ, dt, playerPos, playerFloor, employeeNpcs, 2.3, dialogueClearance);
       return;
     }
 
@@ -1348,6 +1354,7 @@ export class CustomerAISystem {
     dialogueClearance?: DialogueClearanceZone | null,
   ): void {
     const floorY = this.getFloorY(actor.currentFloor);
+    const actorStartPos = actor.position.clone();
     const goal = new THREE.Vector3(tx, floorY, tz);
     if (
       !actor.walkRouteGoal ||
@@ -1356,16 +1363,21 @@ export class CustomerAISystem {
     ) {
       actor.walkRouteGoal = goal;
       actor.walkRouteFloor = actor.currentFloor;
+      const start = new THREE.Vector3(actor.position.x, floorY, actor.position.z);
+      const needsFloorOneRoute = actor.checkoutPhase !== 'none';
       actor.walkRoute =
-        actor.currentFloor === 2
+        actor.currentFloor === 2 ||
+        (needsFloorOneRoute &&
+          this.collision.isWalkablePosition(start, CUSTOMER_RADIUS, 1.75, actor.currentFloor) &&
+          this.collision.isWalkablePosition(goal, CUSTOMER_RADIUS, 1.75, actor.currentFloor))
           ? this.collision.findWalkPath(
-              new THREE.Vector3(actor.position.x, floorY, actor.position.z),
+              start,
               goal,
               CUSTOMER_RADIUS,
               1.75,
               actor.currentFloor,
             )
-          : [new THREE.Vector3(actor.position.x, floorY, actor.position.z), goal];
+          : [start, goal];
       actor.walkRouteIdx = actor.walkRoute.length > 1 ? 1 : 0;
     }
     if (actor.walkRoute.length === 0) {
@@ -1429,7 +1441,12 @@ export class CustomerAISystem {
     }
 
     for (const other of this.actors) {
-      if (other === actor || other.currentFloor !== actor.currentFloor || other.escalatorPhase !== 'none') {
+      if (
+        other === actor ||
+        other.currentFloor !== actor.currentFloor ||
+        Math.abs(other.position.y - actor.position.y) >= 2.0 ||
+        other.escalatorPhase !== 'none'
+      ) {
         continue;
       }
       const sameCheckoutQueue =
@@ -1453,10 +1470,35 @@ export class CustomerAISystem {
         : actor.def.hasCart || other.def.hasCart
           ? 2.15
           : 1.5;
+      if (pDist > minGap + 0.5) {
+        actor.peerAvoidanceSides.delete(other.def.id);
+      }
       if (pDist > 1e-4 && pDist < minGap) {
         const weight = ((minGap - pDist) / minGap) * (sameCheckoutQueue ? 0.65 : 1.45);
         steerX += (pDx / pDist) * weight;
         steerZ += (pDz / pDist) * weight;
+        const aheadDot = (-pDx * dirX - pDz * dirZ) / pDist;
+        if (!sameCheckoutQueue && aheadDot > 0.15) {
+          let side = actor.peerAvoidanceSides.get(other.def.id);
+          if (side === undefined) {
+            const cross = dirX * pDz - dirZ * pDx;
+            side =
+              Math.abs(cross) > 0.08
+                ? cross < 0
+                  ? -1
+                  : 1
+                : actor.def.id < other.def.id
+                  ? -1
+                  : 1;
+            actor.peerAvoidanceSides.set(other.def.id, side);
+          }
+          const lateralWeight = ((minGap - pDist) / minGap) * 1.35;
+          steerX += -dirZ * side * lateralWeight;
+          steerZ += dirX * side * lateralWeight;
+          if (pDist < minGap * 0.7) {
+            speedFactor = Math.min(speedFactor, 0.65);
+          }
+        }
         if (!sameCheckoutQueue && pDist < minGap * 0.65 && other.def.id < actor.def.id) {
           speedFactor = Math.min(speedFactor, 0.35);
         }
@@ -1473,7 +1515,12 @@ export class CustomerAISystem {
     }
 
     for (const emp of employeeNpcs) {
-      if (emp.floor !== actor.currentFloor) continue;
+      if (
+        emp.floor !== actor.currentFloor ||
+        Math.abs(emp.getWorldPosition().y - actor.position.y) >= 2.0
+      ) {
+        continue;
+      }
       const empPos = emp.getWorldPosition();
       const eDx = actor.position.x - empPos.x;
       const eDz = actor.position.z - empPos.z;
@@ -1574,7 +1621,12 @@ export class CustomerAISystem {
 
     // Post-movement safety net: never overlap an employee/talking NPC or enter an active dialogue clearance zone
     for (const emp of employeeNpcs) {
-      if (emp.floor !== actor.currentFloor) continue;
+      if (
+        emp.floor !== actor.currentFloor ||
+        Math.abs(emp.getWorldPosition().y - actor.position.y) >= 2.0
+      ) {
+        continue;
+      }
       const empPos = emp.getWorldPosition();
       const eDx = actor.position.x - empPos.x;
       const eDz = actor.position.z - empPos.z;
@@ -1602,12 +1654,49 @@ export class CustomerAISystem {
       }
     }
 
+    if (
+      probePos.distanceToSquared(actorStartPos) > 1e-8 ||
+      actor.position.distanceToSquared(resolved.position) > 1e-8
+    ) {
+      const safetyDelta = actor.position.clone().sub(actorStartPos);
+      safetyDelta.y = 0;
+      const safetyResolved = this.collision.resolvePlayerMovement(
+        actorStartPos,
+        safetyDelta,
+        CUSTOMER_RADIUS,
+        1.75,
+        actor.def.id,
+        undefined,
+        true,
+      );
+      const safetyPositionClear = this.collision.isPositionClear(
+        safetyResolved.position,
+        CUSTOMER_RADIUS,
+        1.75,
+        [actor.def.id],
+      );
+      if (
+        safetyPositionClear &&
+        (actor.currentFloor !== 2 ||
+          this.collision.isWalkablePosition(
+            safetyResolved.position,
+            CUSTOMER_RADIUS,
+            1.75,
+            actor.currentFloor,
+          ))
+      ) {
+        actor.position.set(safetyResolved.position.x, floorY, safetyResolved.position.z);
+      } else {
+        actor.position.copy(actorStartPos);
+      }
+    }
+
     const actualMoveX = actor.position.x - probePos.x;
     const actualMoveZ = actor.position.z - probePos.z;
     const actualSpeed = Math.hypot(actualMoveX, actualMoveZ) / Math.max(dt, 1e-4);
 
     const desiredYaw = Math.atan2(steerX, steerZ);
-    actor.facingYaw = lerpAngle(actor.facingYaw, desiredYaw, Math.min(1, 7.5 * dt));
+    actor.facingYaw = lerpAngle(actor.facingYaw, desiredYaw, Math.min(1, 5.0 * dt), 3.0 * dt);
 
     actor.rig.root.position.copy(actor.position);
     actor.rig.root.rotation.y = actor.facingYaw;
@@ -1637,7 +1726,8 @@ export class CustomerAISystem {
       actor.cartGroup.rotation.y = lerpAngle(
         actor.cartGroup.rotation.y,
         actor.facingYaw,
-        Math.min(1, 9.0 * dt),
+        Math.min(1, 6.5 * dt),
+        3.0 * dt,
       );
     }
 

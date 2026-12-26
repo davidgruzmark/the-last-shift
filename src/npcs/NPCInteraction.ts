@@ -98,6 +98,7 @@ export class NPCInteraction implements Interactable {
   private onPathArrive: (() => void) | null = null;
   private navDoors: readonly DoorInteraction[] = [];
   private stallTimer = 0;
+  private patrolStallTimer = 0;
   private startleTimer = 0;
   private lastPlayerPos: THREE.Vector3 | null = null;
 
@@ -507,9 +508,12 @@ export class NPCInteraction implements Interactable {
       this.clampOutsideControlRoom(target);
       const routeStep = this.getWalkRouteStep(target);
       if (!routeStep) {
+        this.patrolIdx = pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
+        this.clearWalkRoute();
         this.applyArticulatedPose('idle', dt, 0);
         return;
       }
+      const patrolStart = this.worldPos.clone();
       const dx = routeStep.position.x - this.worldPos.x;
       const dy = routeStep.position.y - this.worldPos.y;
       const dz = routeStep.position.z - this.worldPos.z;
@@ -532,7 +536,13 @@ export class NPCInteraction implements Interactable {
         let dirZ = dz / dist;
         if (otherNpcs) {
           for (const other of otherNpcs) {
-            if (other === this || other.floor !== this.floor) continue;
+            if (
+              other === this ||
+              other.floor !== this.floor ||
+              Math.abs(other.worldPos.y - this.worldPos.y) >= 2.0
+            ) {
+              continue;
+            }
             const oPos = other.getWorldPosition();
             const oDx = this.worldPos.x - oPos.x;
             const oDz = this.worldPos.z - oPos.z;
@@ -563,6 +573,17 @@ export class NPCInteraction implements Interactable {
           return;
         }
         this.rotateToward(Math.atan2(dirX, dirZ), dt);
+      }
+
+      if (this.worldPos.distanceTo(patrolStart) < 0.005) {
+        this.patrolStallTimer += dt;
+        if (this.patrolStallTimer >= 1.5) {
+          this.patrolIdx = pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
+          this.clearWalkRoute();
+          this.patrolStallTimer = 0;
+        }
+      } else {
+        this.patrolStallTimer = 0;
       }
 
       this.meshGroup.position.copy(this.worldPos);
@@ -600,8 +621,9 @@ export class NPCInteraction implements Interactable {
   ): { position: THREE.Vector3; isFinal: boolean } | null {
     if (!this.walkRouteGoal || this.walkRouteGoal.distanceToSquared(goal) > 1e-6) {
       this.walkRouteGoal = goal.clone();
+      const shouldFindPath = this.floor === 2 || this.id === 'friend-lior';
       this.walkRoute =
-        this.floor === 2 && Math.abs(this.worldPos.y - goal.y) <= 0.15
+        shouldFindPath && Math.abs(this.worldPos.y - goal.y) <= 0.15
           ? this.collision.findWalkPath(this.worldPos, goal, 0.38, 1.8, this.floor, this.colliderIds)
           : [goal.clone()];
       this.walkRouteIdx = this.walkRoute.length > 1 ? 1 : 0;
