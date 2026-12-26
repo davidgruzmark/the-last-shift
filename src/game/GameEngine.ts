@@ -489,13 +489,38 @@ export class GameEngine {
       playerController: this.playerController,
       playerAnimation: this.playerAnimation,
       dialogue: this.dialogue,
+      collision: this.collision,
       eventBus: this.eventBus,
       scene: this.scene,
       kfirRig: this.kfirRig,
     });
     for (const npc of this.npcs) {
-      this.cinematicController.registerSpeaker(npc.getNpcName(), npc.getWorldPosition(), npc.getFacingYaw(), 1.6);
-      this.cinematicController.registerSpeaker(npc.id, npc.getWorldPosition(), npc.getFacingYaw(), 1.6);
+      const eyeH = npc.getEyeHeight();
+      const seated = npc.isSeated();
+      this.cinematicController.registerSpeaker(
+        npc.getNpcName(),
+        npc.getWorldPosition(),
+        npc.getFacingYaw(),
+        eyeH,
+        seated,
+      );
+      this.cinematicController.registerSpeaker(
+        npc.id,
+        npc.getWorldPosition(),
+        npc.getFacingYaw(),
+        eyeH,
+        seated,
+      );
+      const localized = npc.getLocalizedName();
+      if (localized && localized !== npc.getNpcName()) {
+        this.cinematicController.registerSpeaker(
+          localized,
+          npc.getWorldPosition(),
+          npc.getFacingYaw(),
+          eyeH,
+          seated,
+        );
+      }
     }
     this.cinematicController.registerSpeaker('RUSSIAN CLEANER', RESTROOM_CLEANER_POS, 0, 1.55);
     this.cinematicController.registerSpeaker('CLEANER', RESTROOM_CLEANER_POS, 0, 1.55);

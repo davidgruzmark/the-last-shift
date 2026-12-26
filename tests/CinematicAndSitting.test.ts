@@ -150,10 +150,10 @@ describe('Stream D: Cinematic Dialogues, Auto-Advance, Wolt & Steak Eating Cutsc
     it('frames camera on Kfir when Kfir is speaking and on NPC when NPC is speaking', () => {
       const kfirPos = new THREE.Vector3(10.0, 0, 5.0);
       playerController.position.copy(kfirPos);
-      playerController.facingYaw = 0;
+      playerController.facingYaw = Math.PI; // Faces -Z toward Yossi at z=2
 
       const npcPos = new THREE.Vector3(10.0, 0, 2.0);
-      cinematic.registerSpeaker('YOSSI', npcPos, Math.PI, 1.6);
+      cinematic.registerSpeaker('YOSSI', npcPos, 0, 1.6); // Faces +Z toward Kfir at z=5
 
       // When Kfir speaks: lookAt targets Kfir's upper body
       const kfirFrame = cinematic.calculateDialogueCameraFrame('KFIR');
