@@ -13,7 +13,7 @@ import { CollisionManager } from '../src/world/CollisionManager';
 import { WorldManager } from '../src/world/WorldManager';
 
 describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life', () => {
-  it('Task 1: Giant Hebrew name is "ה-giant", dialogue uses "פייר" without 3rd part, arms move slowly, and uniform matches Kfir IKEA employee style', () => {
+  it('Task 1: Giant Hebrew name is "ה-giant", dialogue uses "פייר" without 3rd part, arms move slowly, and uniform matches Kfir security guard style', () => {
     // Hebrew name check
     i18n.setLanguage('he');
     expect(i18n.t('npc.Giant')).toBe('ה-giant');
@@ -29,10 +29,11 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
     expect(giantDef!.lines.length).toBe(2);
     expect(giantDef!.lines.map((l) => l.textKey)).toEqual(['ambient.giant.1', 'ambient.giant.2']);
 
-    // Uniform config check
+    // Uniform config check: security guard uniform matching Kfir (black shirt, beige pants)
     expect(giantDef!.visual?.casual).toBeFalsy();
-    expect(giantDef!.visual?.shirtColor).toBe(IKEA_COLORS.yellow);
-    expect(giantDef!.visual?.pantsColor).toBe(0x1f2b3a);
+    expect(giantDef!.visual?.securityUniform).toBe(true);
+    expect(giantDef!.visual?.shirtColor).toBe(IKEA_COLORS.securityShirt);
+    expect(giantDef!.visual?.pantsColor).toBe(IKEA_COLORS.securityPants);
     expect(giantDef!.visual?.buildScale).toEqual({ width: 1.38, depth: 1.32, height: 1.24 });
 
     const assets = new AssetManager();
@@ -44,11 +45,19 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
     const giantNpc = new NPCInteraction(giantDef!, world.palette, collision, dialogue);
     expect(giantNpc.isSeated()).toBe(true);
 
-    // 3D uniform mesh verification: badge & collar present on chest
-    const badge = giantNpc.meshGroup.getObjectByName('NpcBadge');
-    const collar = giantNpc.meshGroup.getObjectByName('NpcCollar');
+    // 3D uniform mesh verification: security badge, collar, belt, buckle & holster present (no IKEA employee collar)
+    const badge = giantNpc.meshGroup.getObjectByName('NpcSecurityBadge') as THREE.Mesh | undefined;
+    const collar = giantNpc.meshGroup.getObjectByName('NpcSecurityCollar');
+    const belt = giantNpc.meshGroup.getObjectByName('NpcSecurityBelt');
+    const buckle = giantNpc.meshGroup.getObjectByName('NpcSecurityBuckle');
+    const holster = giantNpc.meshGroup.getObjectByName('NpcSecurityHolster');
     expect(badge).toBeDefined();
+    expect(badge!.material).toBe(world.palette.kfirBadge);
     expect(collar).toBeDefined();
+    expect(belt).toBeDefined();
+    expect(buckle).toBeDefined();
+    expect(holster).toBeDefined();
+    expect(giantNpc.meshGroup.getObjectByName('NpcCollar')).toBeUndefined();
 
     // Slower arm movement verification: settle into seated pose, then measure seated oscillation
     const armL = giantNpc.meshGroup.getObjectByName('NpcLeftArm');
