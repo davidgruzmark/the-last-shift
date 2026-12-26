@@ -48,7 +48,7 @@ import { ControlRoomStaffingSystem } from '../npcs/ControlRoomStaffingSystem';
 import { CustomerAISystem } from '../npcs/CustomerAI';
 import { FootballMiniGame, FOOTBALL_PITCH_BOUNDS } from '../minigames/FootballMiniGame';
 import { SteakMiniGame } from '../minigames/SteakMiniGame';
-import { PlayerAnimation } from '../player/PlayerAnimation';
+import { GAIT_STRIDE_LENGTHS, PlayerAnimation } from '../player/PlayerAnimation';
 import { PlayerController } from '../player/PlayerController';
 import { CollectionUI } from '../ui/CollectionUI';
 import { FootballUI } from '../ui/FootballUI';
@@ -1342,7 +1342,6 @@ export class GameEngine {
 
     this.eventBus.on('restroom:autoWashHands', () => {
       this.cinematicController.triggerFadeFromBlack(0.38, 0.06);
-      this.playerController.position.set(38.4, 5.8, 15.15);
       this.playerController.facingYaw = 0;
       this.playerController.velocity.set(0, 0, 0);
       sfx.playWaterWash();
@@ -1657,6 +1656,12 @@ export class GameEngine {
               const pose = this.restroomEasterEgg.getStallCameraPose();
               this.thirdPersonCamera.smoothCinematic(playerDt, pose.position, pose.lookAt);
             }
+            this.playerController.velocity.set(0, 0, 0);
+            this.playerController.facingYaw = this.restroomEasterEgg.getPlayerFacingYaw();
+            this.playerController.animState = this.restroomEasterEgg.isPlayerMoving() ? 'walk' : 'idle';
+          } else if (this.restroomEasterEgg.isPostExitSequenceActive()) {
+            const pose = this.restroomEasterEgg.getPostExitCameraPose();
+            this.thirdPersonCamera.smoothCinematic(playerDt, pose.position, pose.lookAt);
             this.playerController.velocity.set(0, 0, 0);
             this.playerController.facingYaw = this.restroomEasterEgg.getPlayerFacingYaw();
             this.playerController.animState = this.restroomEasterEgg.isPlayerMoving() ? 'walk' : 'idle';
@@ -2548,7 +2553,12 @@ export class GameEngine {
         if (horizDist < 3.5) this.footstepTravel += horizDist;
         const running =
           this.playerController.animState === 'run' || this.playerController.animState === 'sprint';
-        const stride = running ? 2.85 : 2.35;
+        const stride =
+          this.playerController.animState === 'sprint'
+            ? GAIT_STRIDE_LENGTHS.sprint
+            : this.playerController.animState === 'run'
+              ? GAIT_STRIDE_LENGTHS.run
+              : GAIT_STRIDE_LENGTHS.walk;
         if (this.footstepTravel >= stride && this.playerController.getHorizontalSpeed() > 0.35) {
           this.footstepTravel = 0;
           sfx.playFootstep(this.getFootstepSurface(), running);

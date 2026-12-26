@@ -167,6 +167,9 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
       expect(egg.isInStall()).toBe(false);
       expect(egg.isDoorClosed()).toBe(true);
       expect(egg.isStallCameraActive()).toBe(false);
+      for (let i = 0; i < 100 && !dialogue.isActive(); i++) {
+        egg.update(playerPos, 2, 0.05);
+      }
 
       // 4. Stall exit triggered auto hand-wash hook
       expect(autoWashEventFired).toBe(true);
@@ -176,8 +179,11 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
       expect(handWashPos!.z).toBeCloseTo(15.15, 2);
       expect(handWashYaw).toBe(0);
 
-      // 5. Completion dialogue starts with Russian Cleaner's iconic Moscow line
+      // 5. The 2-second mirror exchange starts with Kfir, then the cleaner.
       expect(dialogue.isActive()).toBe(true);
+      expect(dialogue.getCurrentLine()?.textKey).toBe('restroom.kfir.freshenUp');
+      expect(dialogue.getCurrentLine()?.text).toBe('Quick freshen up, still looking sharp.');
+      dialogue.advance();
       expect(dialogue.getCurrentLine()?.textKey).toBe('restroom.cleaner.moscow');
 
       // Verify speaker framing frames Cleaner
@@ -185,8 +191,9 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
       expect(frame.lookAt.x).toBeCloseTo(RESTROOM_CLEANER_POS.x, 1);
 
       i18n.setLanguage('he');
-      expect(dialogue.getCurrentLine()?.text).toBe('או, אינטליגנט ממוסקבה!');
+      expect(dialogue.getCurrentLine()?.text).toBe('או! אינטליגנט ממוסקבה!');
       i18n.setLanguage('en');
+      dialogue.advance();
 
       // Advance cleaner's line
       while (dialogue.isActive()) dialogue.advance();

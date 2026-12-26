@@ -15,6 +15,12 @@ interface GaitConfig {
   bounce: number;
 }
 
+export const GAIT_STRIDE_LENGTHS = {
+  walk: 1.05,
+  run: 1.32,
+  sprint: 1.52,
+} as const;
+
 const GAIT_CONFIGS: Record<'walk' | 'run' | 'sprint', GaitConfig> = {
   walk: {
     strideLength: 1.05,

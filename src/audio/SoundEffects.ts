@@ -151,25 +151,35 @@ export class SoundEffects {
 
   playFootstep(surface: FootstepSurface = 'tile', running = false): void {
     this.footstepParity = 1 - this.footstepParity;
-    const jitter = (this.footstepParity === 0 ? 0.96 : 1.04) * (0.97 + Math.random() * 0.06);
-    const speedGain = running ? 1.2 : 1.0;
-    const pitchScale = (running ? 1.06 : 1.0) * jitter;
+    const leftRightVariation = this.footstepParity === 0 ? 0.97 : 1.03;
+    const randomVariation = 0.985 + Math.random() * 0.03;
+    const pitchScale = leftRightVariation * randomVariation;
+    const speedGain = running ? 1.12 : 1.0;
 
-    if (surface === 'grass') {
-      this.playTone(110 * pitchScale, 50 * pitchScale, 0.065, 'sine', 0.13 * speedGain);
-      this.playNoise(0.065, 0.2 * speedGain, 1750 * pitchScale, 'bandpass', 0.85);
-      return;
-    }
+    const soleSettings =
+      surface === 'grass'
+        ? { duration: 0.032, cutoff: 2200, q: 1.35, gain: 0.085 }
+        : surface === 'asphalt'
+          ? { duration: 0.038, cutoff: 1250, q: 1.45, gain: 0.075 }
+          : { duration: 0.032, cutoff: 1750, q: 1.7, gain: 0.065 };
 
-    if (surface === 'asphalt') {
-      this.playTone(135 * pitchScale, 56 * pitchScale, 0.06, 'triangle', 0.2 * speedGain);
-      this.playNoise(0.048, 0.19 * speedGain, 980 * pitchScale, 'bandpass', 1.3);
-      return;
-    }
+    this.playNoise(
+      soleSettings.duration,
+      soleSettings.gain * speedGain,
+      soleSettings.cutoff * pitchScale,
+      'bandpass',
+      soleSettings.q,
+    );
 
-    // Indoor store / showroom / control room tile: crisp heel tap + warm body thud
-    this.playTone(155 * pitchScale, 62 * pitchScale, 0.055, 'triangle', 0.18 * speedGain);
-    this.playNoise(0.038, 0.15 * speedGain, 1450 * pitchScale, 'bandpass', 1.8);
+    const heelCutoff =
+      (surface === 'grass' ? 180 : surface === 'asphalt' ? 210 : 240) * pitchScale;
+    this.playNoise(
+      surface === 'grass' ? 0.042 : 0.036,
+      (surface === 'grass' ? 0.018 : 0.022) * speedGain,
+      heelCutoff,
+      'lowpass',
+      0.7,
+    );
   }
 
   playPickup(): void {

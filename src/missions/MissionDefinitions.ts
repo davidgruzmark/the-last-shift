@@ -1313,18 +1313,6 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         targetPos: new THREE.Vector3(38.4, 5.8, 14.35),
         floor: 2,
         radius: 2.6,
-        completionDialogue: {
-          speaker: 'RUSSIAN CLEANER',
-          speakerKey: 'speaker.RUSSIAN CLEANER',
-          lines: [
-            {
-              speaker: 'RUSSIAN CLEANER',
-              speakerKey: 'speaker.RUSSIAN CLEANER',
-              text: 'Oh, an intellectual from Moscow!',
-              textKey: 'restroom.cleaner.moscow',
-            },
-          ],
-        },
       },
     ],
     reward: {

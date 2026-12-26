@@ -294,6 +294,7 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M05 -> M07 &
 
     // Complete mission-10 (Urgent Call of Nature / מצוקקה) -> advances to mission-09
     bus.emit('restroom:stallExited', {});
+    bus.emit('restroom:postExitFresheningComplete', {});
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');
     expect(mm.getSnapshot().money).toBe(3400);

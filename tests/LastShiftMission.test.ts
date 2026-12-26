@@ -125,6 +125,7 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
 
     // Complete mission-10 -> advances to mission-09
     bus.emit('restroom:stallExited', {});
+    bus.emit('restroom:postExitFresheningComplete', {});
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');
 

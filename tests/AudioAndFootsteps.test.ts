@@ -168,15 +168,16 @@ describe('Audio & Footsteps Audit', () => {
         sfx.unlock();
         sfx.playFootstep(surface, false);
 
-        // Expect both a low-end heel thud oscillator and a bandpass contact tap noise burst
-        expect(env.oscStarts.length).toBeGreaterThanOrEqual(1);
-        expect(env.bufferSourceStarts.length).toBe(1);
+        // Footsteps use only short filtered noise bursts: a crisp sole tap plus a muted heel thud.
+        expect(env.oscStarts.length).toBe(0);
+        expect(env.bufferSourceStarts.length).toBe(2);
         expect(env.bufferSourceStarts[0]?.loop).toBe(false);
         expect(env.bufferSourceStarts[0]?.filterType).toBe('bandpass');
         expect(env.bufferSourceStarts[0]?.maxSample).toBeGreaterThan(0);
 
         const maxPeakGain = env.gainOps.reduce((m, op) => Math.max(m, op.value), 0);
-        expect(maxPeakGain).toBeGreaterThanOrEqual(0.1);
+        expect(maxPeakGain).toBeGreaterThan(0);
+        expect(maxPeakGain).toBeLessThan(0.1);
       });
     }
   });

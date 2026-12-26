@@ -260,9 +260,9 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
     expect(i18n.t('npc.RussianCleaner')).not.toContain('רוסייה');
 
     // Iconic Moscow intellectual Easter egg dialogue preserved intact
-    expect(i18n.t('restroom.cleaner.moscow')).toBe('או, אינטליגנט ממוסקבה!');
+    expect(i18n.t('restroom.cleaner.moscow')).toBe('או! אינטליגנט ממוסקבה!');
     i18n.setLanguage('en');
-    expect(i18n.t('restroom.cleaner.moscow')).toBe('Oh, an intellectual from Moscow!');
+    expect(i18n.t('restroom.cleaner.moscow')).toBe('Oh! An intellectual from Moscow!');
 
     // Cleaner 3D mesh appearance check
     const assets = new AssetManager();

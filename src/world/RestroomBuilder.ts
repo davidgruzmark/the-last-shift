@@ -57,6 +57,10 @@ export interface RestroomEasterEgg {
   requestExit(): boolean;
   /** Returns true while the stall entering cinematic or exterior holding camera is active. */
   isStallCameraActive(): boolean;
+  /** Returns true during the automatic post-exit walk, wash, and mirror sequence. */
+  isPostExitSequenceActive(): boolean;
+  /** Returns a framing pose for the post-exit sink and mirror shot. */
+  getPostExitCameraPose(): { position: THREE.Vector3; lookAt: THREE.Vector3 };
   /** Returns the active camera pose while inside the stall. */
   getStallCameraPose(): { position: THREE.Vector3; lookAt: THREE.Vector3 };
   readonly sinkInteractable: Interactable;
@@ -679,6 +683,10 @@ export function setupRestroomInteractions(
   let playerStart = new THREE.Vector3();
   const playerInside = new THREE.Vector3(42.35, RESTROOM_FLOOR_Y, 17.15);
   const playerOutside = new THREE.Vector3(40.75, RESTROOM_FLOOR_Y, 17.15);
+  const sinkPosition = new THREE.Vector3(38.4, RESTROOM_FLOOR_Y, 15.15);
+  let postExitPhase: 'idle' | 'walking' | 'washing' | 'dialogue' | 'done' = 'idle';
+  let postExitElapsed = 0;
+  let postExitWalkStart = new THREE.Vector3();
   let playerMoving = false;
   let playerMotionSpeed = 0;
   let playerFacingYaw = -Math.PI / 2;
@@ -754,7 +762,11 @@ export function setupRestroomInteractions(
     colliderIds: ['f2-restroom-vanity'],
     getWorldPosition: () => RESTROOM_SINK_MIRROR_POS.clone(),
     getPromptText: () => i18n.t('prompt.restroomSinkMirror'),
-    canInteract: () => !dialogue.isActive(),
+    canInteract: () =>
+      !dialogue.isActive() &&
+      postExitPhase !== 'walking' &&
+      postExitPhase !== 'washing' &&
+      postExitPhase !== 'dialogue',
     onInteract: () => {
       if (exitedStall) {
         exitedStall = false;
@@ -822,6 +834,61 @@ export function setupRestroomInteractions(
 
   return {
     update(playerPos: THREE.Vector3, playerFloor: number, dt = 0.016): void {
+      if (postExitPhase !== 'idle' && postExitPhase !== 'done') {
+        postExitElapsed += Math.max(0, dt);
+        playerMoving = postExitPhase === 'walking';
+        playerMotionSpeed = 0;
+
+        if (postExitPhase === 'walking') {
+          const progress = THREE.MathUtils.clamp(postExitElapsed / 1.25, 0, 1);
+          const previousPlayerPos = playerPos.clone();
+          playerPos.lerpVectors(
+            postExitWalkStart,
+            sinkPosition,
+            THREE.MathUtils.smoothstep(progress, 0, 1),
+          );
+          playerMotionSpeed =
+            dt > 0 ? previousPlayerPos.distanceTo(playerPos) / dt : 0;
+          playerFacingYaw = THREE.MathUtils.lerp(-Math.PI / 2, 0, progress);
+          if (progress >= 1) {
+            postExitPhase = 'washing';
+            postExitElapsed = 0;
+            playerMoving = false;
+            playerMotionSpeed = 0;
+            playerFacingYaw = 0;
+            playerPos.copy(sinkPosition);
+            eventBus?.emit('restroom:autoWashHands', {});
+          }
+        } else if (postExitPhase === 'washing') {
+          playerFacingYaw = 0;
+          if (postExitElapsed >= 2) {
+            postExitPhase = 'dialogue';
+            postExitElapsed = 0;
+            dialogue.start(i18n.t('npc.Kfir'), [
+              {
+                speaker: i18n.t('speaker.KFIR'),
+                speakerKey: 'speaker.KFIR',
+                text: i18n.t('restroom.kfir.freshenUp'),
+                textKey: 'restroom.kfir.freshenUp',
+              },
+              {
+                speaker: i18n.t('speaker.RUSSIAN CLEANER'),
+                speakerKey: 'speaker.RUSSIAN CLEANER',
+                text: i18n.t('restroom.cleaner.moscow'),
+                textKey: 'restroom.cleaner.moscow',
+              },
+            ], () => {
+              postExitPhase = 'done';
+              postExitElapsed = 0;
+              exitedStall = false;
+              eventBus?.emit('restroom:postExitFresheningComplete', {});
+            });
+          }
+        }
+        lastPlayerPosition.copy(playerPos);
+        return;
+      }
+
       if (state === 'closed' || (playerFloor !== 2 && state === 'entering')) {
         lastPlayerPosition.copy(playerPos);
         return;
@@ -897,6 +964,10 @@ export function setupRestroomInteractions(
             inStall = false;
             exitedStall = true;
             playerPos.copy(playerOutside);
+            postExitPhase = 'walking';
+            postExitElapsed = 0;
+            postExitWalkStart.copy(playerOutside);
+            playerMoving = true;
             eventBus?.emit('restroom:stallExited', {});
           }
         }
@@ -918,6 +989,14 @@ export function setupRestroomInteractions(
     isPlayerMoving: () => playerMoving,
     getPlayerMotionSpeed: () => playerMotionSpeed,
     getPlayerFacingYaw: () => playerFacingYaw,
+    isPostExitSequenceActive: () =>
+      postExitPhase === 'walking' ||
+      postExitPhase === 'washing' ||
+      postExitPhase === 'dialogue',
+    getPostExitCameraPose: () => ({
+      position: new THREE.Vector3(39.8, 7.15, 16.15),
+      lookAt: new THREE.Vector3(38.4, 6.95, 14.85),
+    }),
     toggleDoor,
     requestExit,
     isStallCameraActive: () => state !== 'closed',
