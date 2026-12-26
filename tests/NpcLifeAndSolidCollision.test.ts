@@ -8,7 +8,11 @@ import { EMPLOYEE_NPCS, FRIEND_NPCS } from '../src/config/worldInteractions';
 import { i18n } from '../src/i18n/LocalizationManager';
 import { CustomerAISystem } from '../src/npcs/CustomerAI';
 import { DialogueManager } from '../src/npcs/DialogueManager';
-import { NPCInteraction } from '../src/npcs/NPCInteraction';
+import {
+  NPCInteraction,
+  pickRandomPatrolIndex,
+  randomNaturalPause,
+} from '../src/npcs/NPCInteraction';
 import { CollisionManager } from '../src/world/CollisionManager';
 import { WorldManager } from '../src/world/WorldManager';
 
@@ -113,9 +117,9 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
 
     for (const friendDef of [davidDef, morDef, liorDef]) {
       expect(friendDef.patrolPoints).toBeDefined();
-      expect(friendDef.patrolPoints!.length).toBeGreaterThanOrEqual(3);
-      expect(friendDef.patrolSpeed).toBeGreaterThanOrEqual(1.0);
-      expect(friendDef.patrolSpeed).toBeLessThanOrEqual(1.3);
+      expect(friendDef.patrolPoints!.length).toBeGreaterThanOrEqual(6);
+      expect(friendDef.patrolSpeed).toBeGreaterThanOrEqual(0.85);
+      expect(friendDef.patrolSpeed).toBeLessThanOrEqual(1.25);
 
       // Verify every waypoint is on the correct floor and clear of static collision
       for (const pt of friendDef.patrolPoints!) {
@@ -123,6 +127,14 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
         expect(collision.isPositionClear(pt, 0.34, 1.75)).toBe(true);
       }
     }
+
+    for (let i = 0; i < 30; i++) {
+      const pause = randomNaturalPause();
+      expect(pause).toBeGreaterThanOrEqual(3.5);
+      expect(pause).toBeLessThanOrEqual(9);
+    }
+    expect(pickRandomPatrolIndex(davidDef.patrolPoints!.length, 0, () => 0)).not.toBe(0);
+    expect(pickRandomPatrolIndex(davidDef.patrolPoints!.length, 0, () => 0.99)).not.toBe(0);
 
     // Verify David roams and pauses when Kfir approaches
     const david = new NPCInteraction(davidDef, world.palette, collision, dialogue);

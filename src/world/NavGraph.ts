@@ -79,6 +79,18 @@ export class NavGraph {
     return Array.from(this.nodes.values());
   }
 
+  getRandomRoamNode(
+    floor: SurfaceFloorTag,
+    previousId?: string,
+    random: () => number = Math.random,
+  ): NavNode | null {
+    const candidates = this.getNodes().filter(
+      (node) => node.floor === floor && node.kind === 'floor' && node.id !== previousId,
+    );
+    if (candidates.length === 0) return null;
+    return candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
+  }
+
   clear(): void {
     this.nodes.clear();
     this.adjacency.clear();

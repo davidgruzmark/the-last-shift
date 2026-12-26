@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { InteractionManager } from '../src/interaction/InteractionManager';
-import { CUSTOMER_DEFS, CustomerAISystem } from '../src/npcs/CustomerAI';
+import { CUSTOMER_DEFS, CustomerAISystem, randomBrowsingPause } from '../src/npcs/CustomerAI';
 import { DialogueManager } from '../src/npcs/DialogueManager';
 import { CollisionManager } from '../src/world/CollisionManager';
 import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
@@ -23,6 +23,16 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
     expect(customerAI.getCustomerCount()).toBe(12);
     expect(customerAI.getCartCount()).toBe(6);
     expect(CUSTOMER_DEFS.every((c) => c.visual.casual === true)).toBe(true);
+    for (const customer of CUSTOMER_DEFS) {
+      expect(customer.speed).toBeLessThanOrEqual(1.35);
+      expect(customer.pauseDuration).toBeGreaterThanOrEqual(3);
+      expect(customer.pauseDuration).toBeLessThanOrEqual(8);
+    }
+    for (let i = 0; i < 50; i++) {
+      const pause = randomBrowsingPause(4);
+      expect(pause).toBeGreaterThanOrEqual(3);
+      expect(pause).toBeLessThanOrEqual(8);
+    }
 
     // All customers and their carts start on open floor tiles clear of walls & furniture
     // (Seated Restaurant customers intentionally sit inside table/chair bounds.)

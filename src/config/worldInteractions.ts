@@ -128,9 +128,11 @@ export const FRIEND_NPCS: NpcDefinition[] = [
       WORLD_ANCHORS.friends.david.position.clone(),
       new THREE.Vector3(37.2, 5.8, -1.6),
       new THREE.Vector3(33.0, 5.8, -0.5),
-      new THREE.Vector3(37.2, 5.8, -1.6),
+      new THREE.Vector3(21.6, 5.8, 1.4),
+      new THREE.Vector3(24.4, 5.8, 1.4),
+      new THREE.Vector3(36.8, 5.8, -5.5),
     ],
-    patrolSpeed: 1.15,
+    patrolSpeed: 1.05,
     visual: {
       skinColor: 0xe3b695,
       hairColor: 0xa38252, // Blonde leaning toward natural light brown
@@ -179,8 +181,12 @@ export const FRIEND_NPCS: NpcDefinition[] = [
       new THREE.Vector3(18.2, 5.8, 10.2),
       new THREE.Vector3(18.2, 5.8, 5.5),
       new THREE.Vector3(15.2, 5.8, 5.5),
+      new THREE.Vector3(27.9, 5.8, 1.4),
+      new THREE.Vector3(32.8, 5.8, 14.8),
+      new THREE.Vector3(36.5, 5.8, 10.5),
+      new THREE.Vector3(36.8, 5.8, -5.5),
     ],
-    patrolSpeed: 1.1,
+    patrolSpeed: 1.0,
     visual: {
       skinColor: 0xe8bfa2,
       hairColor: 0x16161a, // Black hair
@@ -225,9 +231,13 @@ export const FRIEND_NPCS: NpcDefinition[] = [
       WORLD_ANCHORS.friends.lior.position.clone(),
       new THREE.Vector3(16.8, 0, 15.0),
       new THREE.Vector3(17.6, 0, 12.2),
-      new THREE.Vector3(16.8, 0, 15.0),
+      new THREE.Vector3(24.4, 0, 13.0),
+      new THREE.Vector3(32.4, 0, 13.1),
+      new THREE.Vector3(32.4, 0, 3.0),
+      new THREE.Vector3(17.8, 0, 3.0),
+      new THREE.Vector3(17.5, 0, 4.0),
     ],
-    patrolSpeed: 1.2,
+    patrolSpeed: 1.1,
     visual: {
       skinColor: 0xddb08d,
       hairColor: 0x1b191d, // Short top hair with high-fade haircut
