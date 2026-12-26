@@ -101,6 +101,7 @@ export class InteractionUI {
       unsub();
     }
     this.unsubscribers = [];
+    this.container.parentElement?.classList.remove('cinematic-bars-active');
     this.container.remove();
   }
 
@@ -332,6 +333,7 @@ export class InteractionUI {
     this.cinematicBarTopEl?.classList.toggle('hidden', !active);
     this.cinematicBarBottomEl?.classList.toggle('hidden', !active);
     this.cinematicVignetteEl?.classList.toggle('active', active);
+    this.container.parentElement?.classList.toggle('cinematic-bars-active', active);
   }
 
   private bindEvents(): void {

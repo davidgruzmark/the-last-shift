@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as THREE from 'three';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
@@ -570,6 +572,16 @@ describe('Stream D: Cinematic Dialogues, Auto-Advance, Wolt & Steak Eating Cutsc
       }
       expect(camera.isReturning()).toBe(false);
       expect(camera.camera.position.distanceTo(originalGameplayPos)).toBeLessThan(0.15);
+    });
+
+    it('hides top gameplay HUD panels via cinematic-bars-active while letterbox bars are shown', () => {
+      const uiSrc = fs.readFileSync(path.resolve('src/ui/InteractionUI.ts'), 'utf8');
+      const cssSrc = fs.readFileSync(path.resolve('src/styles/main.css'), 'utf8');
+      expect(uiSrc).toContain("classList.toggle('cinematic-bars-active', active)");
+      expect(uiSrc).toContain("classList.remove('cinematic-bars-active')");
+      expect(cssSrc).toContain('#hud-root.cinematic-bars-active #prototype-hud-layer .hud-left-column');
+      expect(cssSrc).toContain('#hud-root.cinematic-bars-active #prototype-hud-layer .hud-top-right');
+      expect(cssSrc).toContain('#hud-root.cinematic-bars-active #mission-ui-layer');
     });
   });
 });

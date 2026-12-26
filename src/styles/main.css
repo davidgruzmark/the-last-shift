@@ -2880,3 +2880,12 @@ body {
 #prototype-hud-layer.cinematic-hidden #pointer-prompt {
   display: none !important;
 }
+
+#hud-root.cinematic-bars-active #prototype-hud-layer .hud-left-column,
+#hud-root.cinematic-bars-active #prototype-hud-layer .hud-top-right,
+#hud-root.cinematic-bars-active #mission-ui-layer,
+#hud-root.cinematic-bars-active #minimap-layer {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
