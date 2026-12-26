@@ -1,5 +1,54 @@
 export type FootstepSurface = 'tile' | 'asphalt' | 'grass';
 
+export interface FootstepDspProfile {
+  readonly attackSec: number;
+  readonly durationSec: number;
+  readonly bodyCutoff: number;
+  readonly bodyQ: number;
+  readonly bodyPeak: number;
+  readonly brushCutoff: number;
+  readonly brushQ: number;
+  readonly brushPeak: number;
+}
+
+export function getFootstepDspProfile(surface: FootstepSurface, running = false): FootstepDspProfile {
+  const speed = running ? 1.06 : 1;
+  if (surface === 'grass') {
+    return {
+      attackSec: 0.010,
+      durationSec: 0.082,
+      bodyCutoff: 430,
+      bodyQ: 0.65,
+      bodyPeak: 0.050 * speed,
+      brushCutoff: 980,
+      brushQ: 0.62,
+      brushPeak: 0.012 * speed,
+    };
+  }
+  if (surface === 'asphalt') {
+    return {
+      attackSec: 0.009,
+      durationSec: 0.072,
+      bodyCutoff: 390,
+      bodyQ: 0.68,
+      bodyPeak: 0.052 * speed,
+      brushCutoff: 1080,
+      brushQ: 0.65,
+      brushPeak: 0.010 * speed,
+    };
+  }
+  return {
+    attackSec: 0.010,
+    durationSec: 0.068,
+    bodyCutoff: 460,
+    bodyQ: 0.65,
+    bodyPeak: 0.048 * speed,
+    brushCutoff: 1180,
+    brushQ: 0.62,
+    brushPeak: 0.009 * speed,
+  };
+}
+
 /**
  * Lightweight procedural WebAudio sound effects for physical Control Room key
  * insertion, turning, locking, footsteps, and gameplay interactions.
@@ -78,7 +127,8 @@ export class SoundEffects {
     osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + durationSec);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(peak, now + 0.015);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.012);
+    gain.gain.setTargetAtTime(Math.max(0.0001, peak * 0.72), now + 0.012, Math.max(0.018, durationSec * 0.32));
     gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
     osc.connect(gain);
@@ -111,9 +161,9 @@ export class SoundEffects {
   }
 
   playGunshot(): void {
-    this.playTone(420, 72, 0.085, 'sawtooth', 0.24);
-    this.playTone(190, 55, 0.11, 'triangle', 0.2, 0.01);
-    this.playNoise(0.06, 0.18, 1200, 'bandpass', 0.9);
+    this.playTone(420, 72, 0.085, 'sawtooth', 0.11);
+    this.playTone(190, 55, 0.11, 'triangle', 0.09, 0.01);
+    this.playNoise(0.06, 0.075, 1200, 'bandpass', 0.7);
   }
 
   playHolsterClick(): void {
@@ -154,31 +204,22 @@ export class SoundEffects {
     const leftRightVariation = this.footstepParity === 0 ? 0.97 : 1.03;
     const randomVariation = 0.985 + Math.random() * 0.03;
     const pitchScale = leftRightVariation * randomVariation;
-    const speedGain = running ? 1.12 : 1.0;
-
-    const soleSettings =
-      surface === 'grass'
-        ? { duration: 0.032, cutoff: 2200, q: 1.35, gain: 0.085 }
-        : surface === 'asphalt'
-          ? { duration: 0.038, cutoff: 1250, q: 1.45, gain: 0.075 }
-          : { duration: 0.032, cutoff: 1750, q: 1.7, gain: 0.065 };
-
-    this.playNoise(
-      soleSettings.duration,
-      soleSettings.gain * speedGain,
-      soleSettings.cutoff * pitchScale,
-      'bandpass',
-      soleSettings.q,
-    );
-
-    const heelCutoff =
-      (surface === 'grass' ? 180 : surface === 'asphalt' ? 210 : 240) * pitchScale;
-    this.playNoise(
-      surface === 'grass' ? 0.042 : 0.036,
-      (surface === 'grass' ? 0.018 : 0.022) * speedGain,
-      heelCutoff,
+    const profile = getFootstepDspProfile(surface, running);
+    this.playSoftFootstepNoise(
+      profile.durationSec,
+      profile.attackSec,
+      profile.bodyPeak,
+      profile.bodyCutoff * pitchScale,
       'lowpass',
-      0.7,
+      profile.bodyQ,
+    );
+    this.playSoftFootstepNoise(
+      profile.durationSec * 0.82,
+      profile.attackSec + 0.003,
+      profile.brushPeak,
+      profile.brushCutoff * pitchScale,
+      'bandpass',
+      profile.brushQ,
     );
   }
 
@@ -213,12 +254,12 @@ export class SoundEffects {
   }
 
   playPanSizzle(): void {
-    this.playNoise(0.18, 0.11, 2200, 'highpass', 0.7);
+    this.playNoise(0.18, 0.025, 2400, 'highpass', 0.7);
   }
 
   playWaterWash(): void {
-    this.playTone(320, 180, 0.25, 'sine', 0.13);
-    this.playNoise(0.35, 0.12, 1100, 'bandpass', 0.8);
+    this.playTone(320, 180, 0.25, 'sine', 0.065);
+    this.playNoise(0.35, 0.035, 1100, 'bandpass', 0.8);
   }
 
   setEngine(active: boolean, speed: number): void {
@@ -316,8 +357,9 @@ export class SoundEffects {
       src.buffer = this.makeNoiseBuffer(ctx, 0.8);
       src.loop = true;
       const filter = ctx.createBiquadFilter();
-      filter.type = 'highpass';
-      filter.frequency.value = 1800;
+      filter.type = 'bandpass';
+      filter.frequency.value = 2600;
+      filter.Q.value = 0.7;
       src.connect(filter);
       filter.connect(this.sizzleGain);
       src.start();
@@ -337,7 +379,7 @@ export class SoundEffects {
       this.ambienceGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
     }
     if (this.sizzleGain) {
-      const peak = silent || !this.sizzleSrc ? 0.0001 : 0.08 * this.volume;
+      const peak = silent || !this.sizzleSrc ? 0.0001 : 0.024 * this.volume;
       this.sizzleGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.05);
     }
   }
@@ -360,7 +402,37 @@ export class SoundEffects {
     const gain = ctx.createGain();
     const now = ctx.currentTime;
     const peak = Math.max(0.0002, gainPeak * this.volume);
-    gain.gain.setValueAtTime(peak, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + durationSec + 0.02);
+  }
+
+  private playSoftFootstepNoise(
+    durationSec: number,
+    attackSec: number,
+    gainPeak: number,
+    cutoff: number,
+    filterType: BiquadFilterType,
+    q: number,
+  ): void {
+    const ctx = this.ensureContext();
+    if (!ctx || this.muted || this.volume <= 0) return;
+    const src = ctx.createBufferSource();
+    src.buffer = this.makeNoiseBuffer(ctx, durationSec);
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.value = cutoff;
+    filter.Q.value = q;
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    const peak = Math.max(0.0001, gainPeak * this.volume);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + attackSec);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
     src.connect(filter);
     filter.connect(gain);

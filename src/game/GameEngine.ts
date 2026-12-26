@@ -48,7 +48,7 @@ import { ControlRoomStaffingSystem } from '../npcs/ControlRoomStaffingSystem';
 import { CustomerAISystem } from '../npcs/CustomerAI';
 import { FootballMiniGame, FOOTBALL_PITCH_BOUNDS } from '../minigames/FootballMiniGame';
 import { SteakMiniGame } from '../minigames/SteakMiniGame';
-import { GAIT_STRIDE_LENGTHS, PlayerAnimation } from '../player/PlayerAnimation';
+import { PlayerAnimation } from '../player/PlayerAnimation';
 import { PlayerController } from '../player/PlayerController';
 import { CollectionUI } from '../ui/CollectionUI';
 import { FootballUI } from '../ui/FootballUI';
@@ -193,8 +193,7 @@ export class GameEngine {
     vehicleYaw: number | null;
   } | null = null;
   private lastDrivePos: THREE.Vector3 | null = null;
-  private lastFootPos: THREE.Vector3 | null = null;
-  private footstepTravel = 0;
+  private footstepPhaseLast = 0;
   private lastAudioZone = '';
   private lastHandbrake = false;
   private menuClock = 0;
@@ -1869,7 +1868,7 @@ export class GameEngine {
 
     this.updateMusicMood();
     music.update();
-    this.updateGameplayAudio(rawDt);
+    this.updateGameplayAudio();
 
     this.renderer.render(this.scene, this.thirdPersonCamera.camera);
   };
@@ -2523,13 +2522,12 @@ export class GameEngine {
     });
   }
 
-  private updateGameplayAudio(dt: number): void {
+  private updateGameplayAudio(): void {
     if (!this.sessionActive || this.mainMenu.isVisible() || this.homeEnding.isActive()) {
       sfx.setEngine(false, 0);
       sfx.setAmbience('none');
       sfx.setSizzle(false);
-      this.lastFootPos = null;
-      this.footstepTravel = 0;
+      this.footstepPhaseLast = this.playerAnimation.getCycleTime();
       this.lastHandbrake = false;
       return;
     }
@@ -2542,31 +2540,45 @@ export class GameEngine {
         sfx.playTireScreech();
       }
       this.lastHandbrake = handbrake;
-      this.lastFootPos = null;
-      this.footstepTravel = 0;
     } else {
       sfx.setEngine(false, 0);
       this.lastHandbrake = false;
-      const pos = this.playerController.position;
-      if (this.lastFootPos && dt > 0 && this.playerController.grounded) {
-        const horizDist = Math.hypot(pos.x - this.lastFootPos.x, pos.z - this.lastFootPos.z);
-        if (horizDist < 3.5) this.footstepTravel += horizDist;
-        const running =
-          this.playerController.animState === 'run' || this.playerController.animState === 'sprint';
-        const stride =
-          this.playerController.animState === 'sprint'
-            ? GAIT_STRIDE_LENGTHS.sprint
-            : this.playerController.animState === 'run'
-              ? GAIT_STRIDE_LENGTHS.run
-              : GAIT_STRIDE_LENGTHS.walk;
-        if (this.footstepTravel >= stride && this.playerController.getHorizontalSpeed() > 0.35) {
-          this.footstepTravel = 0;
+      const floorState = this.playerController.getFloorState();
+      const onEscalator =
+        floorState.onTransition ||
+        Boolean(floorState.supportingSurfaceId?.includes('escalator'));
+      const canPlayStride =
+        this.playerController.grounded &&
+        !this.playerController.isSeated() &&
+        !onEscalator &&
+        !this.dialogue.isActive() &&
+        !this.cinematicController.isCutsceneActive() &&
+        this.state.activeOverlay === 'none' &&
+        (this.playerController.animState === 'walk' ||
+          this.playerController.animState === 'run' ||
+          this.playerController.animState === 'sprint');
+      const cycleTime = this.playerAnimation.getCycleTime();
+
+      if (canPlayStride) {
+        const previous = this.footstepPhaseLast;
+        let crossedPlant = false;
+        const halfQuarter = Math.PI / 2;
+        const first = Math.floor(previous / halfQuarter) + 1;
+        const last = Math.floor(cycleTime / halfQuarter);
+        for (let boundary = first; boundary <= last; boundary += 1) {
+          if (boundary % 2 === 1) {
+            crossedPlant = true;
+            break;
+          }
+        }
+        if (crossedPlant) {
+          const running =
+            this.playerController.animState === 'run' ||
+            this.playerController.animState === 'sprint';
           sfx.playFootstep(this.getFootstepSurface(), running);
         }
-      } else if (!this.playerController.grounded) {
-        this.footstepTravel = 0;
       }
-      this.lastFootPos = pos.clone();
+      this.footstepPhaseLast = cycleTime;
     }
 
     const zone = this.state.currentZone;

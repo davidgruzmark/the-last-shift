@@ -119,6 +119,9 @@ export class SettingsUI {
     this.modalEl.classList.remove('hidden');
     this.syncButtons();
     this.onStateChange();
+    queueMicrotask(() => {
+      this.container.querySelector<HTMLButtonElement>('#btn-settings-close')?.focus();
+    });
   }
 
   close(): void {

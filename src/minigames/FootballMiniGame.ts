@@ -736,16 +736,19 @@ export class FootballMiniGame {
       this.opponentAIState = 'shoot';
       this.opponentContestDelayTimer = 0;
       const inSouthCorner = this.ballPosition.z > kfirGoalZ - 1.4;
-      const biasToOpen = Math.random() < 0.4;
-      const openSideOffset = playerPos.x >= centerX ? -0.65 : 0.65;
-      const spread = biasToOpen
+      const isKfirAway = kfirBallDist > B.contestRange * 3;
+      const biasToOpen = isKfirAway ? false : Math.random() < 0.4;
+      const openSideOffset = isKfirAway ? 0 : playerPos.x >= centerX ? -0.65 : 0.65;
+      const spread = isKfirAway ? 0 : biasToOpen
         ? (Math.random() - 0.5) * 2.0
         : (Math.random() - 0.5) * 2.3;
-      const targetShotX = THREE.MathUtils.clamp(
-        centerX + (biasToOpen ? openSideOffset : 0) + spread,
-        minX + 0.9,
-        maxX - 0.9,
-      );
+      const targetShotX = isKfirAway
+        ? centerX
+        : THREE.MathUtils.clamp(
+            centerX + (biasToOpen ? openSideOffset : 0) + spread,
+            minX + 0.9,
+            maxX - 0.9,
+          );
       const aimX = inSouthCorner
         ? centerX - this.ballPosition.x
         : targetShotX - this.ballPosition.x;

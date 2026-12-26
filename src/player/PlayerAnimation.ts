@@ -72,6 +72,10 @@ export class PlayerAnimation {
     this.rig = rig;
   }
 
+  getCycleTime(): number {
+    return this.cycleTime;
+  }
+
   playKeyTurnAnimation(durationSec = 0.85): void {
     this.keyTurnDuration = Math.max(0.25, durationSec);
     this.keyTurnRemaining = this.keyTurnDuration;

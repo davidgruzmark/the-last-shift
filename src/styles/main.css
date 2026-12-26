@@ -1791,6 +1791,41 @@ body {
   overflow-y: auto;
 }
 
+.settings-card input[type='range'] {
+  width: 100%;
+  min-height: 44px;
+  cursor: pointer;
+  accent-color: var(--ikea-yellow);
+}
+
+[dir='rtl'] .settings-card,
+[dir='rtl'] .settings-card .settings-section,
+[dir='rtl'] .world-map-card,
+[dir='rtl'] .missions-panel-card {
+  text-align: right;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[role='button']:focus-visible,
+[role='tab']:focus-visible,
+[role='switch']:focus-visible {
+  outline: 3px solid #ffd91a;
+  outline-offset: 2px;
+}
+
+button,
+a,
+input[type='range'],
+summary,
+[role='button'],
+[role='tab'],
+[role='switch'] {
+  cursor: pointer;
+}
+
 .settings-section {
   display: flex;
   flex-direction: column;

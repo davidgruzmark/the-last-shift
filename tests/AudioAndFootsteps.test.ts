@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MusicSystem } from '../src/audio/MusicSystem';
-import { SoundEffects, type FootstepSurface } from '../src/audio/SoundEffects';
+import {
+  getFootstepDspProfile,
+  SoundEffects,
+  type FootstepSurface,
+} from '../src/audio/SoundEffects';
 
 interface RecordedGainOp {
   method: 'setValueAtTime' | 'linearRampToValueAtTime' | 'exponentialRampToValueAtTime' | 'setTargetAtTime';
@@ -159,7 +163,7 @@ describe('Audio & Footsteps Audit', () => {
     });
   });
 
-  it('plays crisp, audible footsteps across tile, asphalt, and grass surfaces with non-zero gain', () => {
+  it('plays soft, quiet footsteps across tile, asphalt, and grass surfaces', () => {
     const surfaces: FootstepSurface[] = ['tile', 'asphalt', 'grass'];
     for (const surface of surfaces) {
       const env = createMockAudioEnv('running');
@@ -168,16 +172,28 @@ describe('Audio & Footsteps Audit', () => {
         sfx.unlock();
         sfx.playFootstep(surface, false);
 
-        // Footsteps use only short filtered noise bursts: a crisp sole tap plus a muted heel thud.
         expect(env.oscStarts.length).toBe(0);
         expect(env.bufferSourceStarts.length).toBe(2);
         expect(env.bufferSourceStarts[0]?.loop).toBe(false);
-        expect(env.bufferSourceStarts[0]?.filterType).toBe('bandpass');
+        expect(env.bufferSourceStarts[0]?.filterType).toBe('lowpass');
+        expect(env.bufferSourceStarts[1]?.filterType).toBe('bandpass');
         expect(env.bufferSourceStarts[0]?.maxSample).toBeGreaterThan(0);
 
         const maxPeakGain = env.gainOps.reduce((m, op) => Math.max(m, op.value), 0);
         expect(maxPeakGain).toBeGreaterThan(0);
         expect(maxPeakGain).toBeLessThan(0.1);
+
+        const profile = getFootstepDspProfile(surface, false);
+        expect(profile.attackSec).toBeGreaterThanOrEqual(0.008);
+        expect(profile.attackSec).toBeLessThanOrEqual(0.012);
+        expect(profile.durationSec).toBeGreaterThanOrEqual(0.055);
+        expect(profile.durationSec).toBeLessThanOrEqual(0.085);
+        expect(profile.bodyCutoff).toBeGreaterThanOrEqual(350);
+        expect(profile.bodyCutoff).toBeLessThanOrEqual(550);
+        expect(profile.bodyQ).toBeLessThanOrEqual(0.7);
+        expect(profile.brushCutoff).toBeGreaterThanOrEqual(900);
+        expect(profile.brushCutoff).toBeLessThanOrEqual(1300);
+        expect(profile.brushQ).toBeLessThanOrEqual(0.8);
       });
     }
   });
@@ -271,7 +287,7 @@ describe('Audio & Footsteps Audit', () => {
       music.update();
       expect(env.oscStarts.length).toBeGreaterThanOrEqual(2);
       const maxGain = env.gainOps.reduce((m, op) => Math.max(m, op.value), 0);
-      expect(maxGain).toBeGreaterThanOrEqual(0.2);
+      expect(maxGain).toBeGreaterThanOrEqual(0.14);
     });
   });
 });

@@ -1176,6 +1176,23 @@ export class CustomerAISystem {
     }
 
     if (actor.checkoutPhase === 'paying') {
+      const [paySlotX, paySlotZ] = lane.slots[0];
+      actor.position.x = paySlotX;
+      actor.position.z = paySlotZ;
+      actor.rig.root.position.copy(actor.position);
+      this.collision.setDynamicActor(
+        actor.def.id,
+        actor.position.x,
+        actor.position.y,
+        actor.position.z,
+        CUSTOMER_RADIUS,
+        1.75,
+        actor.currentFloor,
+      );
+      if (actor.cartGroup) {
+        actor.cartPosition.set(paySlotX, actor.position.y, paySlotZ + 0.72);
+        actor.cartGroup.position.copy(actor.cartPosition);
+      }
       actor.facingYaw = lane.payFacingYaw;
       actor.rig.root.rotation.y = actor.facingYaw;
       actor.checkoutPayTimer -= dt;

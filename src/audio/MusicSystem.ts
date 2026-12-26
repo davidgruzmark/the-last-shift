@@ -109,7 +109,7 @@ export class MusicSystem {
 
   private applyGain(): void {
     if (!this.master || !this.ctx) return;
-    const gain = this.muted ? 0 : this.volume * 0.55;
+    const gain = this.muted ? 0 : this.volume * 0.28;
     this.master.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.04);
   }
 
@@ -122,8 +122,13 @@ export class MusicSystem {
     if (!this.ctx) {
       this.ctx = new AudioCtx();
       this.master = this.ctx.createGain();
-      this.master.connect(this.ctx.destination);
-      const initialGain = this.muted ? 0 : this.volume * 0.55;
+      const toneFilter = this.ctx.createBiquadFilter();
+      toneFilter.type = 'lowpass';
+      toneFilter.frequency.value = 4200;
+      toneFilter.Q.value = 0.7;
+      this.master.connect(toneFilter);
+      toneFilter.connect(this.ctx.destination);
+      const initialGain = this.muted ? 0 : this.volume * 0.28;
       this.master.gain.setValueAtTime?.(initialGain, this.ctx.currentTime);
       this.applyGain();
     }
