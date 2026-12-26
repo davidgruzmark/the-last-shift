@@ -1563,6 +1563,7 @@ export class GameEngine {
       this.roadTraffic.update(
         worldDt,
         this.vehicleManager.getActiveVehicle()?.position ?? this.playerController.position,
+        this.worldManager.dayNight.getNightFactor(),
       );
       this.staffingSystem.update(worldDt);
       this.worldManager.update(worldDt);

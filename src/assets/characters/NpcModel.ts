@@ -56,6 +56,37 @@ function mat(color: number, roughness = 0.82): THREE.MeshStandardMaterial {
   });
 }
 
+let cachedMetallicStudioEnvMap: THREE.CubeTexture | null | undefined;
+function getMetallicStudioEnvMap(): THREE.CubeTexture | null {
+  if (cachedMetallicStudioEnvMap !== undefined) return cachedMetallicStudioEnvMap;
+  if (typeof document === 'undefined') {
+    cachedMetallicStudioEnvMap = null;
+    return null;
+  }
+  const makeFace = (topHex: string, bottomHex: string): HTMLCanvasElement => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 16;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createLinearGradient(0, 0, 0, 16);
+      grad.addColorStop(0, topHex);
+      grad.addColorStop(1, bottomHex);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 16, 16);
+    }
+    return canvas;
+  };
+  const bright = makeFace('#ffffff', '#cfd8e3');
+  const top = makeFace('#ffffff', '#edf2f7');
+  const bottom = makeFace('#cbd5e1', '#94a3b8');
+  const cube = new THREE.CubeTexture([bright, bright, top, bottom, bright, bright]);
+  cube.colorSpace = THREE.SRGBColorSpace;
+  cube.needsUpdate = true;
+  cachedMetallicStudioEnvMap = cube;
+  return cube;
+}
+
 /**
  * Articulated Stylized Low-Poly IKEA employee NPC matching Kfir's art direction,
  * supporting walking, idle, sitting, and distinct default/female silhouettes.
@@ -162,10 +193,13 @@ export function createNpcModel(
 
   const buildGlasses = (headScaleVal: number, targetHeadGroup: THREE.Group): THREE.Group => {
     const gScale = config.glassesScale ?? 1.0;
+    const metalness = config.glassesMetalness ?? 0.72;
+    const envMap = metalness > 0.5 ? getMetallicStudioEnvMap() : null;
     const wireMat = new THREE.MeshStandardMaterial({
       color: config.glassesColor ?? 0x262930,
       roughness: config.glassesRoughness ?? 0.32,
-      metalness: config.glassesMetalness ?? 0.72,
+      metalness,
+      ...(envMap ? { envMap, envMapIntensity: 1.35 } : {}),
       flatShading: true,
     });
     const glasses = new THREE.Group();

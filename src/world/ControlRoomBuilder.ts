@@ -113,8 +113,9 @@ export function buildControlRoom(
     { floor: 1, zoneId: 'Control Room' },
   );
 
-  const ceilingMesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.2, depth), darkWallMat);
-  ceilingMesh.position.set(0, height + 0.1, 0);
+  // Keep ceiling slightly inset from x=+7.00 so its east edge never z-fights with showroom-wall-west-upper
+  const ceilingMesh = new THREE.Mesh(new THREE.BoxGeometry(width - 0.08, 0.2, depth), darkWallMat);
+  ceilingMesh.position.set(-0.04, height + 0.1, 0);
   group.add(ceilingMesh);
   registerBoxCollider(
     collision,

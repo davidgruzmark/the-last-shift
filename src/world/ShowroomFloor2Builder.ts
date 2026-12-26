@@ -338,11 +338,66 @@ export function buildShowroomFloor2(
   schnitzelTableTray.position.set(40.85, FLOOR2_Y + 0.8, -8.15);
   group.add(schnitzelTableTray);
 
-  // Staff lunch table where employees eat on Floor 2
-  const staffTable = addBox(group, collision, 'f2-staff-lunch-table', 32.3, FLOOR2_Y + 0.38, -1.35, 1.35, 0.76, 0.85, palette.wood);
-  staffTable.name = 'f2-staff-lunch-table';
-  const staffChair = addBox(group, collision, 'f2-staff-lunch-chair', 33.4, FLOOR2_Y + 0.24, -1.35, 0.42, 0.48, 0.42, palette.ikeaBlue);
-  staffChair.name = 'f2-staff-lunch-chair';
+  // Staff lunch table & two chairs where employees eat on Floor 2 (real tabletop + legs, matching restaurant furniture)
+  const staffTableGroup = new THREE.Group();
+  staffTableGroup.name = 'f2-staff-lunch-table';
+  staffTableGroup.position.set(32.3, FLOOR2_Y, -1.35);
+  const staffTop = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.07, 0.85), palette.wood);
+  staffTop.position.y = 0.725;
+  staffTop.castShadow = true;
+  staffTop.receiveShadow = true;
+  staffTableGroup.add(staffTop);
+  [
+    [-0.56, -0.32],
+    [0.56, -0.32],
+    [-0.56, 0.32],
+    [0.56, 0.32],
+  ].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.7, 0.07), palette.metalDark);
+    leg.position.set(lx, 0.35, lz);
+    leg.castShadow = true;
+    staffTableGroup.add(leg);
+  });
+  group.add(staffTableGroup);
+  collision.addBox(
+    'f2-staff-lunch-table',
+    new THREE.Vector3(32.3 - 0.675, FLOOR2_Y, -1.35 - 0.425),
+    new THREE.Vector3(32.3 + 0.675, FLOOR2_Y + 0.76, -1.35 + 0.425),
+    true,
+  );
+
+  const buildStaffChair = (name: string, cx: number, cz: number, backSideX: number): void => {
+    const chair = new THREE.Group();
+    chair.name = name;
+    chair.position.set(cx, FLOOR2_Y, cz);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.42), palette.ikeaBlue);
+    seat.position.y = 0.45;
+    seat.castShadow = true;
+    seat.receiveShadow = true;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.42), palette.ikeaBlue);
+    back.position.set(backSideX * 0.185, 0.68, 0);
+    back.castShadow = true;
+    chair.add(seat, back);
+    [
+      [-0.17, -0.17],
+      [0.17, -0.17],
+      [-0.17, 0.17],
+      [0.17, 0.17],
+    ].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.44, 0.045), palette.metalDark);
+      leg.position.set(lx, 0.22, lz);
+      chair.add(leg);
+    });
+    group.add(chair);
+    collision.addBox(
+      name,
+      new THREE.Vector3(cx - 0.21, FLOOR2_Y, cz - 0.21),
+      new THREE.Vector3(cx + 0.21, FLOOR2_Y + 0.48, cz + 0.21),
+      true,
+    );
+  };
+  buildStaffChair('f2-staff-lunch-chair', 33.4, -1.35, 1);
+  buildStaffChair('f2-staff-lunch-chair-2', 31.2, -1.35, -1);
 
   return group;
 }

@@ -247,4 +247,65 @@ describe('World simulation fixes: checkout queues, NPC sliding doors, and two-wa
 
     expect(sawHorizonFade).toBe(true);
   });
+
+  it('routes Market Hall shoppers through the z=14 doorway into Checkout Lane 1 without stalling on showroom-south-w', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
+    const customerAI = new CustomerAISystem(world.palette, collision);
+
+    expect(customerAI.sendShopperToCheckout('cust-f1-west-cart', 0)).toBe(true);
+    const farPlayer = new THREE.Vector3(0, 0, 0);
+    let reachedPaying = false;
+    for (let i = 0; i < 900; i++) {
+      customerAI.update(1 / 30, farPlayer, 1, []);
+      const state = customerAI.getCustomerStates().find((s) => s.id === 'cust-f1-west-cart')!;
+      if (state.checkoutPhase === 'paying') {
+        reachedPaying = true;
+        expect(state.position.x).toBeCloseTo(13.15, 1);
+        expect(state.position.z).toBeCloseTo(18.42, 1);
+        expect(state.facingYaw).toBeCloseTo(Math.PI / 2, 2);
+        break;
+      }
+    }
+    expect(reachedPaying).toBe(true);
+  });
+
+  it('keeps traffic cars aligned with instantaneous travel direction without crab-walking or colliding with lot obstacles', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
+    const traffic = new RoadTrafficSystem(world.palette, collision);
+
+    const farPlayer = new THREE.Vector3(21, 0, 26);
+    const prevPos = new Map<string, { x: number; z: number; yaw: number }>();
+
+    for (let i = 0; i < 900; i++) {
+      traffic.update(1 / 30, farPlayer, 0);
+      const states = traffic.getCarStates();
+
+      for (const car of states) {
+        const prev = prevPos.get(car.id);
+        if (prev && car.moving) {
+          const dx = car.position.x - prev.x;
+          const dz = car.position.z - prev.z;
+          const dist = Math.hypot(dx, dz);
+          // Ignore pooled respawn teleport jumps
+          if (dist > 0.05 && dist < 2.0) {
+            const fwdX = Math.sin(car.yaw);
+            const fwdZ = Math.cos(car.yaw);
+            const absDot = Math.abs((dx * fwdX + dz * fwdZ) / dist);
+            const crabDeg = Math.acos(Math.min(1, absDot)) * (180 / Math.PI);
+            expect(crabDeg).toBeLessThan(8);
+          }
+        }
+        prevPos.set(car.id, { x: car.position.x, z: car.position.z, yaw: car.yaw });
+
+        // Never cut through the M00 suspect huddle at (21, 40) or parking barriers at (8, 48) / (28, 49)
+        expect(Math.hypot(car.position.x - 21, car.position.z - 40)).toBeGreaterThan(5.0);
+        expect(Math.hypot(car.position.x - 8, car.position.z - 48)).toBeGreaterThan(2.5);
+        expect(Math.hypot(car.position.x - 28, car.position.z - 49)).toBeGreaterThan(2.5);
+      }
+    }
+  });
 });

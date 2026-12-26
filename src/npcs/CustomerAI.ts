@@ -737,7 +737,7 @@ export class CustomerAISystem {
     actor.checkoutSlot = lane.queue.length;
     actor.pauseTimer = 0;
     lane.queue.push(actor);
-    actor.checkoutPhase = actor.checkoutSlot === 0 ? 'approach_lane' : 'queuing';
+    actor.checkoutPhase = 'approach_lane';
     return true;
   }
 
@@ -1147,8 +1147,8 @@ export class CustomerAISystem {
           actor.currentFloor,
         );
         if (actor.cartGroup) {
-          // Keep cart parked parallel to the lane in the customer aisle (never clipping counter)
-          const cartOffsetZ = actor.checkoutSlot === 0 ? 0.72 : CART_LEAD_DIST;
+          // Keep cart parked parallel to the lane in the customer aisle with clean gap to next shopper
+          const cartOffsetZ = actor.checkoutSlot === 0 ? 0.72 : 0.76;
           actor.cartPosition.set(slotX, actor.position.y, slotZ + cartOffsetZ);
           actor.cartGroup.position.copy(actor.cartPosition);
           actor.cartGroup.rotation.y = lane.queueFacingYaw;
@@ -1171,7 +1171,51 @@ export class CustomerAISystem {
         }
         return;
       }
-      this.steerMoveActor(actor, slotX, slotZ, dt, playerPos, playerFloor, employeeNpcs, 1.45, dialogueClearance);
+
+      // Route cleanly through the Market Hall <-> Checkout doorway (x in [15.5..26.5] at z=14.0)
+      // and always enter the checkout aisle from the north/store side so shoppers never slam
+      // into showroom-south-w, clip counters/cashiers, or overtake/block shoppers ahead in line.
+      let navX = slotX;
+      let navZ = slotZ;
+      const aheadInQueue =
+        actor.checkoutSlot > 0 ? lane.queue[actor.checkoutSlot - 1] : undefined;
+      const waitingForAheadToPass =
+        aheadInQueue !== undefined &&
+        aheadInQueue.checkoutPhase !== 'paying' &&
+        aheadInQueue.position.z < slotZ + 0.6;
+
+      if (actor.position.z < 14.35) {
+        const doorX = lane.id === 1 ? 16.8 : 25.0;
+        if (actor.position.x < 16.2 || actor.position.x > 25.8 || Math.abs(slotX - doorX) > 1.2) {
+          navX = doorX;
+          navZ = 14.8;
+        }
+      } else if (actor.position.z > 19.6 && Math.abs(actor.position.x - 21.0) > 1.8) {
+        // On the exit side of checkout counters: step into the open central promenade (x=21) first
+        navX = 21.0;
+        navZ = 20.6;
+      } else if (actor.position.z > 19.6) {
+        // Walk north up the central promenade before entering the customer aisle from the store side
+        navX = 21.0;
+        navZ = 15.4;
+      } else if (
+        actor.position.x > lane.counterX - 0.3 &&
+        actor.position.z > 15.8
+      ) {
+        // South/east of the checkout counter: step north to the open corridor (z=14.8) first
+        navX = actor.position.x;
+        navZ = 14.8;
+      } else if (Math.abs(actor.position.x - lane.laneX) > 0.35) {
+        // Move horizontally along the open north checkout corridor (z=14.8) to align cleanly with laneX
+        navX = lane.laneX;
+        navZ = 14.8;
+      } else if (waitingForAheadToPass) {
+        // Hold briefly in the north staging area until the shopper ahead moves into the aisle
+        navX = lane.laneX;
+        navZ = Math.min(slotZ - 1.1, 14.8);
+      }
+
+      this.steerMoveActor(actor, navX, navZ, dt, playerPos, playerFloor, employeeNpcs, 1.45, dialogueClearance);
       return;
     }
 
@@ -1189,7 +1233,7 @@ export class CustomerAISystem {
         for (let i = 0; i < lane.queue.length; i++) {
           const waiting = lane.queue[i];
           waiting.checkoutSlot = i;
-          waiting.checkoutPhase = i === 0 ? 'approach_lane' : 'queuing';
+          waiting.checkoutPhase = 'approach_lane';
         }
 
         this.parkingExitCount++;
