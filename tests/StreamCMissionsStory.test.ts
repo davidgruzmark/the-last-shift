@@ -168,18 +168,12 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       expect(autoWashEmitted).toBe(false);
       bus.emit('restroom:stallExited', {});
 
-      // Stall usage immediately triggers auto hand-wash event and Russian cleaner line
+      // Stall usage triggers the post-exit hand-wash objective.
       expect(autoWashEmitted).toBe(true);
-      expect(dialogue.isActive()).toBe(true);
-      expect(dialogue.getCurrentLine()?.textKey).toBe('restroom.cleaner.moscow');
-
-      i18n.setLanguage('he');
-      expect(dialogue.getCurrentLine()?.text).toBe('או, אינטליגנט ממוסקבה!');
-      i18n.setLanguage('en');
-
-      while (dialogue.isActive()) dialogue.advance();
+      expect(mm.getActiveObjective()?.id).toBe('m10-wash-hands');
 
       // Mission completes cleanly into completed_screen
+      bus.emit('restroom:postExitFresheningComplete', {});
       expect(mm.getStatus()).toBe('completed_screen');
       expect(mm.hasCompletedMission('mission-10')).toBe(true);
 
@@ -203,10 +197,7 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       bus.emit('restroom:stallExited', {});
 
       expect(autoWashEmitted).toBe(true);
-      expect(dialogue.isActive()).toBe(true);
-      expect(dialogue.getCurrentLine()?.textKey).toBe('restroom.cleaner.moscow');
-
-      while (dialogue.isActive()) dialogue.advance();
+      bus.emit('restroom:postExitFresheningComplete', {});
       expect(mm.getStatus()).toBe('completed_screen');
     });
 
@@ -243,9 +234,7 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       expect(mm.getActiveObjective()?.id).toBe('m10-use-stall');
       bus.emit('restroom:stallExited', {});
       expect(autoWashEmitted).toBe(true);
-      expect(dialogue.isActive()).toBe(true);
-      expect(dialogue.getCurrentLine()?.textKey).toBe('restroom.cleaner.moscow');
-      while (dialogue.isActive()) dialogue.advance();
+      bus.emit('restroom:postExitFresheningComplete', {});
       expect(mm.getStatus()).toBe('completed_screen');
     });
   });

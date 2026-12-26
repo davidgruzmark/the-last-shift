@@ -98,6 +98,16 @@ export class MissionManager {
         this.getActiveObjective()?.id === 'm10-use-stall'
       ) {
         this.completeCurrentObjective();
+        this.eventBus.emit('restroom:autoWashHands', {});
+      }
+    });
+    this.eventBus.on('restroom:postExitFresheningComplete', () => {
+      if (
+        this.status === 'active' &&
+        this.getActiveMission()?.id === 'mission-10' &&
+        this.getActiveObjective()?.id === 'm10-wash-hands'
+      ) {
+        this.completeCurrentObjective();
       }
     });
   }
@@ -1193,8 +1203,6 @@ export class MissionManager {
     }
 
     if (obj.id === 'm10-wash-hands') {
-      this.eventBus.emit('restroom:autoWashHands', {});
-      this.completeCurrentObjective();
       return;
     }
 

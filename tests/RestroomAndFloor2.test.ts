@@ -200,7 +200,7 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
 
     expect(interactions.interact()).toBe(true);
     expect(dialogue.isActive()).toBe(true);
-    expect(dialogue.getCurrentLine()?.text).toBe('Quick freshen up. Still looking sharp.');
+    expect(dialogue.getCurrentLine()?.text).toBe('Quick freshen up, still looking sharp.');
     dialogue.close();
 
     // 2. Kfir enters through the closed door and waits inside while the door stays shut.
@@ -254,29 +254,31 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     expect(usableDoor.rotation.y).toBe(0);
     expect(stallExitedEvents).toBe(1);
 
-    // Move to the sink after the scripted exit to trigger the preserved cleaner exchange.
-    playerPosition.copy(inFrontOfSink);
-    easterEgg.update(playerPosition, 2);
-
-    // Trigger in English
-    interactions.update(0.25, inFrontOfSink, Math.PI, true, undefined, f2FloorState);
-    expect(interactions.getActiveTarget()?.id).toBe('restroom-sink-mirror');
-    expect(interactions.interact()).toBe(true);
+    // The exit automatically walks Kfir to the sink, washes for two seconds,
+    // then starts the mirror exchange without another interaction.
+    for (let i = 0; i < 100 && !dialogue.isActive(); i++) {
+      easterEgg.update(playerPosition, 2, 0.05);
+    }
+    expect(easterEgg.isPostExitSequenceActive()).toBe(true);
+    expect(playerPosition.x).toBeCloseTo(38.4, 2);
+    expect(playerPosition.z).toBeCloseTo(15.15, 2);
+    expect(dialogue.getCurrentLine()?.text).toBe('Quick freshen up, still looking sharp.');
+    dialogue.advance();
     expect(dialogue.getCurrentLine()?.speaker).toBe('CLEANER');
-    expect(dialogue.getCurrentLine()?.text).toBe('Oh, an intellectual from Moscow!');
+    expect(dialogue.getCurrentLine()?.text).toBe('Oh! An intellectual from Moscow!');
 
     // Live switch to Hebrew updates the line to exact Hebrew text
     i18n.setLanguage('he');
     expect(dialogue.getCurrentLine()?.speaker).toBe('מנקה');
-    expect(dialogue.getCurrentLine()?.text).toBe('או, אינטליגנט ממוסקבה!');
-    dialogue.close();
+    expect(dialogue.getCurrentLine()?.text).toBe('או! אינטליגנט ממוסקבה!');
+    dialogue.advance();
 
     // 4. Flag resets after triggering; using the sink again without re-entering stall gives casual line
     expect(easterEgg.hasExitedStall()).toBe(false);
     interactions.update(0.25, inFrontOfSink, Math.PI, true, undefined, f2FloorState);
     expect(interactions.getActiveTarget()?.getPromptText()).toBe('שטוף ידיים / הבט במראה');
     expect(interactions.interact()).toBe(true);
-    expect(dialogue.getCurrentLine()?.text).toBe('התרעננות קצרה. עדיין נראה חד.');
+    expect(dialogue.getCurrentLine()?.text).toBe('התרעננות קצרה, עדיין נראה חד');
     dialogue.close();
 
     // 5. Re-entering & exiting the stall re-arms the Easter egg

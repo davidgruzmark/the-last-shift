@@ -144,6 +144,7 @@ export interface GameEvents {
   'restroom:stallClosed': Record<string, never>;
   'restroom:stallExited': Record<string, never>;
   'restroom:autoWashHands': Record<string, never>;
+  'restroom:postExitFresheningComplete': Record<string, never>;
 }
 
 type Listener<T> = (payload: T) => void;

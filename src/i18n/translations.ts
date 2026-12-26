@@ -715,9 +715,9 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     "prompt.sitChair": "Sit on chair",
     "npc.RussianCleaner": "Cleaner",
     "speaker.RUSSIAN CLEANER": "CLEANER",
-    "restroom.cleaner.moscow": "Oh, an intellectual from Moscow!",
+    "restroom.cleaner.moscow": "Oh! An intellectual from Moscow!",
     "restroom.cleaner.ambient": "Watch the floor, I just mopped! And don't forget to wash your hands.",
-    "restroom.kfir.freshenUp": "Quick freshen up. Still looking sharp.",
+    "restroom.kfir.freshenUp": "Quick freshen up, still looking sharp.",
   },
   he: {
     "hud.badge": "אבטחת איקאה",
@@ -1433,8 +1433,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     "prompt.sitChair": "שב על הכיסא",
     "npc.RussianCleaner": "מנקה",
     "speaker.RUSSIAN CLEANER": "מנקה",
-    "restroom.cleaner.moscow": "או, אינטליגנט ממוסקבה!",
+    "restroom.cleaner.moscow": "או! אינטליגנט ממוסקבה!",
     "restroom.cleaner.ambient": "זהירות על הרצפה, הרגע שטפתי! ואל תשכח לשטוף ידיים.",
-    "restroom.kfir.freshenUp": "התרעננות קצרה. עדיין נראה חד.",
+    "restroom.kfir.freshenUp": "התרעננות קצרה, עדיין נראה חד",
   },
 };
