@@ -53,6 +53,8 @@ export interface RestroomEasterEgg {
   isDoorClosed(): boolean;
   /** Starts the entry or exit sequence from the current closed/occupied state. */
   toggleDoor(): boolean;
+  /** Starts an exit immediately when Kfir is occupied in the stall. */
+  requestExit(): boolean;
   /** Returns true while the stall entering cinematic or exterior holding camera is active. */
   isStallCameraActive(): boolean;
   /** Returns the active camera pose while inside the stall. */
@@ -717,6 +719,11 @@ export function setupRestroomInteractions(
     }
     return false;
   };
+  const requestExit = (): boolean => {
+    if (state !== 'occupied') return false;
+    beginSequence('exiting', lastPlayerPosition);
+    return true;
+  };
 
   const stallDoorInteractable: Interactable = {
     id: 'restroom-usable-stall-door',
@@ -797,9 +804,25 @@ export function setupRestroomInteractions(
   interactions.register(cleanerInteractable);
   interactions.register(stallDoorInteractable);
 
+  const restroomUnsubscribers: Array<() => void> = [];
+  if (eventBus) {
+    const exitFromStall = (): void => {
+      if (state === 'occupied') requestExit();
+    };
+    restroomUnsubscribers.push(eventBus.on('input:interact', exitFromStall));
+    restroomUnsubscribers.push(
+      eventBus.on('input:cancel', exitFromStall),
+    );
+    restroomUnsubscribers.push(
+      eventBus.on('input:steakKey', ({ code }) => {
+        if (code === 'Space') exitFromStall();
+      }),
+    );
+  }
+
   return {
     update(playerPos: THREE.Vector3, playerFloor: number, dt = 0.016): void {
-      if (state === 'closed' || playerFloor !== 2) {
+      if (state === 'closed' || (playerFloor !== 2 && state === 'entering')) {
         lastPlayerPosition.copy(playerPos);
         return;
       }
@@ -896,6 +919,7 @@ export function setupRestroomInteractions(
     getPlayerMotionSpeed: () => playerMotionSpeed,
     getPlayerFacingYaw: () => playerFacingYaw,
     toggleDoor,
+    requestExit,
     isStallCameraActive: () => state !== 'closed',
     isStallCameraReturning: () => state === 'exiting' && phase === 'return',
     getStallCameraPose: () => {
@@ -908,6 +932,7 @@ export function setupRestroomInteractions(
     cleanerInteractable,
     stallDoorInteractable,
     dispose(): void {
+      for (const unsubscribe of restroomUnsubscribers) unsubscribe();
       interactions.unregister(sinkInteractable.id);
       interactions.unregister(cleanerInteractable.id);
       interactions.unregister(stallDoorInteractable.id);

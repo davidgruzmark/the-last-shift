@@ -236,8 +236,9 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
       .toBeGreaterThan(0);
     expect(easterEgg.stallDoorInteractable?.getPromptText()).toBe('[E] Exit stall');
 
-    // 3. E starts a smooth exit, recloses the door, and emits the mission event once.
-    easterEgg.stallDoorInteractable?.onInteract();
+    // 3. The input:interact (E) EventBus flow starts a smooth exit even if distance
+    // or normal interaction gating would not expose the stall target.
+    bus.emit('input:interact', {});
     expect(easterEgg.getStallState()).toBe('exiting');
     expect(easterEgg.isDoorClosed()).toBe(false);
     let cameraReturned = false;
