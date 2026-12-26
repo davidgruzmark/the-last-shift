@@ -374,6 +374,31 @@ export function buildResidentialDistrict(
     RESIDENTIAL_SURFACE,
     0,
   );
+  // Visual road extensions past west/east boundary so residential traffic enters/exits smoothly into the horizon
+  addVisualBox(
+    group,
+    'residential-street-ext-w',
+    DISTRICT.minX - 2.4,
+    -0.02,
+    (DISTRICT.streetMinZ + DISTRICT.streetMaxZ) / 2,
+    7.2,
+    0.04,
+    DISTRICT.streetMaxZ - DISTRICT.streetMinZ,
+    roadMat,
+    false,
+  );
+  addVisualBox(
+    group,
+    'residential-street-ext-e',
+    DISTRICT.maxX + 2.4,
+    -0.02,
+    (DISTRICT.streetMinZ + DISTRICT.streetMaxZ) / 2,
+    7.2,
+    0.04,
+    DISTRICT.streetMaxZ - DISTRICT.streetMinZ,
+    roadMat,
+    false,
+  );
   addGroundSlab(
     group,
     collision,
@@ -473,30 +498,22 @@ export function buildResidentialDistrict(
 
   const boundH = 3;
   const boundY = 1.5;
-  addBox(
-    group,
-    collision,
-    'district-bound-w',
-    DISTRICT.minX - 0.25,
-    boundY,
-    (DISTRICT.minZ + DISTRICT.maxZ) / 2,
-    0.5,
-    boundH,
-    DISTRICT.maxZ - DISTRICT.minZ,
-    palette.metalDark,
-  );
-  addBox(
-    group,
-    collision,
-    'district-bound-e',
-    DISTRICT.maxX + 0.25,
-    boundY,
-    (DISTRICT.minZ + DISTRICT.maxZ) / 2,
-    0.5,
-    boundH,
-    DISTRICT.maxZ - DISTRICT.minZ,
-    palette.metalDark,
-  );
+  // Leave visual road openings on west/east district walls at z [streetMinZ..streetMaxZ] while keeping solid collision
+  const nWallD = DISTRICT.streetMinZ - DISTRICT.minZ;
+  const sWallD = DISTRICT.maxZ - DISTRICT.streetMaxZ;
+  [
+    { id: 'district-bound-w', x: DISTRICT.minX - 0.25 },
+    { id: 'district-bound-e', x: DISTRICT.maxX + 0.25 },
+  ].forEach((edge) => {
+    addVisualBox(group, `${edge.id}-n`, edge.x, boundY, DISTRICT.minZ + nWallD / 2, 0.5, boundH, nWallD, palette.metalDark);
+    addVisualBox(group, `${edge.id}-s`, edge.x, boundY, DISTRICT.streetMaxZ + sWallD / 2, 0.5, boundH, sWallD, palette.metalDark);
+    collision.addBox(
+      edge.id,
+      new THREE.Vector3(edge.x - 0.25, 0, DISTRICT.minZ),
+      new THREE.Vector3(edge.x + 0.25, boundH, DISTRICT.maxZ),
+      true,
+    );
+  });
   addBox(
     group,
     collision,

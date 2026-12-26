@@ -608,7 +608,8 @@ function buildWarehouse(
     castShadow: false,
     surfaceMeta: { floor: 1, zoneId: 'Warehouse' },
   });
-  addBox(group, collision, 'wh-ceiling', cx, height + 0.5, cz, w, 1.0, d, palette.ceiling, {
+  // Inset south edge by 0.06m (z = -14.06) so warehouse ceiling never z-fights through the Floor 2 north / Restaurant wall
+  addBox(group, collision, 'wh-ceiling', cx, height + 0.5, cz - 0.03, w, 1.0, d - 0.06, palette.ceiling, {
     castShadow: false,
     receiveShadow: false,
   });
@@ -1051,9 +1052,9 @@ function buildParkingLot(
   lineMesh.instanceMatrix.needsUpdate = true;
   group.add(lineMesh);
 
-  // Connected 2-Lane Access Road Loop (South boulevard z [62..72] spanning full frontage x [-17.5..77.5], West lane x [-16..-9], East lane x [47..54])
+  // Connected 2-Lane Access Road Loop (South boulevard z [62..72] extending cleanly past lot ends x [-34..94] into horizon, West lane x [-16..-9], East lane x [47..54])
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.88, flatShading: true });
-  const southRoad = new THREE.Mesh(new THREE.BoxGeometry(95, 0.014, 10), roadMat);
+  const southRoad = new THREE.Mesh(new THREE.BoxGeometry(128, 0.014, 10), roadMat);
   southRoad.position.set(30, 0.008, 67.0);
   southRoad.receiveShadow = true;
   const westRoad = new THREE.Mesh(new THREE.BoxGeometry(7, 0.014, 42), roadMat);
@@ -1066,9 +1067,9 @@ function buildParkingLot(
 
   // Dashed yellow centerline markings along 2-lane loop (InstancedMesh)
   const dashGeoX = new THREE.BoxGeometry(2.6, 0.02, 0.18);
-  const southDashes = new THREE.InstancedMesh(dashGeoX, palette.ikeaYellow, 16);
-  for (let i = 0; i < 16; i++) {
-    dummy.position.set(-15 + i * 6.0, 0.02, 67.0);
+  const southDashes = new THREE.InstancedMesh(dashGeoX, palette.ikeaYellow, 22);
+  for (let i = 0; i < 22; i++) {
+    dummy.position.set(-31 + i * 6.0, 0.02, 67.0);
     dummy.scale.set(1, 1, 1);
     dummy.rotation.set(0, 0, 0);
     dummy.updateMatrix();
@@ -1221,10 +1222,33 @@ function buildParkingLot(
     0.5,
     palette.metalDark,
   );
-  addBox(group, collision, 'parking-bound-w', minX - 0.25, 1.5, cz, 0.5, 3, d, palette.metalDark);
-  addBox(group, collision, 'parking-bound-e', maxX + 0.25, 1.5, cz, 0.5, 3, d, palette.metalDark);
-  // North boundary wings outside store building (keep x [45.0..51.4] open for Exterior Emergency Stairwell apron)
-  addBox(group, collision, 'parking-bound-nw', -5.5, 1.5, minZ - 0.25, 25, 3, 0.5, palette.grass);
+  // Keep full player/vehicle collision walls on West/East edges while leaving visual boulevard opening (z in [61.8..72.2])
+  // so passing boulevard traffic drives smoothly into the horizon instead of emerging out of solid black walls.
+  const lotWallNorthLen = 61.8 - minZ; // 37.8m (z [24..61.8])
+  const lotWallNorthCz = minZ + lotWallNorthLen / 2;
+  const lotWallSouthLen = maxZ - 72.2; // 1.8m (z [72.2..74])
+  const lotWallSouthCz = 72.2 + lotWallSouthLen / 2;
+  [
+    { id: 'parking-bound-w', x: minX - 0.25 },
+    { id: 'parking-bound-e', x: maxX + 0.25 },
+  ].forEach((edge) => {
+    const northVis = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3, lotWallNorthLen), palette.metalDark);
+    northVis.position.set(edge.x, 1.5, lotWallNorthCz);
+    northVis.castShadow = true;
+    northVis.receiveShadow = true;
+    const southVis = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3, lotWallSouthLen), palette.metalDark);
+    southVis.position.set(edge.x, 1.5, lotWallSouthCz);
+    southVis.receiveShadow = true;
+    group.add(northVis, southVis);
+    collision.addBox(
+      edge.id,
+      new THREE.Vector3(edge.x - 0.25, 0, minZ),
+      new THREE.Vector3(edge.x + 0.25, 3, maxZ),
+      true,
+    );
+  });
+  // North boundary wings outside store building (stop west wing at x=6.68 so it never z-fights with chk-wall-west; keep x [45.0..51.4] open for Exterior Emergency Stairwell apron)
+  addBox(group, collision, 'parking-bound-nw', -5.66, 1.5, minZ - 0.25, 24.68, 3, 0.5, palette.grass);
   addBox(group, collision, 'parking-bound-ne', 64.7, 1.5, minZ - 0.25, 26.6, 3, 0.5, palette.grass);
 
   root.add(group);

@@ -11,12 +11,27 @@ export type TrafficLaneId =
   | 'connector_northbound'
   | 'parking_lot';
 
-interface Waypoint {
+interface ControlPoint {
   x: number;
   z: number;
-  targetYaw?: number;
-  reverse?: boolean;
+  fillet?: number;
   speedLimit?: number;
+}
+
+interface PathSample {
+  x: number;
+  z: number;
+  s: number;
+  yaw: number;
+  curvature: number;
+  speedLimit: number;
+}
+
+interface PathStage {
+  samples: PathSample[];
+  totalLength: number;
+  reverse: boolean;
+  pauseAfterSec: number;
 }
 
 interface MaterialFadeEntry {
@@ -24,6 +39,7 @@ interface MaterialFadeEntry {
   baseOpacity: number;
   baseTransparent: boolean;
   baseDepthWrite: boolean;
+  isBeam: boolean;
 }
 
 interface TrafficCar {
@@ -38,13 +54,17 @@ interface TrafficCar {
   z: number;
   yaw: number;
   dir: 1 | -1;
-  speed: number;
+  targetSpeed: number;
+  currentSpeed: number;
+  steerAngle: number;
   active: boolean;
   respawnIn: number;
   parkTimer: number;
+  shiftPauseTimer: number;
   assignedSpotId: string | null;
-  waypoints: Waypoint[];
-  waypointIndex: number;
+  stages: PathStage[];
+  stageIndex: number;
+  stageDist: number;
   currentOpacity: number;
 }
 
@@ -54,6 +74,7 @@ interface ParkingSpot {
   readonly z: number;
   readonly yaw: number;
   readonly drivewayX: number;
+  readonly reverseExitX: number;
   occupiedBy: string | null;
 }
 
@@ -68,52 +89,281 @@ export interface TrafficCarStateSnapshot {
 }
 
 const HALF_EXTENTS = new THREE.Vector3(0.9, 0.78, 2.07);
+const WHEEL_RADIUS = 0.33;
+const WHEELBASE = 2.56;
 const POOL_SIZE = 8;
 const HIDDEN_Y = -40;
 
 // Main East-West Boulevard (z = 62..72, yellow centerline at z = 67.0)
+// Visual asphalt extends cleanly from x = -34..94; cars are 100% opaque across [-20..80]
+// and fade smoothly ONLY far past the parking lot edges ([-30..-20] and [80..90]).
 export const BOULEVARD_CENTERLINE_Z = 67.0;
 export const BOULEVARD_WESTBOUND_Z = 64.5; // North side of centerline, heading -X (yaw = -PI/2)
 export const BOULEVARD_EASTBOUND_Z = 69.5; // South side of centerline, heading +X (yaw = +PI/2)
-export const BOULEVARD_MIN_X = -16.8;
-export const BOULEVARD_MAX_X = 76.8;
-export const BOULEVARD_FADE_MARGIN = 6.8; // Fades ONLY in [-16.8..-10.0] and [70.0..76.8]; 100% opaque in [-10..70]
+export const BOULEVARD_MIN_X = -30.0;
+export const BOULEVARD_MAX_X = 90.0;
+export const BOULEVARD_FADE_MARGIN = 10.0;
 
 // North-South Connector Road (x = 45..56, yellow centerline at x = 50.5, z = 74..90.4)
-const CONNECTOR_SOUTHBOUND_X = 46.55; // West side of centerline, heading +Z (yaw = 0)
-const CONNECTOR_NORTHBOUND_X = 54.45; // East side of centerline, heading -Z (yaw = PI)
+const CONNECTOR_SOUTHBOUND_X = 47.75; // Centered in West lane [45.0..50.5], heading +Z (yaw = 0)
+const CONNECTOR_NORTHBOUND_X = 53.25; // Centered in East lane [50.5..56.0], heading -Z (yaw = PI)
 
-// Residential Street at south end of connector (z = 90.4..96.6, x = 27.2..74.8)
-const RESIDENTIAL_WESTBOUND_Z = 92.2;
-const RESIDENTIAL_EASTBOUND_Z = 94.8;
-const RESIDENTIAL_MIN_X = 27.8;
-const RESIDENTIAL_MAX_X = 74.2;
+// Residential Street at south end of connector (z = 90.4..96.6, centerline z = 93.5)
+const RESIDENTIAL_WESTBOUND_Z = 91.95;
+const RESIDENTIAL_EASTBOUND_Z = 95.05;
+const RESIDENTIAL_MIN_X = 20.5;
+const RESIDENTIAL_MAX_X = 81.5;
 const RESIDENTIAL_FADE_MARGIN = 5.5;
 
-const LOT_AISLE_Z = 59.5;
-const LOT_UPPER_AISLE_Z = 48.0;
+const LOT_SOUTH_AISLE_Z = 59.35;
+
+function normalizeAngle(angle: number): number {
+  let a = angle % (Math.PI * 2);
+  if (a > Math.PI) a -= Math.PI * 2;
+  if (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function lerpAngle(from: number, to: number, t: number): number {
+  return normalizeAngle(from + normalizeAngle(to - from) * Math.min(1, Math.max(0, t)));
+}
+
+/**
+ * Builds a C1-smooth, arc-length-sampled path from polyline control points by replacing
+ * every interior corner with a quadratic Bézier fillet curve.
+ * Cars moving along this path always face the exact curve tangent (zero sideways crab-walking).
+ */
+function buildSmoothStage(
+  controlPoints: readonly ControlPoint[],
+  defaultSpeed: number,
+  reverse = false,
+  pauseAfterSec = 0,
+): PathStage {
+  const dense: Array<{ x: number; z: number; speedLimit: number }> = [];
+  const n = controlPoints.length;
+  if (n < 2) {
+    const p = controlPoints[0] ?? { x: 0, z: 0 };
+    return {
+      samples: [{ x: p.x, z: p.z, s: 0, yaw: 0, curvature: 0, speedLimit: defaultSpeed }],
+      totalLength: 0,
+      reverse,
+      pauseAfterSec,
+    };
+  }
+
+  const pushPoint = (x: number, z: number, speedLimit: number): void => {
+    const last = dense[dense.length - 1];
+    if (last && Math.hypot(x - last.x, z - last.z) < 0.05) return;
+    dense.push({ x, z, speedLimit });
+  };
+
+  const sampleLine = (
+    ax: number,
+    az: number,
+    bx: number,
+    bz: number,
+    speedA: number,
+    speedB: number,
+  ): void => {
+    const len = Math.hypot(bx - ax, bz - az);
+    const steps = Math.max(1, Math.ceil(len / 0.45));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      pushPoint(ax + (bx - ax) * t, az + (bz - az) * t, speedA + (speedB - speedA) * t);
+    }
+  };
+
+  // Precompute entry/exit fillet points at every interior vertex
+  const cornerStart: Array<{ x: number; z: number }> = [];
+  const cornerEnd: Array<{ x: number; z: number }> = [];
+
+  for (let i = 1; i < n - 1; i++) {
+    const prev = controlPoints[i - 1];
+    const curr = controlPoints[i];
+    const next = controlPoints[i + 1];
+
+    const v1x = prev.x - curr.x;
+    const v1z = prev.z - curr.z;
+    const len1 = Math.hypot(v1x, v1z);
+
+    const v2x = next.x - curr.x;
+    const v2z = next.z - curr.z;
+    const len2 = Math.hypot(v2x, v2z);
+
+    const reqFillet = curr.fillet ?? 3.0;
+    const maxFillet = Math.min(len1 * 0.46, len2 * 0.46, reqFillet);
+
+    if (len1 > 0.1 && len2 > 0.1 && maxFillet > 0.15) {
+      cornerStart[i] = {
+        x: curr.x + (v1x / len1) * maxFillet,
+        z: curr.z + (v1z / len1) * maxFillet,
+      };
+      cornerEnd[i] = {
+        x: curr.x + (v2x / len2) * maxFillet,
+        z: curr.z + (v2z / len2) * maxFillet,
+      };
+    } else {
+      cornerStart[i] = { x: curr.x, z: curr.z };
+      cornerEnd[i] = { x: curr.x, z: curr.z };
+    }
+  }
+
+  let curX = controlPoints[0].x;
+  let curZ = controlPoints[0].z;
+  let curSpeed = controlPoints[0].speedLimit ?? defaultSpeed;
+
+  for (let i = 1; i < n - 1; i++) {
+    const curr = controlPoints[i];
+    const cStart = cornerStart[i];
+    const cEnd = cornerEnd[i];
+    const cornerSpeed = curr.speedLimit ?? defaultSpeed;
+
+    sampleLine(curX, curZ, cStart.x, cStart.z, curSpeed, cornerSpeed);
+
+    // Sample quadratic Bézier (cStart -> curr -> cEnd)
+    const arcChord =
+      Math.hypot(curr.x - cStart.x, curr.z - cStart.z) +
+      Math.hypot(cEnd.x - curr.x, cEnd.z - curr.z);
+    const arcSteps = Math.max(4, Math.ceil(arcChord / 0.35));
+    for (let k = 1; k <= arcSteps; k++) {
+      const t = k / arcSteps;
+      const omt = 1 - t;
+      const bx = omt * omt * cStart.x + 2 * omt * t * curr.x + t * t * cEnd.x;
+      const bz = omt * omt * cStart.z + 2 * omt * t * curr.z + t * t * cEnd.z;
+      pushPoint(bx, bz, cornerSpeed);
+    }
+
+    curX = cEnd.x;
+    curZ = cEnd.z;
+    curSpeed = cornerSpeed;
+  }
+
+  const endPt = controlPoints[n - 1];
+  sampleLine(curX, curZ, endPt.x, endPt.z, curSpeed, endPt.speedLimit ?? defaultSpeed);
+
+  // Compute cumulative arc length, exact tangent yaw, and curvature-aware speed limit
+  const samples: PathSample[] = [];
+  let accumS = 0;
+
+  for (let i = 0; i < dense.length; i++) {
+    const p = dense[i];
+    if (i > 0) {
+      accumS += Math.hypot(p.x - dense[i - 1].x, p.z - dense[i - 1].z);
+    }
+    const prev = dense[Math.max(0, i - 1)];
+    const next = dense[Math.min(dense.length - 1, i + 1)];
+    const dx = next.x - prev.x;
+    const dz = next.z - prev.z;
+    const travelYaw = Math.hypot(dx, dz) > 1e-5 ? Math.atan2(dx, dz) : 0;
+    const yaw = normalizeAngle(reverse ? travelYaw + Math.PI : travelYaw);
+
+    samples.push({
+      x: p.x,
+      z: p.z,
+      s: accumS,
+      yaw,
+      curvature: 0,
+      speedLimit: p.speedLimit,
+    });
+  }
+
+  for (let i = 0; i < samples.length; i++) {
+    const prev = samples[Math.max(0, i - 1)];
+    const next = samples[Math.min(samples.length - 1, i + 1)];
+    const ds = Math.max(0.05, next.s - prev.s);
+    const dYaw = normalizeAngle(next.yaw - prev.yaw);
+    const curvature = dYaw / ds;
+    samples[i].curvature = curvature;
+
+    // Naturally slow through tight curves so turning cars feel weighty and grounded
+    const absCurv = Math.abs(curvature);
+    if (absCurv > 0.04) {
+      const curveCap = Math.max(reverse ? 1.8 : 2.6, 2.5 / Math.sqrt(absCurv));
+      samples[i].speedLimit = Math.min(samples[i].speedLimit, curveCap);
+    }
+  }
+
+  return {
+    samples,
+    totalLength: accumS,
+    reverse,
+    pauseAfterSec,
+  };
+}
+
+function sampleStageAt(
+  stage: PathStage,
+  dist: number,
+): { x: number; z: number; yaw: number; curvature: number; speedLimit: number } {
+  const { samples } = stage;
+  if (samples.length === 1 || dist <= 0) {
+    const s0 = samples[0];
+    return {
+      x: s0.x,
+      z: s0.z,
+      yaw: s0.yaw,
+      curvature: s0.curvature,
+      speedLimit: s0.speedLimit,
+    };
+  }
+  if (dist >= stage.totalLength) {
+    const last = samples[samples.length - 1];
+    return {
+      x: last.x,
+      z: last.z,
+      yaw: last.yaw,
+      curvature: 0,
+      speedLimit: last.speedLimit,
+    };
+  }
+
+  // Binary search for segment containing dist
+  let lo = 0;
+  let hi = samples.length - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (samples[mid].s <= dist) lo = mid;
+    else hi = mid;
+  }
+
+  const a = samples[lo];
+  const b = samples[hi];
+  const segLen = Math.max(1e-5, b.s - a.s);
+  const t = (dist - a.s) / segLen;
+  return {
+    x: a.x + (b.x - a.x) * t,
+    z: a.z + (b.z - a.z) * t,
+    yaw: lerpAngle(a.yaw, b.yaw, t),
+    curvature: a.curvature + (b.curvature - a.curvature) * t,
+    speedLimit: a.speedLimit + (b.speedLimit - a.speedLimit) * t,
+  };
+}
 
 /**
  * Realistic two-way road & parking lot traffic system:
- * - Two-way Eastbound (+X, z=69.5) and Westbound (-X, z=64.5) traffic on the main boulevard
- *   on their proper sides of the yellow centerline (z=67.0), facing travel direction.
- * - Connector traffic links the boulevard with Residential Street without ever fading mid-road.
- * - Arriving and leaving parking-lot cars smoothly turn left or right onto/off the main road
- *   at an unhurried pace through the open driveways.
- * - Cars stay 100% opaque everywhere near the parking lot / player area and ONLY fade smoothly
- *   near the far horizon ends of the roads, preserving subtle headlight cones without artifacts.
+ * - Cars follow smooth arc-length Bézier-filleted curves so forward heading always matches travel
+ *   direction (zero sideways crab-walking, zero 180-degree snaps).
+ * - Two-way Eastbound (+X, z=69.5) and Westbound (-X, z=64.5) boulevard lanes on proper sides
+ *   of the yellow centerline (z=67.0), plus centered two-way Connector and Residential Street lanes.
+ * - Arriving and leaving parking-lot cars use clean Row C bay centers via open driveways with
+ *   realistic two-stage reverse-out + forward-merge maneuvers and cross-traffic yielding.
+ * - Spinning wheels, steered front wheels, dynamic brake lights, night-only subtle headlight beams,
+ *   and horizon-only fading far beyond the parking lot edges.
  */
 export class RoadTrafficSystem {
   readonly group = new THREE.Group();
   private readonly cars: TrafficCar[] = [];
   private readonly collision: CollisionManager;
   private readonly palette: MaterialPalette;
-  private spawnCooldown = 1.4;
+  private spawnCooldown = 1.6;
+  private nightFactor = 0;
 
+  // All spots sit DEAD CENTER inside Row C painted parking bays (lines at 4,8,12,30,34,38,42),
+  // facing nose-in North (yaw = PI), clear of all static cars, lamps, barriers, and suspects.
   private readonly parkingSpots: ParkingSpot[] = [
-    { id: 'spot-1', x: 22.0, z: 33.5, yaw: 0, drivewayX: 10.0, occupiedBy: null },
-    { id: 'spot-2', x: 30.0, z: 55.0, yaw: Math.PI, drivewayX: 33.0, occupiedBy: null },
-    { id: 'spot-3', x: 38.0, z: 55.0, yaw: 0, drivewayX: 33.0, occupiedBy: null },
+    { id: 'spot-1', x: 32.0, z: 54.6, yaw: Math.PI, drivewayX: 32.75, reverseExitX: 28.4, occupiedBy: null },
+    { id: 'spot-2', x: 40.0, z: 54.6, yaw: Math.PI, drivewayX: 32.75, reverseExitX: 43.6, occupiedBy: null },
+    { id: 'spot-3', x: 10.0, z: 54.6, yaw: Math.PI, drivewayX: 10.5, reverseExitX: 6.4, occupiedBy: null },
   ];
 
   constructor(palette: MaterialPalette, collision: CollisionManager) {
@@ -125,15 +375,15 @@ export class RoadTrafficSystem {
       this.cars.push(this.createPooledCar(`traffic-${i}`));
     }
 
-    // Two-way main boulevard traffic (both 100% opaque in the main viewing corridor)
+    // Two-way main boulevard traffic (100% opaque across the entire parking lot viewing corridor)
     this.activateBoulevardCar(this.cars[0], -1, 34.0, 6.0);
     this.activateBoulevardCar(this.cars[1], 1, 18.0, 6.2);
 
-    // Connector road southbound car turning onto residential street (keeps centerline x=50.5 clear)
+    // Connector road southbound car turning onto residential street
     this.activateConnectorCar(this.cars[2], 1, 77.5);
 
-    // Initial parked visitor car in the parking lot
-    this.activateParkedCar(this.cars[3], this.parkingSpots[1]);
+    // Initial parked visitor car centered cleanly inside Row C bay (x=32.0 between lines 30 & 34)
+    this.activateParkedCar(this.cars[3], this.parkingSpots[0]);
   }
 
   getCars(): readonly { id: string; position: THREE.Vector3; moving: boolean }[] {
@@ -160,12 +410,13 @@ export class RoadTrafficSystem {
       }));
   }
 
-  update(dt: number, playerPos: THREE.Vector3): void {
+  update(dt: number, playerPos: THREE.Vector3, nightFactor = 0): void {
     if (dt <= 0) return;
+    this.nightFactor = Math.max(0, Math.min(1, nightFactor));
 
     this.spawnCooldown -= dt;
     if (this.spawnCooldown <= 0) {
-      this.spawnCooldown = 2.4 + Math.random() * 2.8;
+      this.spawnCooldown = 2.6 + Math.random() * 2.8;
       this.trySpawnNextCar();
     }
 
@@ -184,29 +435,33 @@ export class RoadTrafficSystem {
     if (!idle) return;
 
     const openSpot = this.parkingSpots.find((s) => !s.occupiedBy);
-    // ~30% chance to spawn an arriving visitor car if a parking spot is open
-    if (openSpot && Math.random() < 0.3) {
+    const activeLotMovers = this.cars.filter(
+      (c) => c.active && (c.behavior === 'arriving' || c.behavior === 'leaving'),
+    ).length;
+
+    // Unhurried, realistic visitor rate: at most 1 arriving/leaving car at a time so driveways never jam
+    if (openSpot && activeLotMovers === 0 && Math.random() < 0.24) {
       const fromEast = Math.random() < 0.5;
       const startX = fromEast ? BOULEVARD_MAX_X : BOULEVARD_MIN_X;
       const laneZ = fromEast ? BOULEVARD_WESTBOUND_Z : BOULEVARD_EASTBOUND_Z;
-      if (!this.isSpawnAreaBusy(startX, laneZ, 10.0)) {
+      if (!this.isSpawnAreaBusy(startX, laneZ, 12.0)) {
         this.activateArrivingCar(idle, openSpot, fromEast ? -1 : 1);
         return;
       }
     }
 
-    // ~25% chance to spawn connector-to-boulevard / residential-street traffic
-    if (Math.random() < 0.25) {
+    // ~24% chance to spawn connector-to-boulevard / residential-street traffic
+    if (Math.random() < 0.24) {
       const goingSouth = Math.random() < 0.5;
       if (goingSouth) {
         const startX = BOULEVARD_MIN_X;
-        if (!this.isSpawnAreaBusy(startX, BOULEVARD_EASTBOUND_Z, 10.0)) {
+        if (!this.isSpawnAreaBusy(startX, BOULEVARD_EASTBOUND_Z, 12.0)) {
           this.activateConnectorCar(idle, 1);
           return;
         }
       } else {
         const startX = RESIDENTIAL_MAX_X;
-        if (!this.isSpawnAreaBusy(startX, RESIDENTIAL_WESTBOUND_Z, 10.0)) {
+        if (!this.isSpawnAreaBusy(startX, RESIDENTIAL_WESTBOUND_Z, 12.0)) {
           this.activateConnectorCar(idle, -1);
           return;
         }
@@ -224,7 +479,7 @@ export class RoadTrafficSystem {
       eastCount < westCount ? 1 : westCount < eastCount ? -1 : Math.random() < 0.5 ? 1 : -1;
     const startX = dir > 0 ? BOULEVARD_MIN_X : BOULEVARD_MAX_X;
     const laneZ = dir > 0 ? BOULEVARD_EASTBOUND_Z : BOULEVARD_WESTBOUND_Z;
-    if (!this.isSpawnAreaBusy(startX, laneZ, 11.0)) {
+    if (!this.isSpawnAreaBusy(startX, laneZ, 13.0)) {
       this.activateBoulevardCar(idle, dir, startX);
     }
   }
@@ -238,116 +493,199 @@ export class RoadTrafficSystem {
   private updateCarLifecycle(car: TrafficCar, dt: number, playerPos: THREE.Vector3): void {
     switch (car.behavior) {
       case 'through':
-        this.updateThroughCar(car, dt, playerPos);
+        this.updateStagedCar(car, dt, playerPos, () => {
+          this.deactivateCar(car);
+        });
         break;
       case 'arriving':
-        this.updateWaypointCar(car, dt, playerPos, () => {
+        this.updateStagedCar(car, dt, playerPos, () => {
           car.behavior = 'parked';
           car.lane = 'parking_lot';
-          car.parkTimer = 20.0 + Math.random() * 24.0;
+          car.currentSpeed = 0;
+          car.steerAngle = 0;
+          car.parkTimer = 24.0 + Math.random() * 24.0;
+          this.syncWheelAndLightVisuals(car, 0, false, dt);
         });
         break;
       case 'parked':
         this.updateParkedCar(car, dt);
         break;
       case 'leaving':
-        this.updateWaypointCar(car, dt, playerPos, () => {
+        this.updateStagedCar(car, dt, playerPos, () => {
           this.deactivateCar(car);
         });
         break;
     }
   }
 
-  private updateThroughCar(car: TrafficCar, dt: number, playerPos: THREE.Vector3): void {
-    if (car.waypoints.length > 0) {
-      this.updateWaypointCar(car, dt, playerPos, () => {
-        this.deactivateCar(car);
-      });
-      return;
-    }
-
-    // Pure eastbound / westbound boulevard through-car
-    const forwardX = car.dir;
-    const playerAhead = this.isObstacleAhead(car, playerPos.x, playerPos.z, forwardX, 0, 5.2, 2.0);
-    const carAhead = this.cars.some(
-      (other) =>
-        other !== car &&
-        other.active &&
-        this.isObstacleAhead(car, other.x, other.z, forwardX, 0, 7.2, 2.2),
-    );
-    const step = playerAhead || carAhead ? 0 : car.speed * dt;
-    car.x += car.dir * step;
-    car.yaw = car.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-
-    const leftRoad =
-      (car.dir > 0 && car.x > BOULEVARD_MAX_X) || (car.dir < 0 && car.x < BOULEVARD_MIN_X);
-    if (leftRoad) {
-      this.deactivateCar(car);
-      return;
-    }
-
-    this.updateCarTransform(car);
-    this.updateHorizonFade(car);
-  }
-
-  private updateWaypointCar(
+  private updateStagedCar(
     car: TrafficCar,
     dt: number,
     playerPos: THREE.Vector3,
     onComplete: () => void,
   ): void {
-    if (car.waypointIndex >= car.waypoints.length) {
+    if (car.stageIndex >= car.stages.length) {
       onComplete();
       return;
     }
 
-    const target = car.waypoints[car.waypointIndex];
-    const dx = target.x - car.x;
-    const dz = target.z - car.z;
-    const dist = Math.hypot(dx, dz);
-
-    if (dist < 0.55) {
-      if (target.targetYaw !== undefined) {
-        car.yaw = target.targetYaw;
-      }
-      car.waypointIndex++;
-      if (car.waypointIndex >= car.waypoints.length) {
-        onComplete();
-        return;
-      }
-      this.updateCarTransform(car);
+    if (car.shiftPauseTimer > 0) {
+      car.shiftPauseTimer = Math.max(0, car.shiftPauseTimer - dt);
+      car.currentSpeed = 0;
+      this.syncWheelAndLightVisuals(car, 0, true, dt);
       this.updateHorizonFade(car);
       return;
     }
 
-    const dirX = dx / dist;
-    const dirZ = dz / dist;
-    const moveAngle = Math.atan2(dx, dz);
-    const desiredYaw = target.reverse ? moveAngle + Math.PI : moveAngle;
-    car.yaw = this.lerpAngle(car.yaw, desiredYaw, Math.min(1, 5.5 * dt));
+    const stage = car.stages[car.stageIndex];
+    const currentSample = sampleStageAt(stage, car.stageDist);
+    const travelYaw = stage.reverse ? normalizeAngle(currentSample.yaw + Math.PI) : currentSample.yaw;
+    const moveDirX = Math.sin(travelYaw);
+    const moveDirZ = Math.cos(travelYaw);
 
-    const playerNear =
-      this.isObstacleAhead(car, playerPos.x, playerPos.z, dirX, dirZ, 4.6, 2.0) ||
-      Math.hypot(playerPos.x - car.x, playerPos.z - car.z) < 2.8;
-    const carAhead = this.cars.some(
-      (other) =>
-        other !== car &&
-        other.active &&
-        other.behavior !== 'parked' &&
-        this.isObstacleAhead(car, other.x, other.z, dirX, dirZ, 6.2, 2.2),
+    // Check obstacles ahead (player, other traffic cars, and cross-traffic at turns/intersections)
+    const blocked = this.isBlockedAhead(car, stage, moveDirX, moveDirZ, playerPos);
+
+    // Smooth deceleration when approaching the end of a reverse stage or parking spot
+    const remainingDist = Math.max(0, stage.totalLength - car.stageDist);
+    const isFinalStopStage =
+      car.behavior === 'arriving' && car.stageIndex === car.stages.length - 1;
+    const isReverseEnd = stage.reverse || stage.pauseAfterSec > 0;
+    let desiredSpeed = Math.min(car.targetSpeed, currentSample.speedLimit);
+    if ((isFinalStopStage || isReverseEnd) && remainingDist < 3.2) {
+      desiredSpeed = Math.min(desiredSpeed, Math.max(0.75, remainingDist * 0.85));
+    }
+    if (blocked) {
+      desiredSpeed = 0;
+    }
+
+    const accel = desiredSpeed < car.currentSpeed ? 11.5 : 5.5;
+    if (car.currentSpeed < desiredSpeed) {
+      car.currentSpeed = Math.min(desiredSpeed, car.currentSpeed + accel * dt);
+    } else {
+      car.currentSpeed = Math.max(desiredSpeed, car.currentSpeed - accel * dt);
+    }
+
+    const ds = car.currentSpeed * dt;
+    car.stageDist = Math.min(stage.totalLength, car.stageDist + ds);
+
+    const nextSample = sampleStageAt(stage, car.stageDist);
+    car.x = nextSample.x;
+    car.z = nextSample.z;
+    car.yaw = nextSample.yaw;
+
+    // Steer front wheels smoothly to match curve curvature
+    const rawSteer = THREE.MathUtils.clamp(
+      nextSample.curvature * WHEELBASE * (stage.reverse ? -1 : 1),
+      -0.52,
+      0.52,
     );
+    car.steerAngle += (rawSteer - car.steerAngle) * Math.min(1, 10 * dt);
 
-    const effectiveSpeed = playerNear || carAhead ? 0 : Math.min(car.speed, target.speedLimit ?? car.speed);
-    const step = Math.min(dist, effectiveSpeed * dt);
-    car.x += dirX * step;
-    car.z += dirZ * step;
-
+    const signedDs = stage.reverse ? -ds : ds;
+    const braking = blocked || desiredSpeed < car.currentSpeed - 0.6 || car.currentSpeed < 0.2;
     this.updateCarTransform(car);
+    this.syncWheelAndLightVisuals(car, signedDs, braking, dt);
     this.updateHorizonFade(car);
+
+    if (car.stageDist >= stage.totalLength - 0.02) {
+      const pause = stage.pauseAfterSec;
+      car.stageIndex++;
+      car.stageDist = 0;
+      if (car.stageIndex >= car.stages.length) {
+        onComplete();
+      } else if (pause > 0) {
+        car.shiftPauseTimer = pause;
+        car.currentSpeed = 0;
+      }
+    }
   }
 
-  private isObstacleAhead(
+  private isBlockedAhead(
     car: TrafficCar,
+    stage: PathStage,
+    fwdX: number,
+    fwdZ: number,
+    playerPos: THREE.Vector3,
+  ): boolean {
+    // 1. Player clearance check
+    const playerAhead = this.isPointInForwardCorridor(
+      car.x,
+      car.z,
+      playerPos.x,
+      playerPos.z,
+      fwdX,
+      fwdZ,
+      stage.reverse ? 3.8 : 5.6,
+      2.1,
+    );
+    if (playerAhead) return true;
+    if (Math.hypot(playerPos.x - car.x, playerPos.z - car.z) < 2.8) {
+      const rx = playerPos.x - car.x;
+      const rz = playerPos.z - car.z;
+      if (rx * fwdX + rz * fwdZ > 0) return true;
+    }
+
+    // 2. Other traffic cars: forward lane following + hard anti-overlap + intersection yielding
+    const isYieldingManeuver =
+      car.behavior === 'leaving' ||
+      car.behavior === 'arriving' ||
+      car.lane === 'connector_southbound' ||
+      car.lane === 'connector_northbound';
+
+    for (const other of this.cars) {
+      if (other === car || !other.active) continue;
+
+      const rx = other.x - car.x;
+      const rz = other.z - car.z;
+      const dist = Math.hypot(rx, rz);
+      if (dist > 15.0) continue;
+
+      const along = rx * fwdX + rz * fwdZ;
+      const lateral = Math.abs(rx * -fwdZ + rz * fwdX);
+
+      // Direct forward following gap (never rear-end or clip any car ahead)
+      const lookAhead = other.behavior === 'parked' ? 3.4 : 7.6;
+      const halfWidth = other.behavior === 'parked' ? 1.85 : 2.3;
+      if (along > 0.3 && along < lookAhead && lateral < halfWidth) {
+        return true;
+      }
+
+      // Close personal space guard in front hemisphere
+      if (dist < 4.5 && along > 0.2) {
+        return true;
+      }
+
+      // Cross-traffic intersection yielding for cars turning onto/across the boulevard or connector
+      if (isYieldingManeuver && other.behavior !== 'parked' && other.currentSpeed > 0.5) {
+        const otherFwdX = Math.sin(other.yaw);
+        const otherFwdZ = Math.cos(other.yaw);
+        const headingDot = fwdX * otherFwdX + fwdZ * otherFwdZ;
+        // Crossing or opposing traffic
+        if (headingDot < 0.55) {
+          const ourLook = sampleStageAt(stage, Math.min(stage.totalLength, car.stageDist + 5.0));
+          const otherPredX = other.x + otherFwdX * other.currentSpeed * 1.4;
+          const otherPredZ = other.z + otherFwdZ * other.currentSpeed * 1.4;
+          const futureDist = Math.hypot(ourLook.x - otherPredX, ourLook.z - otherPredZ);
+          const nowToOurLook = Math.hypot(ourLook.x - other.x, ourLook.z - other.z);
+          // Only yield if other car is approaching our conflict point and has higher priority (through traffic)
+          const otherApproaching =
+            (ourLook.x - other.x) * otherFwdX + (ourLook.z - other.z) * otherFwdZ > 0.3;
+          const otherHasPriority =
+            other.behavior === 'through' || (other.behavior === car.behavior && other.id < car.id);
+          if (otherHasPriority && otherApproaching && (futureDist < 5.0 || nowToOurLook < 5.5)) {
+            return true;
+          }
+        }
+      }
+    }
+
+    return false;
+  }
+
+  private isPointInForwardCorridor(
+    x: number,
+    z: number,
     ox: number,
     oz: number,
     fwdX: number,
@@ -355,84 +693,98 @@ export class RoadTrafficSystem {
     lookAhead: number,
     halfWidth: number,
   ): boolean {
-    const rx = ox - car.x;
-    const rz = oz - car.z;
+    const rx = ox - x;
+    const rz = oz - z;
     const along = rx * fwdX + rz * fwdZ;
-    if (along <= 0.5 || along > lookAhead) return false;
+    if (along <= 0.4 || along > lookAhead) return false;
     const lateral = Math.abs(rx * -fwdZ + rz * fwdX);
     return lateral < halfWidth;
   }
 
   private updateParkedCar(car: TrafficCar, dt: number): void {
     car.parkTimer -= dt;
+    this.syncWheelAndLightVisuals(car, 0, false, dt);
+    this.updateHorizonFade(car);
     if (car.parkTimer <= 0) {
-      this.startLeaving(car);
+      // Wait until no other car is maneuvering in the lot before backing out
+      const lotBusy = this.cars.some(
+        (other) =>
+          other !== car &&
+          other.active &&
+          (other.behavior === 'arriving' || other.behavior === 'leaving'),
+      );
+      if (!lotBusy) {
+        this.startLeaving(car);
+      } else {
+        car.parkTimer = 2.0;
+      }
     }
   }
 
   private startLeaving(car: TrafficCar): void {
     const spot = this.parkingSpots.find((s) => s.id === car.assignedSpotId);
-    const drivewayX = spot?.drivewayX ?? 33.0;
+    const drivewayX = spot?.drivewayX ?? 32.75;
+    const reverseExitX = spot?.reverseExitX ?? 28.4;
     if (spot) {
       spot.occupiedBy = null;
     }
     car.assignedSpotId = null;
     car.behavior = 'leaving';
-    car.waypointIndex = 0;
-    car.speed = 5.6 + Math.random() * 1.2;
+    car.targetSpeed = 5.4 + Math.random() * 1.2;
+    car.currentSpeed = 0;
 
     // Smoothly turn left (eastbound +X, z=69.5) or right (westbound -X, z=64.5) onto main boulevard
     const turnEastbound = Math.random() < 0.5;
     car.dir = turnEastbound ? 1 : -1;
     car.lane = turnEastbound ? 'boulevard_eastbound' : 'boulevard_westbound';
 
-    const backZ = Math.abs(car.yaw) < Math.PI * 0.5 ? car.z - 4.2 : car.z + 4.2;
-    const waypoints: Waypoint[] = [
-      { x: car.x, z: backZ, reverse: true, speedLimit: 2.6 },
-    ];
+    // Stage 0: Smooth reverse arc out of Row C bay into south aisle (z = 59.35), aligning nose toward driveway
+    const reverseStage = buildSmoothStage(
+      [
+        { x: car.x, z: car.z, speedLimit: 2.1 },
+        { x: car.x, z: LOT_SOUTH_AISLE_Z, fillet: 2.4, speedLimit: 2.2 },
+        { x: reverseExitX, z: LOT_SOUTH_AISLE_Z, speedLimit: 2.0 },
+      ],
+      2.2,
+      true,
+      0.35,
+    );
 
-    if (car.z < 45.0) {
-      waypoints.push({ x: drivewayX, z: LOT_UPPER_AISLE_Z, speedLimit: 3.8 });
-    }
-    waypoints.push({ x: drivewayX, z: LOT_AISLE_Z, speedLimit: 3.8 });
+    // Stage 1: Drive smoothly forward along south aisle, curve South out the open driveway, and merge into boulevard lane
+    const mergeZ = turnEastbound ? BOULEVARD_EASTBOUND_Z : BOULEVARD_WESTBOUND_Z;
+    const exitEndX = turnEastbound ? BOULEVARD_MAX_X + 0.5 : BOULEVARD_MIN_X - 0.5;
+    const forwardStage = buildSmoothStage(
+      [
+        { x: reverseExitX, z: LOT_SOUTH_AISLE_Z, speedLimit: 3.4 },
+        { x: drivewayX, z: LOT_SOUTH_AISLE_Z, fillet: 2.5, speedLimit: 3.5 },
+        { x: drivewayX, z: mergeZ, fillet: turnEastbound ? 3.8 : 3.0, speedLimit: 4.2 },
+        { x: exitEndX, z: mergeZ, speedLimit: car.targetSpeed },
+      ],
+      car.targetSpeed,
+      false,
+      0,
+    );
 
-    if (turnEastbound) {
-      // Smooth wide left turn across westbound lane into eastbound lane (z = 69.5)
-      waypoints.push(
-        { x: drivewayX, z: 64.5, speedLimit: 3.6 },
-        { x: drivewayX + 2.8, z: 67.5, speedLimit: 3.8 },
-        { x: drivewayX + 6.5, z: BOULEVARD_EASTBOUND_Z, speedLimit: 4.8 },
-        { x: BOULEVARD_MAX_X + 0.5, z: BOULEVARD_EASTBOUND_Z, speedLimit: car.speed },
-      );
-    } else {
-      // Smooth right turn into westbound lane (z = 64.5)
-      waypoints.push(
-        { x: drivewayX - 2.4, z: 63.2, speedLimit: 3.6 },
-        { x: drivewayX - 6.0, z: BOULEVARD_WESTBOUND_Z, speedLimit: 4.6 },
-        { x: BOULEVARD_MIN_X - 0.5, z: BOULEVARD_WESTBOUND_Z, speedLimit: car.speed },
-      );
-    }
-
-    car.waypoints = waypoints;
+    car.stages = [reverseStage, forwardStage];
+    car.stageIndex = 0;
+    car.stageDist = 0;
   }
 
   /**
    * Computes horizon-only opacity fade.
-   * Cars remain 100% opaque everywhere in the parking lot, connector road, and main viewing
-   * corridor; fading ONLY occurs near the far west/east horizon ends of the roads.
+   * Cars remain 100% opaque everywhere in the parking lot, connector road, and entire visible
+   * boulevard corridor (x in [-20..80]); fading ONLY occurs far out past the lot boundaries.
    */
   private updateHorizonFade(car: TrafficCar): void {
     let alpha = 1.0;
 
     if (car.z >= 60.0 && car.z <= 73.5) {
-      // Main East-West Boulevard: 100% opaque across x in [-10.0, 70.0]
       if (car.x < BOULEVARD_MIN_X + BOULEVARD_FADE_MARGIN) {
         alpha = Math.max(0, (car.x - BOULEVARD_MIN_X) / BOULEVARD_FADE_MARGIN);
       } else if (car.x > BOULEVARD_MAX_X - BOULEVARD_FADE_MARGIN) {
         alpha = Math.max(0, (BOULEVARD_MAX_X - car.x) / BOULEVARD_FADE_MARGIN);
       }
     } else if (car.z >= 90.0) {
-      // Residential Street: 100% opaque across x in [33.3, 68.7]
       if (car.x < RESIDENTIAL_MIN_X + RESIDENTIAL_FADE_MARGIN) {
         alpha = Math.max(0, (car.x - RESIDENTIAL_MIN_X) / RESIDENTIAL_FADE_MARGIN);
       } else if (car.x > RESIDENTIAL_MAX_X - RESIDENTIAL_FADE_MARGIN) {
@@ -442,12 +794,48 @@ export class RoadTrafficSystem {
 
     car.currentOpacity = Math.max(0, Math.min(1, alpha));
     const isFading = car.currentOpacity < 0.999;
+    const showBeams = car.behavior !== 'parked' && this.nightFactor >= 0.35;
+    car.rig.headlightBeams.visible = showBeams;
 
     for (const entry of car.fadeEntries) {
-      entry.material.opacity = entry.baseOpacity * car.currentOpacity;
-      entry.material.transparent = entry.baseTransparent || isFading;
-      entry.material.depthWrite = entry.baseDepthWrite && !isFading;
+      if (entry.isBeam) {
+        const beamNightScale = showBeams ? THREE.MathUtils.clamp((this.nightFactor - 0.25) / 0.75, 0, 1) : 0;
+        entry.material.opacity = entry.baseOpacity * beamNightScale * car.currentOpacity;
+        entry.material.transparent = true;
+        entry.material.depthWrite = false;
+      } else {
+        entry.material.opacity = entry.baseOpacity * car.currentOpacity;
+        entry.material.transparent = entry.baseTransparent || isFading;
+        entry.material.depthWrite = entry.baseDepthWrite && !isFading;
+      }
     }
+  }
+
+  private syncWheelAndLightVisuals(
+    car: TrafficCar,
+    signedDs: number,
+    braking: boolean,
+    dt: number,
+  ): void {
+    // Spin all 4 wheels matching signed travel distance
+    if (Math.abs(signedDs) > 1e-5) {
+      const wheelSpin = signedDs / WHEEL_RADIUS;
+      for (const wheel of car.rig.wheels) {
+        wheel.rotation.x += wheelSpin;
+      }
+    }
+    // Front wheel steering pivots
+    car.rig.frontLeftSteerPivot.rotation.y = car.steerAngle;
+    car.rig.frontRightSteerPivot.rotation.y = car.steerAngle;
+
+    // Subtle brake lights when slowing/stopped, off when parked
+    const targetBrakeEmissive = car.behavior === 'parked' ? 0.05 : braking ? 1.35 : 0.32;
+    car.rig.brakeLightMat.emissiveIntensity +=
+      (targetBrakeEmissive - car.rig.brakeLightMat.emissiveIntensity) * Math.min(1, 12 * dt);
+
+    const targetHeadlightEmissive =
+      car.behavior === 'parked' ? 0.05 : 0.4 + this.nightFactor * 0.9;
+    car.rig.headlightMat.emissiveIntensity = targetHeadlightEmissive;
   }
 
   private updateCarTransform(car: TrafficCar): void {
@@ -467,8 +855,9 @@ export class RoadTrafficSystem {
     rig.root.name = id;
     rig.root.visible = false;
 
-    // Keep traffic headlight cones compact and subtle so they never look like giant translucent artifacts
-    rig.headlightBeams.scale.set(0.5, 0.5, 0.5);
+    // Keep traffic headlight cones compact, subtle, and hidden during daytime/parked
+    rig.headlightBeams.scale.set(0.42, 0.38, 0.42);
+    rig.headlightBeams.visible = false;
     this.group.add(rig.root);
 
     const bodyMeshes: THREE.Mesh[] = [];
@@ -484,13 +873,14 @@ export class RoadTrafficSystem {
       const isBeam = headlightBeamMeshes.has(obj);
       const cloneOne = (orig: THREE.Material): THREE.Material => {
         const cloned = orig.clone();
-        const baseOpacity = isBeam ? Math.min(orig.opacity, 0.06) : orig.opacity;
+        const baseOpacity = isBeam ? Math.min(orig.opacity, 0.05) : orig.opacity;
         cloned.opacity = baseOpacity;
         fadeEntries.push({
           material: cloned,
           baseOpacity,
           baseTransparent: orig.transparent,
           baseDepthWrite: orig.depthWrite,
+          isBeam,
         });
         return cloned;
       };
@@ -528,13 +918,17 @@ export class RoadTrafficSystem {
       z: BOULEVARD_EASTBOUND_Z,
       yaw: Math.PI / 2,
       dir: 1,
-      speed: 6,
+      targetSpeed: 6,
+      currentSpeed: 6,
+      steerAngle: 0,
       active: false,
       respawnIn: 0,
       parkTimer: 0,
+      shiftPauseTimer: 0,
       assignedSpotId: null,
-      waypoints: [],
-      waypointIndex: 0,
+      stages: [],
+      stageIndex: 0,
+      stageDist: 0,
       currentOpacity: 1,
     };
   }
@@ -545,18 +939,36 @@ export class RoadTrafficSystem {
     startX: number,
     fixedSpeed?: number,
   ): void {
+    const speed = fixedSpeed ?? 5.6 + Math.random() * 1.8;
+    const laneZ = dir > 0 ? BOULEVARD_EASTBOUND_Z : BOULEVARD_WESTBOUND_Z;
+    const endX = dir > 0 ? BOULEVARD_MAX_X + 0.5 : BOULEVARD_MIN_X - 0.5;
+
     car.behavior = 'through';
     car.dir = dir;
     car.lane = dir > 0 ? 'boulevard_eastbound' : 'boulevard_westbound';
     car.x = startX;
-    car.z = dir > 0 ? BOULEVARD_EASTBOUND_Z : BOULEVARD_WESTBOUND_Z;
+    car.z = laneZ;
     car.yaw = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-    car.speed = fixedSpeed ?? 5.4 + Math.random() * 1.8;
+    car.targetSpeed = speed;
+    car.currentSpeed = speed;
+    car.steerAngle = 0;
     car.active = true;
     car.respawnIn = 0;
+    car.shiftPauseTimer = 0;
     car.assignedSpotId = null;
-    car.waypoints = [];
-    car.waypointIndex = 0;
+
+    const stage = buildSmoothStage(
+      [
+        { x: startX, z: laneZ, speedLimit: speed },
+        { x: endX, z: laneZ, speedLimit: speed },
+      ],
+      speed,
+      false,
+      0,
+    );
+    car.stages = [stage];
+    car.stageIndex = 0;
+    car.stageDist = 0;
 
     this.assignRandomColor(car);
     this.enableCarVisuals(car);
@@ -564,74 +976,57 @@ export class RoadTrafficSystem {
   }
 
   private activateConnectorCar(car: TrafficCar, dir: 1 | -1, startZ?: number): void {
+    const speed = 5.4 + Math.random() * 1.4;
     car.behavior = 'through';
     car.dir = dir;
     car.lane = dir > 0 ? 'connector_southbound' : 'connector_northbound';
-    car.speed = 5.2 + Math.random() * 1.4;
+    car.targetSpeed = speed;
+    car.currentSpeed = speed;
+    car.steerAngle = 0;
     car.active = true;
     car.respawnIn = 0;
+    car.shiftPauseTimer = 0;
     car.assignedSpotId = null;
-    car.waypointIndex = 0;
 
+    let points: ControlPoint[];
     if (dir > 0) {
       const turnEast = Math.random() < 0.5;
+      const resZ = turnEast ? RESIDENTIAL_EASTBOUND_Z : RESIDENTIAL_WESTBOUND_Z;
+      const resEndX = turnEast ? RESIDENTIAL_MAX_X + 0.4 : RESIDENTIAL_MIN_X - 0.4;
       if (startZ !== undefined) {
-        // Initial southbound connector car already on the connector road
-        car.x = CONNECTOR_SOUTHBOUND_X;
-        car.z = startZ;
-        car.yaw = 0;
-        car.waypoints = turnEast
-          ? [
-              { x: CONNECTOR_SOUTHBOUND_X, z: 92.2, speedLimit: 4.5 },
-              { x: 50.5, z: RESIDENTIAL_EASTBOUND_Z, speedLimit: 4.2 },
-              { x: RESIDENTIAL_MAX_X + 0.4, z: RESIDENTIAL_EASTBOUND_Z, speedLimit: car.speed },
-            ]
-          : [
-              { x: CONNECTOR_SOUTHBOUND_X, z: 90.8, speedLimit: 4.5 },
-              { x: 43.0, z: RESIDENTIAL_WESTBOUND_Z, speedLimit: 4.2 },
-              { x: RESIDENTIAL_MIN_X - 0.4, z: RESIDENTIAL_WESTBOUND_Z, speedLimit: car.speed },
-            ];
+        points = [
+          { x: CONNECTOR_SOUTHBOUND_X, z: startZ, speedLimit: speed },
+          { x: CONNECTOR_SOUTHBOUND_X, z: resZ, fillet: turnEast ? 3.8 : 2.8, speedLimit: 4.0 },
+          { x: resEndX, z: resZ, speedLimit: speed },
+        ];
       } else {
-        // Enter from west boulevard horizon, turn smoothly south down connector onto residential street
-        car.x = BOULEVARD_MIN_X;
-        car.z = BOULEVARD_EASTBOUND_Z;
-        car.yaw = Math.PI / 2;
-        car.waypoints = [
-          { x: 43.5, z: BOULEVARD_EASTBOUND_Z, speedLimit: car.speed },
-          { x: CONNECTOR_SOUTHBOUND_X, z: 72.5, speedLimit: 4.0 },
-          { x: CONNECTOR_SOUTHBOUND_X, z: 91.5, speedLimit: 5.0 },
-          ...(turnEast
-            ? [
-                { x: 50.5, z: RESIDENTIAL_EASTBOUND_Z, speedLimit: 4.2 },
-                { x: RESIDENTIAL_MAX_X + 0.4, z: RESIDENTIAL_EASTBOUND_Z, speedLimit: car.speed },
-              ]
-            : [
-                { x: 43.0, z: RESIDENTIAL_WESTBOUND_Z, speedLimit: 4.2 },
-                { x: RESIDENTIAL_MIN_X - 0.4, z: RESIDENTIAL_WESTBOUND_Z, speedLimit: car.speed },
-              ]),
+        points = [
+          { x: BOULEVARD_MIN_X, z: BOULEVARD_EASTBOUND_Z, speedLimit: speed },
+          { x: CONNECTOR_SOUTHBOUND_X, z: BOULEVARD_EASTBOUND_Z, fillet: 3.6, speedLimit: 4.0 },
+          { x: CONNECTOR_SOUTHBOUND_X, z: resZ, fillet: turnEast ? 3.8 : 2.8, speedLimit: 4.0 },
+          { x: resEndX, z: resZ, speedLimit: speed },
         ];
       }
     } else {
-      // Enter from residential street east horizon, turn north up connector onto main boulevard
       const turnWest = Math.random() < 0.6;
-      car.x = RESIDENTIAL_MAX_X;
-      car.z = RESIDENTIAL_WESTBOUND_Z;
-      car.yaw = -Math.PI / 2;
-      car.waypoints = [
-        { x: 57.0, z: RESIDENTIAL_WESTBOUND_Z, speedLimit: 5.0 },
-        { x: CONNECTOR_NORTHBOUND_X, z: 89.5, speedLimit: 4.0 },
-        { x: CONNECTOR_NORTHBOUND_X, z: 72.5, speedLimit: 5.0 },
-        ...(turnWest
-          ? [
-              { x: 51.0, z: BOULEVARD_WESTBOUND_Z, speedLimit: 4.2 },
-              { x: BOULEVARD_MIN_X - 0.5, z: BOULEVARD_WESTBOUND_Z, speedLimit: car.speed },
-            ]
-          : [
-              { x: 58.0, z: BOULEVARD_EASTBOUND_Z, speedLimit: 4.2 },
-              { x: BOULEVARD_MAX_X + 0.5, z: BOULEVARD_EASTBOUND_Z, speedLimit: car.speed },
-            ]),
+      const blvdZ = turnWest ? BOULEVARD_WESTBOUND_Z : BOULEVARD_EASTBOUND_Z;
+      const blvdEndX = turnWest ? BOULEVARD_MIN_X - 0.5 : BOULEVARD_MAX_X + 0.5;
+      points = [
+        { x: RESIDENTIAL_MAX_X, z: RESIDENTIAL_WESTBOUND_Z, speedLimit: speed },
+        { x: CONNECTOR_NORTHBOUND_X, z: RESIDENTIAL_WESTBOUND_Z, fillet: 3.2, speedLimit: 4.0 },
+        { x: CONNECTOR_NORTHBOUND_X, z: blvdZ, fillet: turnWest ? 4.0 : 3.2, speedLimit: 4.0 },
+        { x: blvdEndX, z: blvdZ, speedLimit: speed },
       ];
     }
+
+    const stage = buildSmoothStage(points, speed, false, 0);
+    const s0 = sampleStageAt(stage, 0);
+    car.x = s0.x;
+    car.z = s0.z;
+    car.yaw = s0.yaw;
+    car.stages = [stage];
+    car.stageIndex = 0;
+    car.stageDist = 0;
 
     this.assignRandomColor(car);
     this.enableCarVisuals(car);
@@ -639,47 +1034,52 @@ export class RoadTrafficSystem {
   }
 
   private activateArrivingCar(car: TrafficCar, spot: ParkingSpot, dir: 1 | -1): void {
+    const speed = 5.4 + Math.random() * 1.1;
     spot.occupiedBy = car.id;
     car.behavior = 'arriving';
     car.dir = dir;
     car.lane = dir > 0 ? 'boulevard_eastbound' : 'boulevard_westbound';
-    car.x = dir > 0 ? BOULEVARD_MIN_X : BOULEVARD_MAX_X;
-    car.z = dir > 0 ? BOULEVARD_EASTBOUND_Z : BOULEVARD_WESTBOUND_Z;
-    car.yaw = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-    car.speed = 5.4 + Math.random() * 1.2;
+    car.targetSpeed = speed;
+    car.currentSpeed = speed;
+    car.steerAngle = 0;
     car.active = true;
     car.respawnIn = 0;
+    car.shiftPauseTimer = 0;
     car.assignedSpotId = spot.id;
-    car.waypointIndex = 0;
 
+    const startX = dir > 0 ? BOULEVARD_MIN_X : BOULEVARD_MAX_X;
+    const laneZ = dir > 0 ? BOULEVARD_EASTBOUND_Z : BOULEVARD_WESTBOUND_Z;
     const dX = spot.drivewayX;
-    const approachTurn: Waypoint[] =
-      dir > 0
-        ? [
-            // Driving eastbound (+X, z=69.5): smooth left turn into parking driveway
-            { x: dX - 5.0, z: BOULEVARD_EASTBOUND_Z, speedLimit: car.speed },
-            { x: dX - 1.8, z: 66.8, speedLimit: 3.8 },
-            { x: dX, z: 63.0, speedLimit: 3.6 },
-          ]
-        : [
-            // Driving westbound (-X, z=64.5): smooth right turn into parking driveway
-            { x: dX + 5.0, z: BOULEVARD_WESTBOUND_Z, speedLimit: car.speed },
-            { x: dX + 1.8, z: 63.2, speedLimit: 3.8 },
-            { x: dX, z: 61.8, speedLimit: 3.6 },
-          ];
 
-    const lotWaypoints: Waypoint[] = [{ x: dX, z: LOT_AISLE_Z, speedLimit: 3.8 }];
-    if (spot.z < 45.0) {
-      lotWaypoints.push(
-        { x: dX, z: LOT_UPPER_AISLE_Z, speedLimit: 3.8 },
-        { x: spot.x, z: LOT_UPPER_AISLE_Z, speedLimit: 3.5 },
-      );
+    let points: ControlPoint[];
+    if (Math.abs(spot.x - dX) <= 1.2) {
+      // Bay aligned right beside driveway (spot-1 or spot-3): smooth pull straight into bay nose-in
+      points = [
+        { x: startX, z: laneZ, speedLimit: speed },
+        { x: dX, z: laneZ, fillet: dir > 0 ? 4.0 : 3.2, speedLimit: 3.8 },
+        { x: dX, z: LOT_SOUTH_AISLE_Z, fillet: 1.4, speedLimit: 3.0 },
+        { x: spot.x, z: 57.2, fillet: 1.0, speedLimit: 2.4 },
+        { x: spot.x, z: spot.z, speedLimit: 1.8 },
+      ];
     } else {
-      lotWaypoints.push({ x: spot.x, z: LOT_AISLE_Z, speedLimit: 3.5 });
+      // Offset bay (spot-2 at x=40.0): enter driveway, turn smoothly along south aisle, then turn nose-in North
+      points = [
+        { x: startX, z: laneZ, speedLimit: speed },
+        { x: dX, z: laneZ, fillet: dir > 0 ? 4.0 : 3.2, speedLimit: 3.8 },
+        { x: dX, z: LOT_SOUTH_AISLE_Z, fillet: 2.5, speedLimit: 3.2 },
+        { x: spot.x, z: LOT_SOUTH_AISLE_Z, fillet: 2.3, speedLimit: 2.6 },
+        { x: spot.x, z: spot.z, speedLimit: 1.8 },
+      ];
     }
-    lotWaypoints.push({ x: spot.x, z: spot.z, targetYaw: spot.yaw, speedLimit: 2.8 });
 
-    car.waypoints = [...approachTurn, ...lotWaypoints];
+    const stage = buildSmoothStage(points, speed, false, 0);
+    const s0 = sampleStageAt(stage, 0);
+    car.x = s0.x;
+    car.z = s0.z;
+    car.yaw = s0.yaw;
+    car.stages = [stage];
+    car.stageIndex = 0;
+    car.stageDist = 0;
 
     this.assignRandomColor(car);
     this.enableCarVisuals(car);
@@ -693,16 +1093,21 @@ export class RoadTrafficSystem {
     car.x = spot.x;
     car.z = spot.z;
     car.yaw = spot.yaw;
-    car.speed = 4.5;
+    car.targetSpeed = 4.5;
+    car.currentSpeed = 0;
+    car.steerAngle = 0;
     car.active = true;
     car.respawnIn = 0;
-    car.parkTimer = 18.0 + Math.random() * 22.0;
+    car.shiftPauseTimer = 0;
+    car.parkTimer = 22.0 + Math.random() * 22.0;
     car.assignedSpotId = spot.id;
-    car.waypoints = [];
-    car.waypointIndex = 0;
+    car.stages = [];
+    car.stageIndex = 0;
+    car.stageDist = 0;
 
     this.assignRandomColor(car);
     this.enableCarVisuals(car);
+    this.syncWheelAndLightVisuals(car, 0, false, 0.1);
     this.updateHorizonFade(car);
   }
 
@@ -736,8 +1141,10 @@ export class RoadTrafficSystem {
       car.assignedSpotId = null;
     }
     car.active = false;
-    car.respawnIn = 1.2 + Math.random() * 2.8;
+    car.currentSpeed = 0;
+    car.respawnIn = 1.4 + Math.random() * 2.8;
     car.rig.root.visible = false;
+    car.rig.headlightBeams.visible = false;
     car.rig.root.position.set(car.x, HIDDEN_Y, car.z);
     this.collision.setColliderEnabled(car.colliderId, false);
     this.collision.updateOrientedBox(
@@ -746,12 +1153,5 @@ export class RoadTrafficSystem {
       HALF_EXTENTS,
       car.yaw,
     );
-  }
-
-  private lerpAngle(from: number, to: number, t: number): number {
-    let diff = (to - from) % (Math.PI * 2);
-    if (diff > Math.PI) diff -= Math.PI * 2;
-    if (diff < -Math.PI) diff += Math.PI * 2;
-    return from + diff * Math.min(1, Math.max(0, t));
   }
 }
