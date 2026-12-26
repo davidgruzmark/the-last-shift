@@ -1051,10 +1051,10 @@ function buildParkingLot(
   lineMesh.instanceMatrix.needsUpdate = true;
   group.add(lineMesh);
 
-  // Connected 2-Lane Access Road Loop (South boulevard z [62..72], West lane x [-16..-9], East lane x [47..54])
+  // Connected 2-Lane Access Road Loop (South boulevard z [62..72] spanning full frontage x [-17.5..77.5], West lane x [-16..-9], East lane x [47..54])
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.88, flatShading: true });
-  const southRoad = new THREE.Mesh(new THREE.BoxGeometry(70, 0.014, 10), roadMat);
-  southRoad.position.set(19, 0.008, 67.0);
+  const southRoad = new THREE.Mesh(new THREE.BoxGeometry(95, 0.014, 10), roadMat);
+  southRoad.position.set(30, 0.008, 67.0);
   southRoad.receiveShadow = true;
   const westRoad = new THREE.Mesh(new THREE.BoxGeometry(7, 0.014, 42), roadMat);
   westRoad.position.set(-12.5, 0.008, 45.0);
@@ -1066,9 +1066,9 @@ function buildParkingLot(
 
   // Dashed yellow centerline markings along 2-lane loop (InstancedMesh)
   const dashGeoX = new THREE.BoxGeometry(2.6, 0.02, 0.18);
-  const southDashes = new THREE.InstancedMesh(dashGeoX, palette.ikeaYellow, 11);
-  for (let i = 0; i < 11; i++) {
-    dummy.position.set(-11 + i * 6.0, 0.02, 67.0);
+  const southDashes = new THREE.InstancedMesh(dashGeoX, palette.ikeaYellow, 16);
+  for (let i = 0; i < 16; i++) {
+    dummy.position.set(-15 + i * 6.0, 0.02, 67.0);
     dummy.scale.set(1, 1, 1);
     dummy.rotation.set(0, 0, 0);
     dummy.updateMatrix();
