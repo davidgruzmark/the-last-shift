@@ -1,11 +1,15 @@
+export type FootstepSurface = 'tile' | 'asphalt' | 'grass';
+
 /**
  * Lightweight procedural WebAudio sound effects for physical Control Room key
- * insertion, turning, locking, and door movement. Safely no-ops in headless/Node environments.
+ * insertion, turning, locking, footsteps, and gameplay interactions.
+ * Safely no-ops in headless/Node environments.
  */
 export class SoundEffects {
   private ctx: AudioContext | null = null;
   private volume = 0.8;
   private muted = false;
+  private footstepParity = 0;
   private engineOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
@@ -14,6 +18,12 @@ export class SoundEffects {
   private ambienceKind: 'none' | 'store' | 'warehouse' | 'stairs' = 'none';
   private sizzleGain: GainNode | null = null;
   private sizzleSrc: AudioBufferSourceNode | null = null;
+
+  unlock(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.applyLoopGains();
+  }
 
   setVolume(volume: number): void {
     this.volume = Math.max(0, Math.min(1, volume));
@@ -78,110 +88,131 @@ export class SoundEffects {
   }
 
   playKeyInsert(): void {
-    this.playTone(1150, 720, 0.09, 'triangle', 0.07);
-    this.playTone(1680, 1220, 0.06, 'sine', 0.04, 0.05);
+    this.playTone(1150, 720, 0.09, 'triangle', 0.16);
+    this.playTone(1680, 1220, 0.06, 'sine', 0.1, 0.05);
   }
 
   playKeyTurn(): void {
-    this.playTone(540, 880, 0.12, 'square', 0.05, 0.04);
-    this.playTone(960, 460, 0.14, 'triangle', 0.07, 0.16);
+    this.playTone(540, 880, 0.12, 'square', 0.11, 0.04);
+    this.playTone(960, 460, 0.14, 'triangle', 0.16, 0.16);
   }
 
   playDoorOpen(): void {
-    this.playTone(210, 145, 0.22, 'sine', 0.075);
+    this.playTone(210, 145, 0.22, 'sine', 0.18);
   }
 
   playDoorClose(): void {
-    this.playTone(165, 95, 0.18, 'triangle', 0.08);
+    this.playTone(165, 95, 0.18, 'triangle', 0.19);
   }
 
   playDoorLock(): void {
-    this.playTone(680, 320, 0.1, 'square', 0.06, 0.05);
-    this.playTone(460, 290, 0.11, 'triangle', 0.06, 0.14);
+    this.playTone(680, 320, 0.1, 'square', 0.14, 0.05);
+    this.playTone(460, 290, 0.11, 'triangle', 0.14, 0.14);
   }
 
   playGunshot(): void {
-    this.playTone(420, 72, 0.085, 'sawtooth', 0.11);
-    this.playTone(190, 55, 0.11, 'triangle', 0.09, 0.01);
+    this.playTone(420, 72, 0.085, 'sawtooth', 0.24);
+    this.playTone(190, 55, 0.11, 'triangle', 0.2, 0.01);
+    this.playNoise(0.06, 0.18, 1200, 'bandpass', 0.9);
   }
 
   playHolsterClick(): void {
-    this.playTone(580, 320, 0.055, 'triangle', 0.06);
+    this.playTone(580, 320, 0.055, 'triangle', 0.14);
   }
 
   playReloadRack(): void {
-    this.playTone(740, 980, 0.06, 'square', 0.045, 0.02);
-    this.playTone(920, 540, 0.08, 'triangle', 0.05, 0.18);
+    this.playTone(740, 980, 0.06, 'square', 0.11, 0.02);
+    this.playTone(920, 540, 0.08, 'triangle', 0.13, 0.18);
   }
 
   playDryFire(): void {
-    this.playTone(1100, 820, 0.035, 'square', 0.04);
+    this.playTone(1100, 820, 0.035, 'square', 0.11);
   }
 
   playImpactThud(): void {
-    this.playTone(185, 65, 0.075, 'sine', 0.07);
+    this.playTone(185, 65, 0.075, 'sine', 0.18);
   }
 
   playSecurityAlert(): void {
-    this.playTone(880, 620, 0.14, 'square', 0.055, 0);
-    this.playTone(880, 620, 0.14, 'square', 0.055, 0.18);
+    this.playTone(880, 620, 0.14, 'square', 0.13, 0);
+    this.playTone(880, 620, 0.14, 'square', 0.13, 0.18);
   }
 
   playJammerDisable(): void {
-    this.playTone(960, 220, 0.24, 'sawtooth', 0.05, 0);
-    this.playTone(420, 140, 0.18, 'triangle', 0.06, 0.12);
+    this.playTone(960, 220, 0.24, 'sawtooth', 0.12, 0);
+    this.playTone(420, 140, 0.18, 'triangle', 0.14, 0.12);
   }
 
   playPhoneRing(): void {
-    this.playTone(880, 880, 0.16, 'sine', 0.06);
-    this.playTone(740, 740, 0.16, 'sine', 0.055, 0.2);
-    this.playTone(880, 880, 0.16, 'sine', 0.06, 0.42);
+    this.playTone(880, 880, 0.16, 'sine', 0.15);
+    this.playTone(740, 740, 0.16, 'sine', 0.14, 0.2);
+    this.playTone(880, 880, 0.16, 'sine', 0.15, 0.42);
   }
 
-  playFootstep(): void {
-    this.playNoise(0.045, 0.035, 280);
+  playFootstep(surface: FootstepSurface = 'tile', running = false): void {
+    this.footstepParity = 1 - this.footstepParity;
+    const jitter = (this.footstepParity === 0 ? 0.96 : 1.04) * (0.97 + Math.random() * 0.06);
+    const speedGain = running ? 1.2 : 1.0;
+    const pitchScale = (running ? 1.06 : 1.0) * jitter;
+
+    if (surface === 'grass') {
+      this.playTone(110 * pitchScale, 50 * pitchScale, 0.065, 'sine', 0.13 * speedGain);
+      this.playNoise(0.065, 0.2 * speedGain, 1750 * pitchScale, 'bandpass', 0.85);
+      return;
+    }
+
+    if (surface === 'asphalt') {
+      this.playTone(135 * pitchScale, 56 * pitchScale, 0.06, 'triangle', 0.2 * speedGain);
+      this.playNoise(0.048, 0.19 * speedGain, 980 * pitchScale, 'bandpass', 1.3);
+      return;
+    }
+
+    // Indoor store / showroom / control room tile: crisp heel tap + warm body thud
+    this.playTone(155 * pitchScale, 62 * pitchScale, 0.055, 'triangle', 0.18 * speedGain);
+    this.playNoise(0.038, 0.15 * speedGain, 1450 * pitchScale, 'bandpass', 1.8);
   }
 
   playPickup(): void {
-    this.playTone(620, 980, 0.08, 'sine', 0.05);
-    this.playTone(980, 1240, 0.07, 'triangle', 0.035, 0.05);
+    this.playTone(620, 980, 0.08, 'sine', 0.14);
+    this.playTone(980, 1240, 0.07, 'triangle', 0.1, 0.05);
   }
 
   playBallKick(): void {
-    this.playTone(160, 70, 0.09, 'triangle', 0.07);
-    this.playNoise(0.05, 0.04, 420);
+    this.playTone(160, 70, 0.09, 'triangle', 0.18);
+    this.playNoise(0.05, 0.14, 480);
   }
 
   playRadio(): void {
-    this.playTone(740, 740, 0.05, 'square', 0.035);
-    this.playTone(980, 620, 0.08, 'square', 0.03, 0.06);
+    this.playTone(740, 740, 0.05, 'square', 0.1);
+    this.playTone(980, 620, 0.08, 'square', 0.09, 0.06);
   }
 
   playCardReader(): void {
-    this.playTone(1320, 880, 0.07, 'square', 0.04);
-    this.playTone(880, 1180, 0.08, 'sine', 0.035, 0.07);
+    this.playTone(1320, 880, 0.07, 'square', 0.11);
+    this.playTone(880, 1180, 0.08, 'sine', 0.1, 0.07);
   }
 
   playEmergencyDoor(): void {
-    this.playTone(140, 90, 0.28, 'sawtooth', 0.05);
-    this.playNoise(0.16, 0.04, 180);
+    this.playTone(140, 90, 0.28, 'sawtooth', 0.14);
+    this.playNoise(0.16, 0.12, 260);
   }
 
   playTireScreech(): void {
-    this.playNoise(0.22, 0.055, 1400);
-    this.playTone(920, 480, 0.2, 'sawtooth', 0.03);
+    this.playNoise(0.22, 0.14, 1400, 'bandpass', 1.5);
+    this.playTone(920, 480, 0.2, 'sawtooth', 0.08);
   }
 
   playPanSizzle(): void {
-    this.playNoise(0.18, 0.04, 2200);
+    this.playNoise(0.18, 0.11, 2200, 'highpass', 0.7);
   }
 
   playWaterWash(): void {
-    this.playTone(320, 180, 0.25, 'sine', 0.05);
-    this.playNoise(0.35, 0.035, 800);
+    this.playTone(320, 180, 0.25, 'sine', 0.13);
+    this.playNoise(0.35, 0.12, 1100, 'bandpass', 0.8);
   }
 
   setEngine(active: boolean, speed: number): void {
+    if (!active && !this.ctx) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     if (!active) {
@@ -206,12 +237,16 @@ export class SoundEffects {
     const freq = 46 + Math.min(38, Math.abs(speed) * 1.8);
     this.engineOsc.frequency.setTargetAtTime(freq, ctx.currentTime, 0.12);
     this.engineFilter.frequency.setTargetAtTime(180 + Math.min(90, Math.abs(speed) * 4), ctx.currentTime, 0.12);
-    const peak = this.muted ? 0.0001 : 0.016 * this.volume;
+    const peak = this.muted ? 0.0001 : 0.055 * this.volume;
     this.engineGain.gain.setTargetAtTime(peak, ctx.currentTime, 0.08);
   }
 
   setAmbience(kind: 'none' | 'store' | 'warehouse' | 'stairs'): void {
     const effectiveKind: 'none' | 'store' | 'warehouse' = kind === 'stairs' ? 'none' : kind;
+    if (effectiveKind === 'none' && !this.ctx) {
+      this.ambienceKind = 'none';
+      return;
+    }
     const ctx = this.ensureContext();
     if (!ctx) {
       this.ambienceKind = effectiveKind;
@@ -255,6 +290,7 @@ export class SoundEffects {
   }
 
   setSizzle(active: boolean): void {
+    if (!active && !this.ctx) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     if (!active) {
@@ -284,29 +320,37 @@ export class SoundEffects {
     if (!this.ctx) return;
     const silent = this.muted || this.volume <= 0;
     if (this.engineGain && this.engineOsc) {
-      const peak = silent ? 0.0001 : 0.016 * this.volume;
+      const peak = silent ? 0.0001 : 0.055 * this.volume;
       this.engineGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.05);
     }
     if (this.ambienceGain) {
       this.ambienceGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
     }
     if (this.sizzleGain) {
-      const peak = silent || !this.sizzleSrc ? 0.0001 : 0.03 * this.volume;
+      const peak = silent || !this.sizzleSrc ? 0.0001 : 0.08 * this.volume;
       this.sizzleGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.05);
     }
   }
 
-  private playNoise(durationSec: number, gainPeak: number, cutoff: number): void {
+  private playNoise(
+    durationSec: number,
+    gainPeak: number,
+    cutoff: number,
+    filterType: BiquadFilterType = 'lowpass',
+    q = 1,
+  ): void {
     const ctx = this.ensureContext();
     if (!ctx || this.muted || this.volume <= 0) return;
     const src = ctx.createBufferSource();
     src.buffer = this.makeNoiseBuffer(ctx, durationSec);
     const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
+    filter.type = filterType;
     filter.frequency.value = cutoff;
+    if (filter.Q) filter.Q.value = q;
     const gain = ctx.createGain();
     const now = ctx.currentTime;
-    gain.gain.setValueAtTime(gainPeak * this.volume, now);
+    const peak = Math.max(0.0002, gainPeak * this.volume);
+    gain.gain.setValueAtTime(peak, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
     src.connect(filter);
     filter.connect(gain);

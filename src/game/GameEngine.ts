@@ -15,7 +15,7 @@ import {
 import { GRAPHICS_PRESETS, type GraphicsQuality } from '../config/graphicsPresets';
 import { AssetManager } from '../core/AssetManager';
 import { music, type MusicMood } from '../audio/MusicSystem';
-import { sfx } from '../audio/SoundEffects';
+import { sfx, type FootstepSurface } from '../audio/SoundEffects';
 import { bindContextAwareNpcDialogues } from '../config/worldInteractions';
 import { AchievementManager } from '../core/AchievementManager';
 import { EventBus, type GameEvents } from '../core/EventBus';
@@ -615,6 +615,9 @@ export class GameEngine {
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('pagehide', this.handlePageHide);
     window.addEventListener('pointerdown', this.handleAudioUnlock);
+    window.addEventListener('click', this.handleAudioUnlock);
+    window.addEventListener('keydown', this.handleAudioUnlock);
+    window.addEventListener('touchstart', this.handleAudioUnlock);
 
     // Initial sync so first frame renders properly
     this.syncVisuals(0);
@@ -783,6 +786,9 @@ export class GameEngine {
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('pagehide', this.handlePageHide);
     window.removeEventListener('pointerdown', this.handleAudioUnlock);
+    window.removeEventListener('click', this.handleAudioUnlock);
+    window.removeEventListener('keydown', this.handleAudioUnlock);
+    window.removeEventListener('touchstart', this.handleAudioUnlock);
     this.input.dispose();
     this.surveillance.dispose();
     this.weaponHUD.dispose();
@@ -821,7 +827,7 @@ export class GameEngine {
 
     this.eventBus.on('audio:changed', (state) => {
       this.applyAudioSettings(state);
-      music.start();
+      this.handleAudioUnlock();
     });
 
     this.eventBus.on('save:reset', () => {
@@ -2118,6 +2124,7 @@ export class GameEngine {
   }
 
   private continueFromMenu(): void {
+    this.handleAudioUnlock();
     if (this.sessionActive) {
       this.mainMenu.hide();
       this.missionsPanel.hide();
@@ -2424,14 +2431,18 @@ export class GameEngine {
       sfx.setEngine(false, 0);
       this.lastHandbrake = false;
       const pos = this.playerController.position;
-      if (this.lastFootPos && dt > 0) {
-        const dist = pos.distanceTo(this.lastFootPos);
-        if (dist < 3.5) this.footstepTravel += dist;
-        const stride = this.playerController.animState === 'sprint' ? 0.52 : 0.76;
+      if (this.lastFootPos && dt > 0 && this.playerController.grounded) {
+        const horizDist = Math.hypot(pos.x - this.lastFootPos.x, pos.z - this.lastFootPos.z);
+        if (horizDist < 3.5) this.footstepTravel += horizDist;
+        const running =
+          this.playerController.animState === 'run' || this.playerController.animState === 'sprint';
+        const stride = running ? 2.85 : 2.35;
         if (this.footstepTravel >= stride && this.playerController.getHorizontalSpeed() > 0.35) {
           this.footstepTravel = 0;
-          sfx.playFootstep();
+          sfx.playFootstep(this.getFootstepSurface(), running);
         }
+      } else if (!this.playerController.grounded) {
+        this.footstepTravel = 0;
       }
       this.lastFootPos = pos.clone();
     }
@@ -2498,8 +2509,19 @@ export class GameEngine {
     this.persistCampaignState();
   };
 
+  private getFootstepSurface(): FootstepSurface {
+    if (this.footballMiniGame.isMatchActive() || this.state.currentZone === 'Residential') {
+      return 'grass';
+    }
+    if (this.state.currentZone === 'Parking Lot' || this.state.currentZone === 'Road') {
+      return 'asphalt';
+    }
+    return 'tile';
+  }
+
   private handleAudioUnlock = (): void => {
     music.start();
+    sfx.unlock();
   };
 
   private handleResize = (): void => {
