@@ -64,7 +64,7 @@ export class MusicSystem {
   update(): void {
     if (!this.started) return;
     const ctx = this.ensureContext();
-    if (!ctx || !this.master) return;
+    if (!ctx || !this.master || ctx.state === 'suspended') return;
     const pattern = PATTERNS[this.mood];
     const now = ctx.currentTime;
     if (this.nextNoteAt < now) this.nextNoteAt = now + 0.02;
@@ -79,9 +79,9 @@ export class MusicSystem {
     if (!this.master) return;
     const note = pattern.notes[this.step % pattern.notes.length] ?? 220;
     const bass = pattern.bass[this.step % pattern.bass.length] ?? 110;
-    this.blip(ctx, note, when, pattern.tempo * 0.82, pattern.wave, 0.045);
+    this.blip(ctx, note, when, pattern.tempo * 0.82, pattern.wave, 0.14);
     if (this.step % 2 === 0) {
-      this.blip(ctx, bass, when, pattern.tempo * 1.4, 'sine', 0.05);
+      this.blip(ctx, bass, when, pattern.tempo * 1.4, 'sine', 0.16);
     }
   }
 
@@ -109,7 +109,7 @@ export class MusicSystem {
 
   private applyGain(): void {
     if (!this.master || !this.ctx) return;
-    const gain = this.muted ? 0 : this.volume * 0.22;
+    const gain = this.muted ? 0 : this.volume * 0.55;
     this.master.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.04);
   }
 
@@ -123,6 +123,8 @@ export class MusicSystem {
       this.ctx = new AudioCtx();
       this.master = this.ctx.createGain();
       this.master.connect(this.ctx.destination);
+      const initialGain = this.muted ? 0 : this.volume * 0.55;
+      this.master.gain.setValueAtTime?.(initialGain, this.ctx.currentTime);
       this.applyGain();
     }
     if (this.ctx.state === 'suspended') {
