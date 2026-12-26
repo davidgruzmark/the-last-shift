@@ -50,6 +50,10 @@ export class ThirdPersonCamera {
     return this.currentDistance;
   }
 
+  getCollision(): CollisionManager {
+    return this.collision;
+  }
+
   /** Returns the camera's exact current world position and lookAt target. */
   getCurrentPose(): { position: THREE.Vector3; lookAt: THREE.Vector3 } {
     return {

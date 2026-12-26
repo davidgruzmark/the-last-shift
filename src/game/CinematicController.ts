@@ -6,6 +6,7 @@ import { i18n } from '../i18n/LocalizationManager';
 import type { DialogueManager, SpeakerTarget } from '../npcs/DialogueManager';
 import type { PlayerAnimation } from '../player/PlayerAnimation';
 import type { PlayerController } from '../player/PlayerController';
+import type { CollisionManager } from '../world/CollisionManager';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 
 export type CinematicMode = 'idle' | 'dialogue' | 'lunch_discovery' | 'steak_eating';
@@ -30,6 +31,37 @@ function easeInOutCubic(t: number): number {
   return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
 }
 
+/**
+ * Character models in this codebase face local +Z, so world forward for a Y rotation
+ * `yaw` is (+sin(yaw), 0, +cos(yaw)).
+ */
+function forwardFromYaw(yaw: number): THREE.Vector3 {
+  return new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+}
+
+/**
+ * Detects whether a dialogue speaker label or translation key refers to Kfir
+ * in either English ('Kfir', 'KFIR', 'Kfir (Security)') or Hebrew ('כפיר', 'כפיר (אבטחה)').
+ */
+export function isKfirSpeaker(speakerName: string, speakerKey?: string): boolean {
+  if (speakerKey) {
+    const keyUpper = speakerKey.trim().toUpperCase();
+    if (keyUpper === 'SPEAKER.KFIR' || keyUpper === 'NPC.KFIR') {
+      return true;
+    }
+  }
+  const trimmed = speakerName.trim();
+  if (!trimmed) return false;
+  const upper = trimmed.toUpperCase();
+  if (upper === 'KFIR' || upper.includes('KFIR')) return true;
+  if (trimmed.includes('כפיר')) return true;
+  const localizedSpeaker = i18n.t('speaker.KFIR').trim();
+  if (localizedSpeaker && trimmed.includes(localizedSpeaker)) return true;
+  const localizedNpc = i18n.t('npc.Kfir').trim();
+  if (localizedNpc && trimmed.includes(localizedNpc)) return true;
+  return false;
+}
+
 export type LunchCutscenePhase =
   | 'idle'
   | 'arrive'
@@ -49,6 +81,7 @@ export interface CinematicControllerDeps {
   playerController: PlayerController;
   playerAnimation?: PlayerAnimation;
   dialogue: DialogueManager;
+  collision?: CollisionManager;
   eventBus?: EventBus<GameEvents>;
   scene?: THREE.Scene;
   kfirRig?: KfirRig;
@@ -192,8 +225,14 @@ export class CinematicController {
 
   // --- Speaker Target Registration ---
 
-  registerSpeaker(speaker: string, position: THREE.Vector3, facingYaw = 0, eyeHeight = 1.6): void {
-    this.deps.dialogue.registerSpeaker(speaker, position, facingYaw, eyeHeight);
+  registerSpeaker(
+    speaker: string,
+    position: THREE.Vector3,
+    facingYaw = 0,
+    eyeHeight = 1.6,
+    seated = false,
+  ): void {
+    this.deps.dialogue.registerSpeaker(speaker, position, facingYaw, eyeHeight, seated);
   }
 
   setSpeakerTarget(speaker: string, target: SpeakerTarget): void {
@@ -403,6 +442,16 @@ export class CinematicController {
       this.deps.dialogue.registerSpeaker(npcName, npcPos, npcFacingYaw ?? 0, 1.6);
     }
 
+    // Turn standing Kfir toward the active nearby conversation partner so his face is visible when replying
+    const activePartner = this.resolveConversationPartner();
+    if (activePartner && !this.deps.playerController.isSeated()) {
+      const dx = activePartner.position.x - this.deps.playerController.position.x;
+      const dz = activePartner.position.z - this.deps.playerController.position.z;
+      if (Math.hypot(dx, dz) > 0.05) {
+        this.deps.playerController.facingYaw = Math.atan2(dx, dz);
+      }
+    }
+
     this.deps.eventBus?.emit('cinematic:stateChanged', { active: true, mode: 'dialogue' });
   }
 
@@ -417,90 +466,239 @@ export class CinematicController {
     }
   }
 
+  private getCollision(): CollisionManager | null {
+    return this.deps.collision ?? this.deps.thirdPersonCamera.getCollision() ?? null;
+  }
+
+  private lookupSpeakerTarget(nameOrKey?: string): SpeakerTarget | null {
+    if (!nameOrKey) return null;
+    const trimmed = nameOrKey.trim();
+    if (!trimmed) return null;
+    const direct = this.deps.dialogue.getSpeakerTarget(trimmed);
+    if (direct) return direct;
+    // Strip role suffix like "MAYA (LIVING ROOM)" or "מאיה (סלון)"
+    const parenIdx = trimmed.indexOf('(');
+    if (parenIdx > 0) {
+      const base = trimmed.slice(0, parenIdx).trim();
+      if (base) {
+        const byBase = this.deps.dialogue.getSpeakerTarget(base);
+        if (byBase) return byBase;
+      }
+    }
+    return null;
+  }
+
+  private isTargetNearby(target: SpeakerTarget, maxHorizDist = 6.5, maxVertDist = 2.2): boolean {
+    const kfirPos = this.deps.playerController.position;
+    if (Math.abs(target.position.y - kfirPos.y) > maxVertDist) return false;
+    const horizDist = Math.hypot(target.position.x - kfirPos.x, target.position.z - kfirPos.z);
+    return horizDist <= maxHorizDist;
+  }
+
+  /**
+   * Returns the closest non-Kfir registered speaker actually standing near Kfir
+   * on the same floor. Never returns a distant NPC across the map (e.g. Danny).
+   */
+  private findNearbySpeakerTarget(maxHorizDist = 5.5, maxVertDist = 2.2): SpeakerTarget | null {
+    const kfirPos = this.deps.playerController.position;
+    let closest: SpeakerTarget | null = null;
+    let closestDistSq = Infinity;
+
+    for (const [key, target] of this.deps.dialogue.getSpeakerTargets()) {
+      if (isKfirSpeaker(key)) continue;
+      if (Math.abs(target.position.y - kfirPos.y) > maxVertDist) continue;
+      const dx = target.position.x - kfirPos.x;
+      const dz = target.position.z - kfirPos.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq <= maxHorizDist * maxHorizDist && distSq < closestDistSq) {
+        closestDistSq = distSq;
+        closest = target;
+      }
+    }
+    return closest;
+  }
+
+  private resolveConversationPartner(): SpeakerTarget | null {
+    if (this.currentNpcName && !isKfirSpeaker(this.currentNpcName)) {
+      const explicit = this.lookupSpeakerTarget(this.currentNpcName);
+      if (explicit && this.isTargetNearby(explicit, 8.0, 2.5)) {
+        return explicit;
+      }
+      return null;
+    }
+    return this.findNearbySpeakerTarget(5.5, 2.2);
+  }
+
+  /**
+   * Picks an unobstructed camera position strictly in front of the speaker's face
+   * using CollisionManager raycast clearance so the camera never clips into walls,
+   * desks, monitors, or the back of the speaker's head.
+   */
+  private resolveUnobstructedCameraPosition(
+    lookAt: THREE.Vector3,
+    forward: THREE.Vector3,
+    right: THREE.Vector3,
+    idealDist: number,
+    idealSideOffset: number,
+    camY: number,
+  ): THREE.Vector3 {
+    const candidates: Array<{ dist: number; side: number }> = [
+      { dist: idealDist, side: idealSideOffset },
+      { dist: idealDist, side: -idealSideOffset },
+      { dist: idealDist, side: 0 },
+      { dist: Math.max(0.95, idealDist * 0.78), side: idealSideOffset * 0.75 },
+      { dist: Math.max(0.95, idealDist * 0.78), side: -idealSideOffset * 0.75 },
+      { dist: Math.max(0.85, idealDist * 0.68), side: 0 },
+    ];
+
+    const collision = this.getCollision();
+    const buildPos = (dist: number, side: number): THREE.Vector3 =>
+      new THREE.Vector3(
+        lookAt.x + forward.x * dist + right.x * side,
+        camY,
+        lookAt.z + forward.z * dist + right.z * side,
+      );
+
+    if (!collision) {
+      return buildPos(idealDist, idealSideOffset);
+    }
+
+    let bestClamped: THREE.Vector3 | null = null;
+    let bestClearance = -1;
+
+    for (const c of candidates) {
+      const desired = buildPos(c.dist, c.side);
+      const clamped = collision.raycastCamera(lookAt, desired, 0.22, 0.65);
+      // Unobstructed candidate: use immediately
+      if (clamped.distanceTo(desired) < 0.025) {
+        return clamped;
+      }
+      const clearance = clamped.distanceTo(lookAt);
+      if (clearance > bestClearance) {
+        bestClearance = clearance;
+        bestClamped = clamped;
+      }
+    }
+
+    return bestClamped ?? buildPos(idealDist, idealSideOffset);
+  }
+
   /**
    * Computes per-speaker camera framing for dialogue:
-   * Over-the-shoulder / medium close-up facing Kfir when Kfir speaks,
-   * facing the NPC when the NPC speaks.
+   * Over-the-shoulder / medium close-up facing Kfir's front face when Kfir speaks
+   * (in English or Hebrew), and facing the NPC's front face when the NPC speaks.
    */
-  calculateDialogueCameraFrame(speakerName: string): {
+  calculateDialogueCameraFrame(
+    speakerName: string,
+    speakerKey?: string,
+  ): {
     position: THREE.Vector3;
     lookAt: THREE.Vector3;
   } {
     const kfirPos = this.deps.playerController.position;
     const kfirYaw = this.deps.playerController.facingYaw;
+    const npcTarget = this.resolveConversationPartner();
 
-    // Find registered NPC target
-    const npcTarget =
-      (this.currentNpcName ? this.deps.dialogue.getSpeakerTarget(this.currentNpcName) : null) ??
-      this.findNonKfirSpeakerTarget();
+    if (isKfirSpeaker(speakerName, speakerKey)) {
+      const headY = kfirPos.y + 1.54;
+      const lookAt = new THREE.Vector3(kfirPos.x, headY, kfirPos.z);
+      const camY = headY - 0.04;
 
-    const isKfir =
-      speakerName.toUpperCase() === 'KFIR' ||
-      speakerName.toUpperCase().includes('KFIR');
-
-    if (isKfir) {
-      // Angle onto Kfir: face / upper body
-      const lookAt = new THREE.Vector3(kfirPos.x, kfirPos.y + 1.52, kfirPos.z);
       if (npcTarget) {
-        // Vector from Kfir toward NPC
-        const dirToNpc = npcTarget.position.clone().sub(kfirPos).setY(0).normalize();
-        if (dirToNpc.lengthSq() < 0.01) {
-          dirToNpc.set(-Math.sin(kfirYaw), 0, -Math.cos(kfirYaw));
-        }
+        const toNpc = npcTarget.position.clone().sub(kfirPos).setY(0);
+        const distToNpc = toNpc.length();
+        const dirToNpc =
+          distToNpc > 0.05 ? toNpc.divideScalar(distToNpc) : forwardFromYaw(kfirYaw);
         const right = new THREE.Vector3(-dirToNpc.z, 0, dirToNpc.x);
-        const position = kfirPos
-          .clone()
-          .addScaledVector(dirToNpc, 1.65)
-          .addScaledVector(right, 0.42)
-          .add(new THREE.Vector3(0, 1.62, 0));
+        const camDist =
+          distToNpc > 0.05 ? Math.min(1.52, Math.max(1.05, distToNpc * 0.72)) : 1.45;
+        const position = this.resolveUnobstructedCameraPosition(
+          lookAt,
+          dirToNpc,
+          right,
+          camDist,
+          0.42,
+          camY,
+        );
         return { position, lookAt };
       }
 
-      // Single character fallback: in front of Kfir looking back at Kfir
-      const forward = new THREE.Vector3(-Math.sin(kfirYaw), 0, -Math.cos(kfirYaw));
-      const right = new THREE.Vector3(Math.cos(kfirYaw), 0, -Math.sin(kfirYaw));
-      const position = kfirPos
-        .clone()
-        .addScaledVector(forward, 1.65)
-        .addScaledVector(right, 0.42)
-        .add(new THREE.Vector3(0, 1.62, 0));
+      // Solo / radio fallback: directly in front of Kfir's face (+sin, +cos)
+      const forward = forwardFromYaw(kfirYaw);
+      const right = new THREE.Vector3(-forward.z, 0, forward.x);
+      const position = this.resolveUnobstructedCameraPosition(
+        lookAt,
+        forward,
+        right,
+        1.48,
+        0.38,
+        camY,
+      );
       return { position, lookAt };
     }
 
-    // NPC is speaking: frame camera facing the NPC's upper body / face
-    const target = (speakerName ? this.deps.dialogue.getSpeakerTarget(speakerName) : null) ?? npcTarget;
+    // NPC is speaking: resolve exact speaker target (never blindly grabbing a distant NPC like Danny)
+    const target =
+      this.lookupSpeakerTarget(speakerKey) ??
+      this.lookupSpeakerTarget(speakerName) ??
+      npcTarget;
+
     if (target) {
       const npcPos = target.position;
-      const eyeH = target.eyeHeight ?? 1.6;
-      const lookAt = new THREE.Vector3(npcPos.x, npcPos.y + eyeH * 0.94, npcPos.z);
-      const dirToKfir = kfirPos.clone().sub(npcPos).setY(0).normalize();
-      if (dirToKfir.lengthSq() < 0.01) {
-        dirToKfir.set(-Math.sin(target.facingYaw ?? 0), 0, -Math.cos(target.facingYaw ?? 0));
+      const eyeH = target.eyeHeight ?? (target.seated ? 1.36 : 1.56);
+      const headY = npcPos.y + eyeH * 0.96;
+      const lookAt = new THREE.Vector3(npcPos.x, headY, npcPos.z);
+      const camY = headY - 0.04;
+
+      // Always frame in front of the NPC's actual facing direction (+sin, +cos)
+      const npcForward =
+        target.facingYaw !== undefined
+          ? forwardFromYaw(target.facingYaw)
+          : kfirPos.clone().sub(npcPos).setY(0).normalize();
+      if (npcForward.lengthSq() < 0.01) {
+        npcForward.set(0, 0, 1);
       }
-      const right = new THREE.Vector3(-dirToKfir.z, 0, dirToKfir.x);
-      const position = npcPos
-        .clone()
-        .addScaledVector(dirToKfir, 1.65)
-        .addScaledVector(right, -0.42)
-        .add(new THREE.Vector3(0, eyeH * 1.02, 0));
+      const right = new THREE.Vector3(-npcForward.z, 0, npcForward.x);
+
+      // Avoid placing the camera behind Kfir's body when Kfir stands close in front of the NPC
+      const toKfir = kfirPos.clone().sub(npcPos).setY(0);
+      const kfirAlongForward = toKfir.dot(npcForward);
+      const kfirLateral = toKfir.dot(right);
+      let idealDist = 1.34;
+      let sideOffset = -0.34;
+      if (kfirAlongForward > 0.4 && kfirAlongForward < 1.9 && Math.abs(kfirLateral) < 0.75) {
+        // Place camera slightly off to the opposite shoulder of Kfir and avoid sitting behind Kfir's head
+        sideOffset = kfirLateral >= 0 ? -0.44 : 0.44;
+        if (kfirAlongForward < 1.45) {
+          idealDist = Math.max(0.96, kfirAlongForward - 0.22);
+        }
+      }
+
+      const position = this.resolveUnobstructedCameraPosition(
+        lookAt,
+        npcForward,
+        right,
+        idealDist,
+        sideOffset,
+        camY,
+      );
       return { position, lookAt };
     }
 
-    // Default fallback: medium front-quarter shot of Kfir
-    const lookAt = new THREE.Vector3(kfirPos.x, kfirPos.y + 1.52, kfirPos.z);
-    const forward = new THREE.Vector3(-Math.sin(kfirYaw), 0, -Math.cos(kfirYaw));
-    const position = kfirPos
-      .clone()
-      .addScaledVector(forward, 1.8)
-      .add(new THREE.Vector3(0.35, 1.62, 0));
+    // Unregistered / remote speaker (e.g. Shift Manager radio call): frame Kfir's front face
+    const headY = kfirPos.y + 1.54;
+    const lookAt = new THREE.Vector3(kfirPos.x, headY, kfirPos.z);
+    const forward = forwardFromYaw(kfirYaw);
+    const right = new THREE.Vector3(-forward.z, 0, forward.x);
+    const position = this.resolveUnobstructedCameraPosition(
+      lookAt,
+      forward,
+      right,
+      1.52,
+      0.38,
+      headY - 0.04,
+    );
     return { position, lookAt };
-  }
-
-  private findNonKfirSpeakerTarget(): SpeakerTarget | null {
-    for (const [key, target] of this.deps.dialogue.getSpeakerTargets()) {
-      if (key !== 'KFIR') return target;
-    }
-    return null;
   }
 
   updateDialogueCamera(dt: number): void {
@@ -511,9 +709,24 @@ export class CinematicController {
       return;
     }
 
+    // Keep standing Kfir smoothly facing his nearby conversation partner
+    const partner = this.resolveConversationPartner();
+    if (partner && !this.deps.playerController.isSeated()) {
+      const dx = partner.position.x - this.deps.playerController.position.x;
+      const dz = partner.position.z - this.deps.playerController.position.z;
+      if (Math.hypot(dx, dz) > 0.05) {
+        const desiredYaw = Math.atan2(dx, dz);
+        let diff = desiredYaw - this.deps.playerController.facingYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.deps.playerController.facingYaw += diff * Math.min(1, Math.max(0.001, dt) * 10);
+      }
+    }
+
     const currentLine = this.deps.dialogue.getCurrentLine();
     const speaker = currentLine?.speaker ?? this.currentNpcName;
-    const targetFrame = this.calculateDialogueCameraFrame(speaker);
+    const speakerKey = currentLine?.speakerKey;
+    const targetFrame = this.calculateDialogueCameraFrame(speaker, speakerKey);
 
     if (!this.dialogueCamInitialized) {
       const currentPose = this.deps.thirdPersonCamera.getCurrentPose();

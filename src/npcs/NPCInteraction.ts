@@ -68,6 +68,7 @@ export class NPCInteraction implements Interactable {
   private navDoors: readonly DoorInteraction[] = [];
   private stallTimer = 0;
   private startleTimer = 0;
+  private lastPlayerPos: THREE.Vector3 | null = null;
 
   constructor(
     def: NpcDefinition,
@@ -200,6 +201,14 @@ export class NPCInteraction implements Interactable {
     return this.npcName;
   }
 
+  getLocalizedName(): string {
+    return this.npcNameKey ? i18n.t(this.npcNameKey) : this.npcName;
+  }
+
+  getEyeHeight(): number {
+    return (this.seated ? 1.36 : 1.56) * this.rig.heightScale;
+  }
+
   getFacingYaw(): number {
     return this.meshGroup.rotation.y;
   }
@@ -225,13 +234,31 @@ export class NPCInteraction implements Interactable {
     this.highlightRing.visible = active;
   }
 
+  private syncDialogueSpeakerRegistration(): void {
+    const pos = this.worldPos.clone();
+    const yaw = this.getFacingYaw();
+    const eyeH = this.getEyeHeight();
+    this.dialogue.registerSpeaker(this.npcName, pos, yaw, eyeH, this.seated);
+    this.dialogue.registerSpeaker(this.id, pos, yaw, eyeH, this.seated);
+    const localized = this.getLocalizedName();
+    if (localized && localized !== this.npcName) {
+      this.dialogue.registerSpeaker(localized, pos, yaw, eyeH, this.seated);
+    }
+  }
+
   onInteract(): void {
     const resolvedMission =
       typeof this.missionLines === 'function' ? this.missionLines() : this.missionLines;
     const activeLines = resolvedMission ?? this.ambientResolver?.() ?? this.defaultLines;
     const cb = this.onTalkFinished;
-    this.dialogue.registerSpeaker(this.npcName, this.worldPos.clone(), this.getFacingYaw(), 1.6);
-    this.dialogue.registerSpeaker(this.id, this.worldPos.clone(), this.getFacingYaw(), 1.6);
+    if (!this.seated && this.lastPlayerPos) {
+      const dx = this.lastPlayerPos.x - this.worldPos.x;
+      const dz = this.lastPlayerPos.z - this.worldPos.z;
+      if (Math.hypot(dx, dz) > 0.05) {
+        this.meshGroup.rotation.y = Math.atan2(dx, dz);
+      }
+    }
+    this.syncDialogueSpeakerRegistration();
     this.dialogue.start(this.npcName, activeLines, () => {
       cb?.(this.id);
     });
@@ -252,6 +279,13 @@ export class NPCInteraction implements Interactable {
   }
 
   update(dt: number, playerPos?: THREE.Vector3): void {
+    if (playerPos) {
+      if (!this.lastPlayerPos) {
+        this.lastPlayerPos = playerPos.clone();
+      } else {
+        this.lastPlayerPos.copy(playerPos);
+      }
+    }
     const sameFloor = playerPos !== undefined && Math.abs(playerPos.y - this.worldPos.y) < 1.8;
     const playerNearby =
       sameFloor &&
@@ -362,6 +396,9 @@ export class NPCInteraction implements Interactable {
       const pDz = playerPos.z - this.worldPos.z;
       if (Math.hypot(pDx, pDz) > 0.05) {
         this.rotateToward(Math.atan2(pDx, pDz), dt);
+      }
+      if (this.dialogue.isActive() && this.dialogue.getState().npcName === this.npcName) {
+        this.syncDialogueSpeakerRegistration();
       }
     }
 

@@ -14,6 +14,7 @@ export interface SpeakerTarget {
   position: THREE.Vector3;
   facingYaw?: number;
   eyeHeight?: number;
+  seated?: boolean;
 }
 
 /**
@@ -120,11 +121,18 @@ export class DialogueManager {
 
   // --- Speaker targets registration for cinematic camera framing ---
 
-  registerSpeaker(speaker: string, position: THREE.Vector3, facingYaw = 0, eyeHeight = 1.6): void {
+  registerSpeaker(
+    speaker: string,
+    position: THREE.Vector3,
+    facingYaw = 0,
+    eyeHeight = 1.6,
+    seated = false,
+  ): void {
     this.speakerTargets.set(speaker.toUpperCase(), {
       position: position.clone(),
       facingYaw,
       eyeHeight,
+      seated,
     });
   }
 
@@ -133,6 +141,7 @@ export class DialogueManager {
       position: target.position.clone(),
       facingYaw: target.facingYaw ?? 0,
       eyeHeight: target.eyeHeight ?? 1.6,
+      seated: target.seated ?? false,
     });
   }
 
