@@ -723,10 +723,11 @@ export class MissionPropsController {
       },
     });
 
-    // --- M07 Lunch Break: Stolen Wolt Order on the Floor 2 staff lunch table ---
+    // --- M07 Lunch Break: Stolen Wolt Order on the upstairs staff break table ---
+    // WORLD_ANCHORS.floor3.woltOrder sits at tabletop height (12.15), so keep prop flush on top.
     const woltStage = new THREE.Group();
     const woltGroup = new THREE.Group();
-    woltGroup.position.y = 0.76;
+    woltGroup.position.y = 0.005;
 
     const woltBlueMat = new THREE.MeshStandardMaterial({ color: 0x009de0, roughness: 0.65 });
     const woltDarkBlueMat = new THREE.MeshStandardMaterial({ color: 0x007ab8, roughness: 0.75 });
@@ -814,7 +815,7 @@ export class MissionPropsController {
       floor: WORLD_ANCHORS.floor3.woltOrder.floor,
       promptText: 'PRESS E TO CHECK YOUR WOLT ORDER',
       radius: 2.9,
-      ringY: 0.775,
+      ringY: 0.015,
       colliderIds: ['f3-break-table'],
       mesh: woltStage,
       isEligible: () => {
@@ -1172,7 +1173,10 @@ export class MissionPropsController {
         (objId === 'm7-return-control' || objId === 'm7-check-wolt')
       ) {
         this.m7WoltBagProp.setVisible(true);
-      } else if (m7 && (objId === 'm7-reach-kitchen' || objId === 'm7-cook-steak')) {
+      } else if (
+        m7 &&
+        (this.m7WoltBagChecked || objId === 'm7-reach-kitchen' || objId === 'm7-cook-steak')
+      ) {
         this.m7WoltBagProp.setPassiveDisplay(true);
       } else {
         this.m7WoltBagProp.setVisible(false);
@@ -1223,6 +1227,11 @@ export class MissionPropsController {
   }
 
   handleScriptEvent(eventId: string): void {
+    if (eventId === 'm7_wolt_bag_cutscene') {
+      this.m7WoltBagChecked = true;
+      this.m7WoltBagProp.setPassiveDisplay(true);
+      return;
+    }
     if (eventId === 'm2_start_cart') {
       this.cartState = 'moving';
       this.cartSpeed = CART_LOOP_SPEED;

@@ -549,7 +549,9 @@ m7.done.1,m7,MISSION,"Medium perfection—golden crust, butter-basted with garli
 m7.done.2,m7,MISSION,"You saved our kitchen—lunch is on the house, plus I just logged a $700 bonus and the Golden Steak trophy on your tab!","הצלת לנו את המטבח — ארוחת הצהריים עלינו, וכבר רשמתי לך בונוס של $700 ואת פרס GOLDEN STEAK!",
 m7.complete,m7,MISSION,"Steak Emergency solved! You saved the kitchen, got a proper lunch, and earned $700 + the Golden Steak trophy!",הצלת את המטבח ודאגת לעצמך לארוחת צהריים! הרווחת $700 ואת פרס GOLDEN STEAK!,
 m7.npc.avi.1,m7,MISSION,"Cameras are green across all three floors, Kfir. Grab your Wolt bag at the staff table upstairs in the corridor—and don't leave the fries unattended!","המצלמות ירוקות בכל שלוש הקומות, כפיר. לך קח את ה-Wolt שלך ליד שולחן העובדים במסדרון למעלה — ואל תשאיר את הצ׳יפס לבד!",
+m7.npc.avi.2,m7,MISSION,"Copy that, Avi—heading up to grab my lunch before it gets cold.","קיבלתי, אבי — עולה עכשיו לקחת את האוכל לפני שיתקרר.",
 m7.npc.omer.1,m7,MISSION,"I swear I didn't touch the staff table upstairs, bro... though it sure smelled like shawarma around here twenty minutes ago.","נשבע שלא נגעתי בשולחן העובדים במסדרון למעלה, אחי... למרות שלפני עשרים דקות היה פה ריח חזק של שווארמה.",
+m7.npc.omer.2,m7,MISSION,"Relax, Omer—I am heading up to check on my order right now.","תירגע, עומר — אני עולה עכשיו לבדוק מה קרה להזמנה שלי.",
 steak.prompt,steak,,PRESS E TO COOK STEAK (STEAK MASTER),לחץ E לבישול הסטייק (STEAK MASTER),
 steak.title,steak,,STEAK MASTER — F2 KITCHEN,STEAK MASTER — מטבח קומה 2,
 steak.target,steak,,Target,יעד,
@@ -604,7 +606,7 @@ m10.desc,m10,MISSION,A sudden stomach emergency strikes! Rush to the Floor 2 res
 m10.phone,m10,MISSION,Ugh... that food is not sitting well. Code Brown! Need to get to the Floor 2 restroom right now!,אוי ואבוי... האוכל הזה לא יושב טוב. מצוקקה! חייב להגיע לשירותים בקומה 2 עכשיו!,
 m10.openTitle,m10,MISSION,Sudden Emergency,מצב חירום דחוף,
 m10.open.1,m10,MISSION,Ugh... my stomach is making sounds that violate building codes. I need a restroom NOW!,אוי... הבטן שלי משמיעה קולות שלא עומדים בתקן הבטיחות של איקאה. חייב שירותים עכשיו!,
-m10.obj.stall,m10,MISSION,Rush to the Floor 2 restroom and use the open stall ([E]),רוץ לשירותים בקומה 2 והשתמש בתא הפנוי ([E]),
+m10.obj.stall,m10,MISSION,Rush to the Floor 2 restroom and use the closed stall ([E]),רוץ לשירותים בקומה 2 והיכנס לתא הסגור ([E]),
 m10.obj.wash,m10,MISSION,Wash hands at the restroom sink ([E]),שטוף ידיים בכיור השירותים ([E]),
 m10.complete,m10,MISSION,Crisis averted! You survived the urgent call of nature and washed your hands.,המשבר נמנע! שרדת את המצוקקה ושטפת ידיים כמו אינטליגנט אמיתי.,
 m9.title,m9,MISSION,THE LAST SHIFT,המשמרת האחרונה,
@@ -710,8 +712,8 @@ touch.fire,touch,,FIRE,ירי,
 touch.pause,touch,,PAUSE,השהיה,
 prompt.restroomSinkMirror,prompt,,Wash hands / Look in mirror,שטוף ידיים / הבט במראה,Floor 2 restroom sink & mirror interaction
 prompt.sitChair,prompt,,Sit on chair,שב על הכיסא,Sit on restaurant or corridor chair
-npc.RussianCleaner,npc,RUSSIAN CLEANER,Cleaner,מנקה,Floor 2 restroom cleaner NPC name
-speaker.RUSSIAN CLEANER,speaker,RUSSIAN CLEANER,CLEANER,מנקה,Floor 2 restroom cleaner speaker label
-restroom.cleaner.moscow,restroom,RUSSIAN CLEANER,"Oh! An intellectual from Moscow!","או! אינטליגנט ממוסקבה!",Floor 2 restroom Easter egg after exiting stall & using sink/mirror
-restroom.cleaner.ambient,restroom,RUSSIAN CLEANER,"Watch the floor, I just mopped! And don't forget to wash your hands.","זהירות על הרצפה, הרגע שטפתי! ואל תשכח לשטוף ידיים.",Floor 2 restroom cleaner ambient line
-restroom.kfir.freshenUp,restroom,KFIR,"Quick freshen up, still looking sharp.","התרעננות קצרה, עדיין נראה חד",Floor 2 restroom sink/mirror casual line when stall was not used
+npc.RussianCleaner,npc,,Cleaner,מנקה,Floor 2 restroom cleaner NPC name
+speaker.RUSSIAN CLEANER,speaker,,CLEANER,מנקה,Floor 2 restroom cleaner speaker label
+restroom.cleaner.moscow,restroom,,Oh! An intellectual from Moscow!,או! אינטליגנט ממוסקבה!,Floor 2 restroom Easter egg after exiting stall & using sink/mirror
+restroom.cleaner.ambient,restroom,,"Watch the floor, I just mopped! And don't forget to wash your hands.","זהירות על הרצפה, הרגע שטפתי! ואל תשכח לשטוף ידיים.",Floor 2 restroom cleaner ambient line
+restroom.kfir.freshenUp,restroom,,"Quick freshen up, still looking sharp.","התרעננות קצרה, עדיין נראה חד",Floor 2 restroom sink/mirror casual line when stall was not used

@@ -13,7 +13,7 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
     position: WORLD_ANCHORS.showroom.danny.position.clone(),
     floor: WORLD_ANCHORS.showroom.danny.floor,
     facingYaw: WORLD_ANCHORS.showroom.danny.facingYaw ?? -Math.PI * 0.35,
-    visual: { skinColor: 0xeac0a2, hairColor: 0x3b281c },
+    visual: { skinColor: 0xeac0a2, hairColor: 0x3b281c, badgeLabel: 'DANNY' },
     lines: [
       { speaker: 'DANNY (SHOWROOM)', speakerKey: 'speaker.DANNY (SHOWROOM)', text: 'Hey Kfir, everything okay?', textKey: 'ambient.danny.1' },
       { speaker: 'KFIR', speakerKey: 'speaker.KFIR', text: 'Yeah, just doing my rounds.', textKey: 'ambient.danny.2' },
@@ -32,7 +32,7 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
     position: WORLD_ANCHORS.showroom.maya.position.clone(),
     floor: WORLD_ANCHORS.showroom.maya.floor,
     facingYaw: WORLD_ANCHORS.showroom.maya.facingYaw ?? Math.PI * 0.75,
-    visual: { skinColor: 0xf0c9b2, hairColor: 0x5c331c, variant: 'female', hairStyle: 'ponytail' },
+    visual: { skinColor: 0xf0c9b2, hairColor: 0x5c331c, variant: 'female', hairStyle: 'ponytail', badgeLabel: 'MAYA' },
     lines: [
       {
         speaker: 'MAYA (LIVING ROOM)',
@@ -61,7 +61,7 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
       new THREE.Vector3(18.6, 0, -26.8),
     ],
     patrolSpeed: 1.6,
-    visual: { skinColor: 0xd9a886, hairColor: 0x241c18 },
+    visual: { skinColor: 0xd9a886, hairColor: 0x241c18, badgeLabel: 'YOSSI' },
     lines: [
       {
         speaker: 'YOSSI (WAREHOUSE)',
@@ -91,6 +91,7 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
     floor: WORLD_ANCHORS.emergencyStair.giant.floor,
     facingYaw: WORLD_ANCHORS.emergencyStair.giant.facingYaw ?? -Math.PI / 2,
     seated: true,
+    extraColliderIds: ['stair-giant-chair'],
     visual: {
       skinColor: 0xf0c9b2,
       hairColor: 0x1b1410,
