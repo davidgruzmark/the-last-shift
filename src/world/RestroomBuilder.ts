@@ -40,13 +40,18 @@ export const RESTROOM_CLEANER_POS = new THREE.Vector3(36.4, RESTROOM_FLOOR_Y, 19
 export interface RestroomEasterEgg {
   /** Updates stall entry/exit tracking, door animation, and cinematic camera timers. */
   update(playerPos: THREE.Vector3, playerFloor: number, dt?: number): void;
+  getStallState(): 'closed' | 'entering' | 'occupied' | 'exiting';
+  isPlayerMoving(): boolean;
+  getPlayerMotionSpeed(): number;
+  getPlayerFacingYaw(): number;
+  isStallCameraReturning(): boolean;
   /** Returns true while Kfir is currently inside the usable stall zone. */
   isInStall(): boolean;
   /** Returns true after Kfir has entered and exited the stall, priming the Easter egg. */
   hasExitedStall(): boolean;
   /** Returns true if the usable stall door is currently closed. */
   isDoorClosed(): boolean;
-  /** Toggles the usable stall door open/closed with smooth animation and event emission. */
+  /** Starts the entry or exit sequence from the current closed/occupied state. */
   toggleDoor(): boolean;
   /** Returns true while the stall entering cinematic or exterior holding camera is active. */
   isStallCameraActive(): boolean;
@@ -381,10 +386,15 @@ export function buildRestrooms(
 
   // --- 3. Three Restroom Stalls along East Wall (x ≈ 41.8..44.4) ---
   const partitionMat = new THREE.MeshStandardMaterial({
-    color: 0xcbd5e1,
-    roughness: 0.58,
-    metalness: 0.14,
+    color: 0x1677c8,
+    roughness: 0.52,
+    metalness: 0.08,
     flatShading: true,
+  });
+  const latchMat = new THREE.MeshStandardMaterial({
+    color: 0xd4dde6,
+    roughness: 0.22,
+    metalness: 0.82,
   });
   const stallFrontX = 41.8;
   const stallDepth = 2.65;
@@ -419,53 +429,57 @@ export function buildRestrooms(
     partitionMat,
   );
 
-  // Stall 1 Front Door (Closed): z [13.75..15.95]
-  addBox(
-    group,
-    collision,
-    'f2-restroom-stall-door-1',
-    stallFrontX,
-    partCenterY,
-    14.85,
-    0.08,
-    partH,
-    2.15,
-    partitionMat,
-  );
-  // Stall 3 Front Door (Closed): z [18.35..20.65]
-  addBox(
-    group,
-    collision,
-    'f2-restroom-stall-door-3',
-    stallFrontX,
-    partCenterY,
-    19.5,
-    0.08,
-    partH,
-    2.25,
-    partitionMat,
-  );
+  const doorWidth = 2.15;
+  const createStallDoor = (name: string, z: number): THREE.Group => {
+    const door = new THREE.Group();
+    door.name = name;
+    door.position.set(stallFrontX, RESTROOM_FLOOR_Y + 0.18, z - doorWidth / 2);
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.08, partH, doorWidth), partitionMat);
+    panel.name = `${name}-panel`;
+    panel.position.set(0, partH / 2, doorWidth / 2);
+    const latch = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.04), latchMat);
+    latch.name = `${name}-latch`;
+    latch.position.set(-0.055, 1.0, doorWidth * 0.72);
+    door.add(panel, latch);
+    return door;
+  };
 
-  // Stall 2 (Middle, Usable) Open/Ajar Door swung cleanly against north divider so Kfir walks right in
-  const usableDoorPivot = new THREE.Group();
-  usableDoorPivot.name = 'restroom-usable-stall-door';
-  usableDoorPivot.position.set(stallFrontX, RESTROOM_FLOOR_Y + 0.18, 16.08);
-  usableDoorPivot.rotation.y = Math.PI * 0.44; // Propped open inward along stall divider
-  const usableDoorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.06, partH, 0.92), partitionMat);
-  usableDoorPanel.position.set(0, partH / 2, 0.46);
-  const doorHandle = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.04), palette.metalGrey);
-  doorHandle.position.set(0, 1.0, 0.82);
-  usableDoorPivot.add(usableDoorPanel, doorHandle);
-  group.add(usableDoorPivot);
-
-  // Closed door collider (toggled dynamically when stall door is opened/closed)
+  // Matching closed panels and latches make the usable stall indistinguishable at rest.
+  group.add(createStallDoor('f2-restroom-stall-door-1', 14.85));
+  group.add(createStallDoor('f2-restroom-stall-door-3', 19.5));
   collision.addBox(
-    'f2-restroom-stall-door-2',
-    new THREE.Vector3(stallFrontX - 0.06, RESTROOM_FLOOR_Y + 0.18, 16.08),
-    new THREE.Vector3(stallFrontX + 0.06, RESTROOM_FLOOR_Y + 0.18 + partH, 17.04),
+    'f2-restroom-stall-door-1',
+    new THREE.Vector3(stallFrontX - 0.06, RESTROOM_FLOOR_Y + 0.18, 14.85 - doorWidth / 2),
+    new THREE.Vector3(stallFrontX + 0.06, RESTROOM_FLOOR_Y + 0.18 + partH, 14.85 + doorWidth / 2),
     true,
   );
-  collision.setColliderEnabled('f2-restroom-stall-door-2', false);
+  collision.addBox(
+    'f2-restroom-stall-door-3',
+    new THREE.Vector3(stallFrontX - 0.06, RESTROOM_FLOOR_Y + 0.18, 19.5 - doorWidth / 2),
+    new THREE.Vector3(stallFrontX + 0.06, RESTROOM_FLOOR_Y + 0.18 + partH, 19.5 + doorWidth / 2),
+    true,
+  );
+
+  const usableDoorPivot = new THREE.Group();
+  usableDoorPivot.name = 'restroom-usable-stall-door';
+  usableDoorPivot.position.set(stallFrontX, RESTROOM_FLOOR_Y + 0.18, 16.1);
+  usableDoorPivot.rotation.y = 0;
+  const usableDoorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.08, partH, doorWidth), partitionMat);
+  usableDoorPanel.name = 'restroom-usable-stall-door-panel';
+  usableDoorPanel.position.set(0, partH / 2, doorWidth / 2);
+  const doorLatch = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.04), latchMat);
+  doorLatch.name = 'restroom-usable-stall-door-latch';
+  doorLatch.position.set(-0.055, 1.0, doorWidth * 0.72);
+  usableDoorPivot.add(usableDoorPanel, doorLatch);
+  group.add(usableDoorPivot);
+
+  // The door is closed and collidable from the moment the restroom is built.
+  collision.addBox(
+    'f2-restroom-stall-door-2',
+    new THREE.Vector3(stallFrontX - 0.06, RESTROOM_FLOOR_Y + 0.18, 16.1),
+    new THREE.Vector3(stallFrontX + 0.06, RESTROOM_FLOOR_Y + 0.18 + partH, 16.1 + doorWidth),
+    true,
+  );
 
   // Toilets inside all 3 stalls (facing West toward stall door)
   const stallCentersZ = [14.85, 17.15, 19.5];
@@ -626,6 +640,20 @@ export function buildRestrooms(
 
 const DOOR_OPEN_YAW = Math.PI * 0.44;
 const DOOR_CLOSED_YAW = 0;
+const DOOR_ANIMATION_DURATION = 0.4;
+const STALL_CAMERA_POSITION = new THREE.Vector3(39.2, RESTROOM_FLOOR_Y + 1.65, 17.15);
+const STALL_CAMERA_LOOK_AT = new THREE.Vector3(41.8, RESTROOM_FLOOR_Y + 1.25, 17.15);
+
+type StallState = 'closed' | 'entering' | 'occupied' | 'exiting';
+type StallSequencePhase = 'camera' | 'open' | 'step' | 'close' | 'return';
+
+const STALL_PHASE_DURATIONS: Record<StallSequencePhase, number> = {
+  camera: 0.55,
+  open: DOOR_ANIMATION_DURATION,
+  step: 0.55,
+  close: DOOR_ANIMATION_DURATION,
+  return: 0.65,
+};
 
 /**
  * Wires interactive Floor 2 Restroom behaviors (usable stall tracking, Sink/Mirror
@@ -641,45 +669,53 @@ export function setupRestroomInteractions(
 ): RestroomEasterEgg {
   let inStall = false;
   let exitedStall = false;
-  let doorClosed = false;
-  let targetDoorYaw = DOOR_OPEN_YAW;
-  let cameraPhase: 'none' | 'cinematic_entering' | 'exterior_holding' = 'none';
-  let cinematicTimer = 0;
+  let doorClosed = true;
+  let state: StallState = 'closed';
+  let phase: StallSequencePhase = 'camera';
+  let phaseElapsed = 0;
+  let stallRattleTime = 0;
+  let playerStart = new THREE.Vector3();
+  const playerInside = new THREE.Vector3(42.35, RESTROOM_FLOOR_Y, 17.15);
+  const playerOutside = new THREE.Vector3(40.75, RESTROOM_FLOOR_Y, 17.15);
+  let playerMoving = false;
+  let playerMotionSpeed = 0;
+  let playerFacingYaw = -Math.PI / 2;
+  const lastPlayerPosition = new THREE.Vector3(40.75, RESTROOM_FLOOR_Y, 17.15);
+  let doorStartYaw = DOOR_CLOSED_YAW;
+  let doorTargetYaw = DOOR_CLOSED_YAW;
+  const doorBasePosition = doorPivot?.position.clone() ?? new THREE.Vector3(41.8, RESTROOM_FLOOR_Y + 0.18, 16.1);
 
-  const isInsideStall = (pos: THREE.Vector3, floor: number): boolean =>
-    floor === 2 &&
-    pos.x >= RESTROOM_USABLE_STALL_BOUNDS.minX &&
-    pos.x <= RESTROOM_USABLE_STALL_BOUNDS.maxX &&
-    pos.z >= RESTROOM_USABLE_STALL_BOUNDS.minZ &&
-    pos.z <= RESTROOM_USABLE_STALL_BOUNDS.maxZ;
+  const setPhase = (nextPhase: StallSequencePhase): void => {
+    phase = nextPhase;
+    phaseElapsed = 0;
+    if (nextPhase === 'open') {
+      doorStartYaw = doorPivot?.rotation.y ?? DOOR_CLOSED_YAW;
+      doorTargetYaw = DOOR_OPEN_YAW;
+      doorClosed = false;
+      collision?.setColliderEnabled('f2-restroom-stall-door-2', false);
+    } else if (nextPhase === 'close') {
+      doorStartYaw = doorPivot?.rotation.y ?? DOOR_OPEN_YAW;
+      doorTargetYaw = DOOR_CLOSED_YAW;
+    }
+  };
+
+  const beginSequence = (nextState: 'entering' | 'exiting', playerPos: THREE.Vector3): void => {
+    state = nextState;
+    playerStart.copy(playerPos);
+    playerMoving = false;
+    setPhase(nextState === 'entering' ? 'camera' : 'open');
+  };
 
   const toggleDoor = (): boolean => {
-    if (doorClosed) {
-      doorClosed = false;
-      targetDoorYaw = DOOR_OPEN_YAW;
-      if (collision) {
-        collision.setColliderEnabled('f2-restroom-stall-door-2', false);
-      }
-      cameraPhase = 'none';
-      cinematicTimer = 0;
-      if (inStall) {
-        exitedStall = true;
-        eventBus?.emit('restroom:stallExited', {});
-      }
-      return false;
-    } else {
-      doorClosed = true;
-      targetDoorYaw = DOOR_CLOSED_YAW;
-      if (collision) {
-        collision.setColliderEnabled('f2-restroom-stall-door-2', true);
-      }
-      if (inStall) {
-        eventBus?.emit('restroom:stallClosed', {});
-        cameraPhase = 'cinematic_entering';
-        cinematicTimer = 0;
-      }
+    if (state === 'closed') {
+      beginSequence('entering', lastPlayerPosition);
       return true;
     }
+    if (state === 'occupied') {
+      beginSequence('exiting', lastPlayerPosition);
+      return false;
+    }
+    return false;
   };
 
   const stallDoorInteractable: Interactable = {
@@ -689,17 +725,15 @@ export function setupRestroomInteractions(
     floor: 2,
     colliderIds: ['f2-restroom-stall-door-2', 'f2-restroom-stall-div-1'],
     getWorldPosition: () => new THREE.Vector3(41.8, RESTROOM_FLOOR_Y + 1.0, 16.56),
-    getPromptText: () => {
-      const isHe = i18n.getLanguage() === 'he';
-      return doorClosed
-        ? isHe
-          ? 'פתח דלת תא'
-          : 'Open stall door'
-        : isHe
-          ? 'סגור דלת תא'
-          : 'Close stall door';
-    },
-    canInteract: () => !dialogue.isActive(),
+    getPromptText: () =>
+      state === 'occupied'
+        ? i18n.getLanguage() === 'he'
+          ? '[E] צא מהתא'
+          : '[E] Exit stall'
+        : i18n.getLanguage() === 'he'
+          ? '[E] היכנס לתא'
+          : '[E] Enter stall',
+    canInteract: () => !dialogue.isActive() && (state === 'closed' || state === 'occupied'),
     onInteract: () => {
       toggleDoor();
     },
@@ -765,48 +799,109 @@ export function setupRestroomInteractions(
 
   return {
     update(playerPos: THREE.Vector3, playerFloor: number, dt = 0.016): void {
-      const currentlyInStall = isInsideStall(playerPos, playerFloor);
-      if (currentlyInStall && !inStall) {
-        inStall = true;
-        eventBus?.emit('restroom:stallEntered', {});
-      } else if (!currentlyInStall && inStall) {
-        inStall = false;
-        exitedStall = true;
-        cameraPhase = 'none';
-        cinematicTimer = 0;
-        eventBus?.emit('restroom:stallExited', {});
+      if (state === 'closed' || playerFloor !== 2) {
+        lastPlayerPosition.copy(playerPos);
+        return;
       }
 
-      // Smooth hinge rotation animation
+      phaseElapsed += Math.max(0, dt);
+      playerMoving = false;
+      playerMotionSpeed = 0;
+      const duration = STALL_PHASE_DURATIONS[phase];
+      const progress = THREE.MathUtils.clamp(phaseElapsed / duration, 0, 1);
+
       if (doorPivot) {
-        doorPivot.rotation.y = THREE.MathUtils.damp(doorPivot.rotation.y, targetDoorYaw, 8.5, dt);
-      }
-
-      // Handle entering cinematic & holding exterior camera phases
-      if (cameraPhase === 'cinematic_entering') {
-        cinematicTimer += dt;
-        if (cinematicTimer >= 1.4) {
-          cameraPhase = 'exterior_holding';
+        doorPivot.position.copy(doorBasePosition);
+        if (phase === 'open' || phase === 'close') {
+          doorPivot.rotation.y = THREE.MathUtils.lerp(
+            doorStartYaw,
+            doorTargetYaw,
+            THREE.MathUtils.smoothstep(progress, 0, 1),
+          );
+        } else if (state === 'occupied') {
+          stallRattleTime += Math.max(0, dt);
+          doorPivot.position.x += Math.sin(stallRattleTime * 31) * 0.007;
+          doorPivot.rotation.y = DOOR_CLOSED_YAW + Math.sin(stallRattleTime * 37) * 0.012;
+        } else if (phase === 'camera' || phase === 'return') {
+          doorPivot.rotation.y = DOOR_CLOSED_YAW;
         }
       }
+
+      if (phase === 'step') {
+        const previousPlayerPos = playerPos.clone();
+        playerMoving = progress < 1;
+        const destination = state === 'entering' ? playerInside : playerOutside;
+        playerPos.lerpVectors(playerStart, destination, THREE.MathUtils.smoothstep(progress, 0, 1));
+        playerMotionSpeed =
+          dt > 0 ? previousPlayerPos.distanceTo(playerPos) / dt : 0;
+        playerFacingYaw = state === 'entering' ? Math.PI / 2 : -Math.PI / 2;
+      } else if (state === 'entering' && phase !== 'camera') {
+        playerFacingYaw = phase === 'close' ? -Math.PI / 2 : Math.PI / 2;
+      } else if (state === 'exiting') {
+        playerFacingYaw = -Math.PI / 2;
+      }
+
+      if (phaseElapsed >= duration) {
+        if (state === 'entering') {
+          if (phase === 'camera') setPhase('open');
+          else if (phase === 'open') setPhase('step');
+          else if (phase === 'step') setPhase('close');
+          else if (phase === 'close') {
+            if (doorPivot) {
+              doorPivot.rotation.y = DOOR_CLOSED_YAW;
+              doorPivot.position.copy(doorBasePosition);
+            }
+            doorClosed = true;
+            collision?.setColliderEnabled('f2-restroom-stall-door-2', true);
+            inStall = true;
+            state = 'occupied';
+            eventBus?.emit('restroom:stallEntered', {});
+            eventBus?.emit('restroom:stallClosed', {});
+          }
+        } else if (state === 'exiting') {
+          if (phase === 'open') setPhase('step');
+          else if (phase === 'step') setPhase('close');
+          else if (phase === 'close') {
+            if (doorPivot) {
+              doorPivot.rotation.y = DOOR_CLOSED_YAW;
+              doorPivot.position.copy(doorBasePosition);
+            }
+            doorClosed = true;
+            collision?.setColliderEnabled('f2-restroom-stall-door-2', true);
+            setPhase('return');
+          } else if (phase === 'return') {
+            state = 'closed';
+            inStall = false;
+            exitedStall = true;
+            playerPos.copy(playerOutside);
+            eventBus?.emit('restroom:stallExited', {});
+          }
+        }
+      }
+      if (state === 'occupied') {
+        playerFacingYaw = -Math.PI / 2;
+        if (doorClosed && doorPivot) {
+          stallRattleTime += Math.max(0, dt);
+          doorPivot.position.x = doorBasePosition.x + Math.sin(stallRattleTime * 31) * 0.007;
+          doorPivot.rotation.y = Math.sin(stallRattleTime * 37) * 0.012;
+        }
+      }
+      lastPlayerPosition.copy(playerPos);
     },
     isInStall: () => inStall,
     hasExitedStall: () => exitedStall,
     isDoorClosed: () => doorClosed,
+    getStallState: () => state,
+    isPlayerMoving: () => playerMoving,
+    getPlayerMotionSpeed: () => playerMotionSpeed,
+    getPlayerFacingYaw: () => playerFacingYaw,
     toggleDoor,
-    isStallCameraActive: () => cameraPhase !== 'none',
+    isStallCameraActive: () => state !== 'closed',
+    isStallCameraReturning: () => state === 'exiting' && phase === 'return',
     getStallCameraPose: () => {
-      if (cameraPhase === 'cinematic_entering') {
-        // Briefly frame Kfir entering/stepping inside and pulling the door shut
-        return {
-          position: new THREE.Vector3(41.2, RESTROOM_FLOOR_Y + 1.7, 16.2),
-          lookAt: new THREE.Vector3(43.1, RESTROOM_FLOOR_Y + 1.2, 17.15),
-        };
-      }
-      // Clear exterior camera angle outside the stall door looking at the closed stall
       return {
-        position: new THREE.Vector3(39.2, RESTROOM_FLOOR_Y + 1.65, 17.15),
-        lookAt: new THREE.Vector3(41.8, RESTROOM_FLOOR_Y + 1.25, 17.15),
+        position: STALL_CAMERA_POSITION.clone(),
+        lookAt: STALL_CAMERA_LOOK_AT.clone(),
       };
     },
     sinkInteractable,

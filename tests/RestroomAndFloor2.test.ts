@@ -10,7 +10,6 @@ import {
   RESTROOM_BOUNDS,
   RESTROOM_CLEANER_POS,
   RESTROOM_SINK_MIRROR_POS,
-  RESTROOM_USABLE_STALL_BOUNDS,
   setupRestroomInteractions,
 } from '../src/world/RestroomBuilder';
 import { FLOOR2_Y, buildShowroomFloor2 } from '../src/world/ShowroomFloor2Builder';
@@ -43,6 +42,8 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     expect(restrooms?.getObjectByName('restroom-hand-dryer')).toBeDefined();
     expect(restrooms?.getObjectByName('npc-restroom-cleaner')).toBeDefined();
     expect(restrooms?.getObjectByName('restroom-mop-bucket')).toBeDefined();
+    const closedDoor = restrooms?.getObjectByName('restroom-usable-stall-door') as THREE.Group;
+    expect(closedDoor.rotation.y).toBe(0);
 
     // Usable stall interior and restroom entrance are physically walkable by Kfir
     const entrancePos = new THREE.Vector3(
@@ -73,6 +74,37 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     ]) {
       expect(collision.isPositionClear(landing, 0.36, 1.75)).toBe(true);
     }
+  });
+
+  it('starts with a closed middle stall door matching the other closed doors', () => {
+    const world = new WorldManager(new AssetManager(), new CollisionManager(), []);
+    const restrooms = world.root.getObjectByName('Floor2Restrooms')!;
+    const doorIds = [
+      'f2-restroom-stall-door-1',
+      'restroom-usable-stall-door',
+      'f2-restroom-stall-door-3',
+    ];
+    const doors = doorIds.map((id) => restrooms.getObjectByName(id) as THREE.Group);
+    const panels = doors.map((door) => door.getObjectByName(`${door.name}-panel`) as THREE.Mesh);
+    const latches = doors.map((door) => door.getObjectByName(`${door.name}-latch`) as THREE.Mesh);
+
+    expect(doors[1].rotation.y).toBe(0);
+    for (const panel of panels) {
+      expect(Array.from(panel.geometry.attributes.position.array)).toEqual(
+        Array.from(panels[0].geometry.attributes.position.array),
+      );
+      expect(panel.material).toBe(panels[0].material);
+      expect(panel.position.toArray()).toEqual(panels[0].position.toArray());
+    }
+    for (const latch of latches) {
+      expect(Array.from(latch.geometry.attributes.position.array)).toEqual(
+        Array.from(latches[0].geometry.attributes.position.array),
+      );
+      expect(latch.material).toBe(latches[0].material);
+      expect(latch.position.toArray()).toEqual(latches[0].position.toArray());
+    }
+    expect(doors[1].position.y).toBe(doors[0].position.y);
+    expect(doors[1].position.x).toBe(doors[0].position.x);
   });
 
   it('includes Restaurant cashier, American soft-serve ice cream machine, schnitzel & fries, and fuller Floor 2 displays without blocking critical anchors', () => {
@@ -137,7 +169,16 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     const world = new WorldManager(assets, collision, []);
     expect(world.root.getObjectByName('Floor2Restrooms')).toBeDefined();
 
-    const easterEgg = setupRestroomInteractions(interactions, dialogue);
+    const usableDoor = world.root.getObjectByName('restroom-usable-stall-door') as THREE.Group;
+    const easterEgg = setupRestroomInteractions(
+      interactions,
+      dialogue,
+      bus,
+      collision,
+      usableDoor,
+    );
+    let stallExitedEvents = 0;
+    bus.on('restroom:stallExited', () => stallExitedEvents++);
     const f2FloorState = {
       committedFloor: 2 as const,
       onTransition: false,
@@ -162,20 +203,59 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     expect(dialogue.getCurrentLine()?.text).toBe('Quick freshen up. Still looking sharp.');
     dialogue.close();
 
-    // 2. Kfir walks into the usable stall
-    const insideStall = new THREE.Vector3(
-      (RESTROOM_USABLE_STALL_BOUNDS.minX + RESTROOM_USABLE_STALL_BOUNDS.maxX) / 2,
-      FLOOR2_Y,
-      (RESTROOM_USABLE_STALL_BOUNDS.minZ + RESTROOM_USABLE_STALL_BOUNDS.maxZ) / 2,
-    );
-    easterEgg.update(insideStall, 2);
+    // 2. Kfir enters through the closed door and waits inside while the door stays shut.
+    const playerPosition = new THREE.Vector3(40.75, FLOOR2_Y, 17.15);
+    easterEgg.update(playerPosition, 2);
+    easterEgg.stallDoorInteractable?.onInteract();
+    expect(easterEgg.getStallState()).toBe('entering');
+    expect(easterEgg.isDoorClosed()).toBe(true);
+    easterEgg.update(playerPosition, 2, 0.55);
+    expect(usableDoor.rotation.y).toBe(0);
+    easterEgg.update(playerPosition, 2, 0.2);
+    expect(usableDoor.rotation.y).toBeGreaterThan(0);
+    expect(playerPosition.x).toBeCloseTo(40.75, 2);
+    easterEgg.update(playerPosition, 2, 0.2);
+    easterEgg.update(playerPosition, 2, 0.275);
+    expect(easterEgg.isPlayerMoving()).toBe(true);
+    expect(playerPosition.x).toBeGreaterThan(40.75);
+    expect(playerPosition.x).toBeLessThan(42.35);
+    for (let i = 0; i < 50 && easterEgg.getStallState() === 'entering'; i++) {
+      easterEgg.update(playerPosition, 2, 0.05);
+    }
+    expect(easterEgg.getStallState()).toBe('occupied');
     expect(easterEgg.isInStall()).toBe(true);
     expect(easterEgg.hasExitedStall()).toBe(false);
+    expect(easterEgg.isDoorClosed()).toBe(true);
+    expect(easterEgg.isStallCameraActive()).toBe(true);
+    expect(Math.abs(usableDoor.rotation.y)).toBeLessThan(0.013);
+    expect(playerPosition.x).toBeCloseTo(42.35, 2);
+    const rattlePosition = usableDoor.position.x;
+    const rattleYaw = usableDoor.rotation.y;
+    easterEgg.update(playerPosition, 2, 0.05);
+    expect(Math.abs(usableDoor.position.x - rattlePosition) + Math.abs(usableDoor.rotation.y - rattleYaw))
+      .toBeGreaterThan(0);
+    expect(easterEgg.stallDoorInteractable?.getPromptText()).toBe('[E] Exit stall');
 
-    // 3. Kfir exits the stall and walks to the sink/mirror
-    easterEgg.update(inFrontOfSink, 2);
+    // 3. E starts a smooth exit, recloses the door, and emits the mission event once.
+    easterEgg.stallDoorInteractable?.onInteract();
+    expect(easterEgg.getStallState()).toBe('exiting');
+    expect(easterEgg.isDoorClosed()).toBe(false);
+    let cameraReturned = false;
+    for (let i = 0; i < 50 && easterEgg.getStallState() !== 'closed'; i++) {
+      easterEgg.update(playerPosition, 2, 0.05);
+      cameraReturned ||= easterEgg.isStallCameraReturning();
+    }
+    expect(cameraReturned).toBe(true);
+    expect(easterEgg.getStallState()).toBe('closed');
     expect(easterEgg.isInStall()).toBe(false);
     expect(easterEgg.hasExitedStall()).toBe(true);
+    expect(easterEgg.isDoorClosed()).toBe(true);
+    expect(usableDoor.rotation.y).toBe(0);
+    expect(stallExitedEvents).toBe(1);
+
+    // Move to the sink after the scripted exit to trigger the preserved cleaner exchange.
+    playerPosition.copy(inFrontOfSink);
+    easterEgg.update(playerPosition, 2);
 
     // Trigger in English
     interactions.update(0.25, inFrontOfSink, Math.PI, true, undefined, f2FloorState);
@@ -199,8 +279,16 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     dialogue.close();
 
     // 5. Re-entering & exiting the stall re-arms the Easter egg
-    easterEgg.update(insideStall, 2);
-    easterEgg.update(inFrontOfSink, 2);
+    playerPosition.set(40.75, FLOOR2_Y, 17.15);
+    easterEgg.update(playerPosition, 2);
+    easterEgg.stallDoorInteractable?.onInteract();
+    for (let i = 0; i < 50 && easterEgg.getStallState() === 'entering'; i++) {
+      easterEgg.update(playerPosition, 2, 0.05);
+    }
+    easterEgg.stallDoorInteractable?.onInteract();
+    for (let i = 0; i < 50 && easterEgg.getStallState() !== 'closed'; i++) {
+      easterEgg.update(playerPosition, 2, 0.05);
+    }
     expect(easterEgg.hasExitedStall()).toBe(true);
 
     // 6. Russian Cleaner is also directly talkable with E

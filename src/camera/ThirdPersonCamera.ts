@@ -262,6 +262,21 @@ export class ThirdPersonCamera {
     this.initialized = false;
   }
 
+  /** Smoothly blends a cinematic camera back into its normal player-follow frame. */
+  smoothToFollow(dt: number, playerPosition: THREE.Vector3, input: InputState): void {
+    this.returnActive = false;
+    const fromPosition = this.camera.position.clone();
+    const fromLookAt = this.smoothedPivot.clone();
+    this.update(dt, playerPosition, input);
+    const targetPosition = this.camera.position.clone();
+    const targetLookAt = this.smoothedPivot.clone();
+    const blend = 1 - Math.exp(-7 * Math.max(0.001, dt));
+    this.camera.position.copy(fromPosition).lerp(targetPosition, blend);
+    this.smoothedPivot.copy(fromLookAt).lerp(targetLookAt, blend);
+    this.camera.lookAt(this.smoothedPivot);
+    this.initialized = true;
+  }
+
   /**
    * Smoothly glides the camera back from its current cinematic/dialogue pose
    * into the normal third-person follow camera over `durationSec` seconds.
