@@ -82,6 +82,9 @@ export class NPCInteraction implements Interactable {
   private activePath: THREE.Vector3[] = [];
   private pathIdx = 0;
   private pathSpeed = 2.15;
+  private walkRouteGoal: THREE.Vector3 | null = null;
+  private walkRoute: THREE.Vector3[] = [];
+  private walkRouteIdx = 0;
   private onPathArrive: (() => void) | null = null;
   private navDoors: readonly DoorInteraction[] = [];
   private stallTimer = 0;
@@ -147,6 +150,7 @@ export class NPCInteraction implements Interactable {
     this.seated = false;
     this.activePath = points.map((p) => p.clone());
     this.pathIdx = 0;
+    this.clearWalkRoute();
     this.pathSpeed = speed;
     this.onPathArrive = onArrive ?? null;
     this.stallTimer = 0;
@@ -159,6 +163,7 @@ export class NPCInteraction implements Interactable {
   clearPath(): void {
     this.activePath = [];
     this.pathIdx = 0;
+    this.clearWalkRoute();
     this.onPathArrive = null;
   }
 
@@ -323,6 +328,11 @@ export class NPCInteraction implements Interactable {
     // Priority 1: Scripted multi-waypoint NavGraph path following (e.g., shift rotation)
     if (this.hasActivePath() && !this.dialogue.isActive()) {
       const target = this.activePath[this.pathIdx];
+      const routeStep = this.getWalkRouteStep(target);
+      if (!routeStep) {
+        this.applyArticulatedPose('idle', dt, 0);
+        return;
+      }
       // Check physical door passage before crossing closed doorways
       for (const door of this.navDoors) {
         const passage = door.requestNpcPassage(this.worldPos, this.controlRoomAuthorized);
@@ -332,9 +342,9 @@ export class NPCInteraction implements Interactable {
         }
       }
 
-      const dx = target.x - this.worldPos.x;
-      const dy = target.y - this.worldPos.y;
-      const dz = target.z - this.worldPos.z;
+      const dx = routeStep.position.x - this.worldPos.x;
+      const dy = routeStep.position.y - this.worldPos.y;
+      const dz = routeStep.position.z - this.worldPos.z;
       const dist = Math.hypot(dx, dy, dz);
 
       // Polite yield if player stands directly in path (< 0.95m ahead)
@@ -352,8 +362,16 @@ export class NPCInteraction implements Interactable {
 
       const step = this.pathSpeed * dt;
       if (dist <= step + 0.05) {
-        this.worldPos.copy(target);
-        this.pathIdx += 1;
+        if (!this.applyWalkStep(routeStep.position, this.floor === 2)) {
+          this.applyArticulatedPose('idle', dt, 0);
+          return;
+        }
+        if (routeStep.isFinal) {
+          this.pathIdx += 1;
+          this.clearWalkRoute();
+        } else {
+          this.walkRouteIdx += 1;
+        }
         if (this.pathIdx >= this.activePath.length) {
           const cb = this.onPathArrive;
           this.clearPath();
@@ -364,9 +382,13 @@ export class NPCInteraction implements Interactable {
           return;
         }
       } else {
-        this.worldPos.x += (dx / dist) * step;
-        this.worldPos.y += (dy / dist) * step;
-        this.worldPos.z += (dz / dist) * step;
+        const next = this.worldPos
+          .clone()
+          .add(new THREE.Vector3((dx / dist) * step, (dy / dist) * step, (dz / dist) * step));
+        if (!this.applyWalkStep(next, this.floor === 2)) {
+          this.applyArticulatedPose('idle', dt, 0);
+          return;
+        }
         if (horizDist > 0.02) {
           this.rotateToward(Math.atan2(dx, dz), dt);
         }
@@ -396,20 +418,42 @@ export class NPCInteraction implements Interactable {
 
       const target = this.patrolPoints[this.patrolIdx].clone();
       this.clampOutsideControlRoom(target);
-      const dx = target.x - this.worldPos.x;
-      const dy = target.y - this.worldPos.y;
-      const dz = target.z - this.worldPos.z;
+      const routeStep = this.getWalkRouteStep(target);
+      if (!routeStep) {
+        this.applyArticulatedPose('idle', dt, 0);
+        return;
+      }
+      const dx = routeStep.position.x - this.worldPos.x;
+      const dy = routeStep.position.y - this.worldPos.y;
+      const dz = routeStep.position.z - this.worldPos.z;
       const dist = Math.hypot(dx, dy, dz);
 
       if (dist <= this.patrolSpeed * dt + 0.04) {
-        this.worldPos.copy(target);
-        this.patrolIdx = pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
-        this.patrolPause = randomNaturalPause();
+        if (!this.applyWalkStep(routeStep.position)) {
+          this.applyArticulatedPose('idle', dt, 0);
+          return;
+        }
+        if (routeStep.isFinal) {
+          this.patrolIdx = pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
+          this.patrolPause = randomNaturalPause();
+          this.clearWalkRoute();
+        } else {
+          this.walkRouteIdx += 1;
+        }
       } else {
-        this.worldPos.x += (dx / dist) * this.patrolSpeed * dt;
-        this.worldPos.y += (dy / dist) * this.patrolSpeed * dt;
-        this.worldPos.z += (dz / dist) * this.patrolSpeed * dt;
-        this.clampOutsideControlRoom(this.worldPos);
+        const next = this.worldPos
+          .clone()
+          .add(
+            new THREE.Vector3(
+              (dx / dist) * this.patrolSpeed * dt,
+              (dy / dist) * this.patrolSpeed * dt,
+              (dz / dist) * this.patrolSpeed * dt,
+            ),
+          );
+        if (!this.applyWalkStep(next)) {
+          this.applyArticulatedPose('idle', dt, 0);
+          return;
+        }
         this.rotateToward(Math.atan2(dx, dz), dt);
       }
 
@@ -435,6 +479,76 @@ export class NPCInteraction implements Interactable {
 
     this.meshGroup.position.copy(this.worldPos);
     this.applyArticulatedPose('idle', dt, 0);
+  }
+
+  private clearWalkRoute(): void {
+    this.walkRouteGoal = null;
+    this.walkRoute = [];
+    this.walkRouteIdx = 0;
+  }
+
+  private getWalkRouteStep(
+    goal: THREE.Vector3,
+  ): { position: THREE.Vector3; isFinal: boolean } | null {
+    if (!this.walkRouteGoal || this.walkRouteGoal.distanceToSquared(goal) > 1e-6) {
+      this.walkRouteGoal = goal.clone();
+      this.walkRoute =
+        this.floor === 2 && Math.abs(this.worldPos.y - goal.y) <= 0.15
+          ? this.collision.findWalkPath(this.worldPos, goal, 0.38, 1.8, this.floor, this.colliderIds)
+          : [goal.clone()];
+      this.walkRouteIdx = this.walkRoute.length > 1 ? 1 : 0;
+    }
+    if (this.walkRoute.length === 0) return null;
+
+    while (
+      this.walkRouteIdx < this.walkRoute.length - 1 &&
+      this.worldPos.distanceTo(this.walkRoute[this.walkRouteIdx]) <= 0.08
+    ) {
+      this.walkRouteIdx += 1;
+    }
+    return {
+      position: this.walkRoute[this.walkRouteIdx],
+      isFinal: this.walkRouteIdx === this.walkRoute.length - 1,
+    };
+  }
+
+  private applyWalkStep(nextPosition: THREE.Vector3, useCollision = true): boolean {
+    if (!useCollision) {
+      this.worldPos.copy(nextPosition);
+      this.clampOutsideControlRoom(this.worldPos);
+      return true;
+    }
+
+    const movementFloor: FloorId = this.worldPos.y >= 5.3 ? 2 : this.floor;
+    const delta = nextPosition.clone().sub(this.worldPos);
+    if (Math.abs(delta.y) <= 0.15) {
+      const resolved = this.collision.resolvePlayerMovement(
+        this.worldPos,
+        delta,
+        0.38,
+        1.8,
+        this.id,
+        this.colliderIds,
+        true,
+      );
+      if (
+        movementFloor === 2 &&
+        !this.collision.isWalkablePosition(
+          resolved.position,
+          0.38,
+          1.8,
+          movementFloor,
+          this.colliderIds,
+        )
+      ) {
+        return false;
+      }
+      this.worldPos.copy(resolved.position);
+    } else {
+      this.worldPos.copy(nextPosition);
+    }
+    this.clampOutsideControlRoom(this.worldPos);
+    return true;
   }
 
   private rotateToward(targetYaw: number, dt: number): void {
