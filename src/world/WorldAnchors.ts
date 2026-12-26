@@ -61,6 +61,7 @@ export const WORLD_ANCHORS = {
     escalatorDownTop: anchor('vertical.escalatorDownTop', 24.4, 5.8, 1.4, 2, 'Showroom'),
     escalatorDownBottom: anchor('vertical.escalatorDownBottom', 24.4, 0, 12.6, 1, 'Market Hall'),
     stairsBottom: anchor('vertical.stairsBottom', 27.9, 0, 12.6, 1, 'Market Hall'),
+    stairsMid: anchor('vertical.stairsMid', 27.9, 2.9, 7.0, 1, 'Market Hall'),
     stairsTop: anchor('vertical.stairsTop', 27.9, 5.8, 1.4, 2, 'Showroom'),
   },
   showroomF2: {

@@ -78,6 +78,7 @@ const STEP_CLEARANCE = 0.05;
 const GROUND_EPSILON = 0.015;
 const SLOPE_SNAP_BELOW = 0.55;
 const SLOPE_SNAP_ABOVE = 0.45;
+const DYNAMIC_ACTOR_CLEARANCE = 0.06;
 
 /**
  * Deterministic AABB, Y-oriented OBB, & walkable Slope/Ramp collision + raycast manager.
@@ -150,7 +151,7 @@ export class CollisionManager {
         const dx = outPos.x - actor.position.x;
         const dz = outPos.z - actor.position.z;
         const dist = Math.hypot(dx, dz);
-        const minDist = radius + actor.radius;
+        const minDist = radius + actor.radius + DYNAMIC_ACTOR_CLEARANCE;
         if (dist < minDist) {
           passHit = hit = true;
           if (dist > 1e-4) {
@@ -637,6 +638,7 @@ export class CollisionManager {
     height: number,
     ignoreColliderIds?: readonly string[],
   ): boolean {
+    const supportSlope = this.sampleSlopeAt(pos.x, pos.z, pos.y, radius);
     let hasFloor = false;
     for (const box of this.colliders) {
       if (!box.enabled) continue;
@@ -652,11 +654,21 @@ export class CollisionManager {
       if (!this.overlapsY(pos.y + 0.08, pos.y + height - 0.05, box)) {
         continue;
       }
+      if (
+        supportSlope &&
+        box.max.y >= supportSlope.surfaceY &&
+        box.max.y - supportSlope.surfaceY <= 0.45 &&
+        (box.surfaceMeta?.floor === supportSlope.slope.surfaceMeta.toFloor ||
+          box.surfaceMeta?.floor === supportSlope.slope.surfaceMeta.fromFloor ||
+          box.surfaceMeta?.floor === 'transition')
+      ) {
+        continue;
+      }
       if (this.overlapsCircleXZ(pos.x, pos.z, radius, box)) {
         return false;
       }
     }
-    if (!hasFloor && this.sampleSlopeAt(pos.x, pos.z, pos.y, radius)) {
+    if (!hasFloor && supportSlope) {
       hasFloor = true;
     }
     return hasFloor;
@@ -671,6 +683,9 @@ export class CollisionManager {
   ): boolean {
     if (!this.isPositionClear(pos, radius, height, ignoreColliderIds)) return false;
     if (floor !== 2) return true;
+
+    const slope = this.sampleSlopeAt(pos.x, pos.z, pos.y, radius);
+    if (slope?.slope.surfaceMeta.floor === 'transition') return true;
 
     return this.colliders.some(
       (box) =>

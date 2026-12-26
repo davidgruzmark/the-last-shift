@@ -60,9 +60,14 @@ export class NPCInteraction implements Interactable {
   readonly id: string;
   readonly type = 'npc' as const;
   readonly radius = 2.6;
-  readonly floor: FloorId;
   private readonly _colliderIds: string[];
   readonly meshGroup: THREE.Group;
+
+  get floor(): FloorId {
+    if (this.worldPos.y >= 10.8) return 3;
+    if (this.worldPos.y >= 5.3) return 2;
+    return 1;
+  }
 
   get colliderIds(): readonly string[] {
     return this._colliderIds;
@@ -109,7 +114,6 @@ export class NPCInteraction implements Interactable {
     dialogue: DialogueManager,
   ) {
     this.id = def.id;
-    this.floor = def.floor ?? (def.position.y >= 5.3 ? 2 : 1);
     this.npcName = def.name;
     this.npcNameKey = def.nameKey;
     this.defaultLines = def.lines;
@@ -538,7 +542,10 @@ export class NPCInteraction implements Interactable {
       this.clampOutsideControlRoom(target);
       const routeStep = this.getWalkRouteStep(target);
       if (!routeStep) {
-        this.patrolIdx = pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
+        this.patrolIdx =
+          this.id === 'friend-lior'
+            ? (this.patrolIdx + 1) % this.patrolPoints.length
+            : pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
         this.clearWalkRoute();
         this.applyArticulatedPose('idle', dt, 0);
         return;
@@ -554,12 +561,17 @@ export class NPCInteraction implements Interactable {
           this.applyArticulatedPose('idle', dt, 0);
           return;
         }
-        if (routeStep.isFinal) {
-          this.patrolIdx = pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
-          this.patrolPause = randomNaturalPause();
-          this.clearWalkRoute();
-        } else {
-          this.walkRouteIdx += 1;
+        if (this.worldPos.distanceTo(routeStep.position) <= 0.08) {
+          if (routeStep.isFinal) {
+            this.patrolIdx =
+              this.id === 'friend-lior'
+                ? (this.patrolIdx + 1) % this.patrolPoints.length
+                : pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
+            this.patrolPause = randomNaturalPause();
+            this.clearWalkRoute();
+          } else {
+            this.walkRouteIdx += 1;
+          }
         }
       } else {
         let dirX = dx / dist;
@@ -608,7 +620,10 @@ export class NPCInteraction implements Interactable {
       if (this.worldPos.distanceTo(patrolStart) < 0.005) {
         this.patrolStallTimer += dt;
         if (this.patrolStallTimer >= 1.5) {
-          this.patrolIdx = pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
+          this.patrolIdx =
+            this.id === 'friend-lior'
+              ? (this.patrolIdx + 1) % this.patrolPoints.length
+              : pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
           this.clearWalkRoute();
           this.patrolStallTimer = 0;
         }

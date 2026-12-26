@@ -17,6 +17,22 @@ import { CollisionManager } from '../src/world/CollisionManager';
 import { WorldManager } from '../src/world/WorldManager';
 
 describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life', () => {
+  it('keeps dynamic actors beyond their combined body radii with a separation margin', () => {
+    const collision = new CollisionManager();
+    const neighbor = new THREE.Vector3(0, 0, 0);
+    collision.setDynamicActor('neighbor', neighbor.x, neighbor.y, neighbor.z, 0.38, 1.8, 1);
+
+    const result = collision.resolveDynamicActorCollisions(
+      new THREE.Vector3(0, 0, 0.769),
+      0.38,
+      1.8,
+      'moving-actor',
+    );
+
+    expect(result.hit).toBe(true);
+    expect(result.position.distanceTo(neighbor)).toBeGreaterThanOrEqual(0.82);
+  });
+
   it('Task 1: Giant Hebrew name is "ה-giant", dialogue uses "פייר" without 3rd part, arms move slowly, and uniform matches Kfir security guard style', () => {
     // Hebrew name check
     i18n.setLanguage('he');
@@ -124,7 +140,13 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
 
       // Verify every waypoint is on the correct floor and clear of static collision
       for (const pt of friendDef.patrolPoints!) {
-        expect(pt.y).toBeCloseTo(friendDef.floor === 2 ? 5.8 : 0, 1);
+        if (friendDef.id === 'friend-lior' && pt.y > 0 && pt.y < 5.8) {
+          expect(pt.x).toBeCloseTo(27.9, 1);
+          expect(pt.z).toBeGreaterThanOrEqual(1.4);
+          expect(pt.z).toBeLessThanOrEqual(12.6);
+        } else {
+          expect(pt.y).toBeCloseTo(pt.y >= 5.3 ? 5.8 : 0, 1);
+        }
         expect(collision.isPositionClear(pt, 0.34, 1.75), `${friendDef.id}: ${pt.toArray()}`).toBe(
           true,
         );
@@ -160,7 +182,7 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
     expect(david.getWorldPosition().distanceTo(pausePos)).toBeLessThan(0.05);
   });
 
-  it('keeps Lior on clear Floor 1 routes and ignores separation from Floor 2 NPCs', () => {
+  it('keeps Lior on clear routes, traverses the wide stairs, and ignores Floor 2 NPCs while downstairs', () => {
     const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
     try {
       const runLior = (withFloorTwoNeighbor: boolean): THREE.Vector3 => {
@@ -203,23 +225,31 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
       new WorldManager(assets, collision, []);
       const liorDef = FRIEND_NPCS.find((friend) => friend.id === 'friend-lior')!;
       for (const point of liorDef.patrolPoints!) {
+        const floor = point.y >= 5.3 ? 2 : 1;
         expect(
-          collision.isWalkablePosition(point, 0.38, 1.8, 1),
+          collision.isWalkablePosition(point, 0.38, 1.8, floor),
           point.toArray().join(','),
         ).toBe(true);
       }
       for (let i = 0; i < liorDef.patrolPoints!.length; i++) {
         const start = liorDef.patrolPoints![i];
         const end = liorDef.patrolPoints![(i + 1) % liorDef.patrolPoints!.length];
-        const route = collision.findWalkPath(start, end, 0.38, 1.8, 1);
+        const floor = Math.max(start.y, end.y) >= 5.3 ? 2 : 1;
+        if (Math.abs(start.y - end.y) > 0.15) {
+          expect(Math.abs(start.x - end.x)).toBeLessThan(0.01);
+          expect(Math.abs(start.z - end.z)).toBeGreaterThan(0);
+          continue;
+        }
+        const route = collision.findWalkPath(start, end, 0.38, 1.8, floor);
         expect(route.length, `${i}: ${start.toArray()} -> ${end.toArray()}`).toBeGreaterThan(1);
         for (let j = 1; j < route.length; j++) {
           expect(collision.isWalkableSegment(route[j - 1], route[j], 0.38, 1.8, 1)).toBe(true);
           for (let sample = 0; sample <= 20; sample++) {
             const point = route[j - 1].clone().lerp(route[j], sample / 20);
-            expect(point.x > 21.0 && point.x < 25.0 && point.z > 1.5 && point.z < 12.8).toBe(
-              false,
-            );
+            expect(
+              point.x > 21.0 && point.x < 25.0 && point.z > 1.5 && point.z < 12.8,
+              `${i}: unexpected route through escalators at ${point.toArray()}`,
+            ).toBe(false);
           }
         }
       }
@@ -228,6 +258,58 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
       const withNeighbor = runLior(true);
       expect(withNeighbor.distanceTo(withoutNeighbor)).toBeLessThan(0.001);
       expect(withoutNeighbor.distanceTo(liorDef.position)).toBeGreaterThan(2);
+    } finally {
+      randomSpy.mockRestore();
+    }
+  });
+
+  it('moves Lior up and back down the wide staircase without teleporting', () => {
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      const assets = new AssetManager();
+      const collision = new CollisionManager();
+      const world = new WorldManager(assets, collision, []);
+      const dialogue = new DialogueManager(new EventBus<GameEvents>());
+      const liorDef = FRIEND_NPCS.find((friend) => friend.id === 'friend-lior')!;
+      const lior = new NPCInteraction(liorDef, world.palette, collision, dialogue);
+      const farPlayer = new THREE.Vector3(-30, 0, -30);
+      let previous = lior.getWorldPosition().clone();
+      let maxStep = 0;
+      let sawStairs = false;
+      let sawFloorTwo = false;
+      let returnedToFloorOne = false;
+
+      for (let frame = 0; frame < 12000 && !returnedToFloorOne; frame++) {
+        lior.update(1 / 30, farPlayer);
+        const current = lior.getWorldPosition().clone();
+        maxStep = Math.max(maxStep, current.distanceTo(previous));
+        if (
+          Math.abs(current.x - 27.9) < 0.2 &&
+          current.y > 2.5 &&
+          current.y < 5.5 &&
+          current.z > 1.4 &&
+          current.z < 12.6
+        ) {
+          sawStairs = true;
+        }
+        if (
+          current.x >= 26.2 &&
+          current.x <= 29.6 &&
+          current.z >= 2 &&
+          current.z <= 12
+        ) {
+          const expectedY = ((12 - current.z) / 10) * 5.8;
+          expect(Math.abs(current.y - expectedY)).toBeLessThan(0.2);
+        }
+        if (lior.floor === 2) sawFloorTwo = true;
+        else if (sawFloorTwo) returnedToFloorOne = true;
+        previous = current;
+      }
+
+      expect(sawStairs).toBe(true);
+      expect(sawFloorTwo).toBe(true);
+      expect(returnedToFloorOne).toBe(true);
+      expect(maxStep).toBeLessThan(0.3);
     } finally {
       randomSpy.mockRestore();
     }
