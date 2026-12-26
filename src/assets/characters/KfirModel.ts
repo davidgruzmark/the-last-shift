@@ -12,6 +12,12 @@ export interface KfirRig {
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   holsteredPistol: THREE.Group;
+  badge?: THREE.Mesh;
+}
+
+export interface KfirModelOptions {
+  badgeLabel?: string;
+  badgeText?: string;
 }
 
 function enableShadows(object: THREE.Object3D): void {
@@ -41,9 +47,19 @@ function mat(color: number, roughness = 0.8, metalness = 0.05): THREE.MeshStanda
  * - Black polo shirt (folded collar, V-neck placket, buttons, short sleeves) + KFIR badge
  * - Walkie-talkie, security belt, key ring, beige work trousers, and dark work shoes
  */
-export function createKfirModel(palette: MaterialPalette): KfirRig {
+export function createKfirModel(
+  palette: MaterialPalette,
+  options?: KfirModelOptions | string,
+): KfirRig {
   const root = new THREE.Group();
   root.name = 'KfirRoot';
+
+  const badgeLabel = typeof options === 'string'
+    ? options
+    : options?.badgeLabel ?? options?.badgeText ?? 'KFIR';
+  const badgeMat = palette.getBadgeMaterial
+    ? palette.getBadgeMaterial(badgeLabel)
+    : (badgeLabel === 'GIANT' && palette.giantBadge ? palette.giantBadge : palette.kfirBadge);
 
   const skinMat = mat(IKEA_COLORS.skin, 0.78, 0.02);
   const hairMat = mat(IKEA_COLORS.hair, 0.88, 0.02);
@@ -119,7 +135,13 @@ export function createKfirModel(palette: MaterialPalette): KfirRig {
   torso.add(topButton, bottomButton);
 
   // KFIR Badge on left chest (facing +Z forward in local space)
-  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.07, 0.02), palette.kfirBadge);
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.07, 0.02), badgeMat);
+  badge.name = 'KfirBadge';
+  badge.userData = {
+    ...badge.userData,
+    badgeLabel,
+    badgeText: badgeLabel,
+  };
   badge.position.set(0.135, 0.355, 0.138);
   torso.add(badge);
 
@@ -348,5 +370,6 @@ export function createKfirModel(palette: MaterialPalette): KfirRig {
     leftLeg,
     rightLeg,
     holsteredPistol,
+    badge,
   };
 }

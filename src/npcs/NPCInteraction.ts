@@ -109,7 +109,11 @@ export class NPCInteraction implements Interactable {
         : null;
     this.patrolSpeed = def.patrolSpeed ?? 1.5;
 
-    this.rig = createNpcModel(palette, def.visual);
+    const visualConfig: NpcVisualConfig = {
+      ...(def.id === 'npc-giant' ? { badgeLabel: 'GIANT', badgeText: 'GIANT' } : {}),
+      ...def.visual,
+    };
+    this.rig = createNpcModel(palette, visualConfig);
     this.meshGroup = this.rig.root;
     this.highlightRing = this.rig.highlightRing;
     this.meshGroup.name = `NPC_${def.id}`;

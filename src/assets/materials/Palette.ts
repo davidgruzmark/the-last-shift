@@ -47,6 +47,8 @@ export interface MaterialPalette {
   controlSign: THREE.MeshStandardMaterial;
   exitSign: THREE.MeshStandardMaterial;
   kfirBadge: THREE.MeshStandardMaterial;
+  giantBadge: THREE.MeshStandardMaterial;
+  getBadgeMaterial: (text?: string) => THREE.MeshStandardMaterial;
   cctvScreens: THREE.MeshStandardMaterial[];
   boxLabel: THREE.MeshStandardMaterial;
   ikeaFacadeLogo: THREE.MeshStandardMaterial;
@@ -229,17 +231,39 @@ export function createPalette(assets: AssetManager): MaterialPalette {
     ctx.fillText('EXIT → SHOWROOM', w / 2, h / 2);
   });
 
-  const badgeTex = assets.getOrCreateCanvasTexture('kfir-badge', 128, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#0058A3';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#FFDA1A';
-    ctx.fillRect(0, 0, w, 14);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 30px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('KFIR', w / 2, h / 2 + 6);
-  });
+  const badgeCache = new Map<string, THREE.MeshStandardMaterial>();
+
+  const getBadgeMaterial = (text = 'KFIR'): THREE.MeshStandardMaterial => {
+    const key = text.trim().toUpperCase() || 'KFIR';
+    const cached = badgeCache.get(key);
+    if (cached) return cached;
+
+    const textureKey = key === 'KFIR' ? 'kfir-badge' : `badge-${key.toLowerCase()}`;
+    const badgeTex = assets.getOrCreateCanvasTexture(textureKey, 128, 64, (ctx, w, h) => {
+      ctx.fillStyle = '#0058A3';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#FFDA1A';
+      ctx.fillRect(0, 0, w, 14);
+      ctx.fillStyle = '#FFFFFF';
+      const fontSize = key.length > 6 ? 22 : (key.length > 5 ? 24 : (key.length > 4 ? 26 : 30));
+      ctx.font = `bold ${fontSize}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(key, w / 2, h / 2 + 6);
+    });
+    badgeTex.name = textureKey;
+    badgeTex.userData = { ...badgeTex.userData, badgeLabel: key, badgeText: key };
+
+    const material = new THREE.MeshStandardMaterial({ map: badgeTex, roughness: 0.45 });
+    material.name = `badge-mat-${key.toLowerCase()}`;
+    material.userData = { ...material.userData, badgeLabel: key, badgeText: key };
+
+    badgeCache.set(key, material);
+    return material;
+  };
+
+  const kfirBadge = getBadgeMaterial('KFIR');
+  const giantBadge = getBadgeMaterial('GIANT');
 
   const boxLabelTex = assets.getOrCreateCanvasTexture('ikea-box-label', 256, 128, (ctx, w, h) => {
     ctx.fillStyle = '#C89F6D';
@@ -422,7 +446,9 @@ export function createPalette(assets: AssetManager): MaterialPalette {
       emissiveIntensity: 0.4,
       roughness: 0.45,
     }),
-    kfirBadge: new THREE.MeshStandardMaterial({ map: badgeTex, roughness: 0.45 }),
+    kfirBadge,
+    giantBadge,
+    getBadgeMaterial,
     cctvScreens,
     boxLabel: new THREE.MeshStandardMaterial({ map: boxLabelTex, roughness: 0.85 }),
     ikeaFacadeLogo: new THREE.MeshStandardMaterial({ map: ikeaFacadeTex, roughness: 0.45 }),
