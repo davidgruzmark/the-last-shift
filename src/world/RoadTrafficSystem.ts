@@ -121,6 +121,7 @@ const RESIDENTIAL_FADE_MARGIN = 5.5;
 const LOT_SOUTH_AISLE_Z = 59.35;
 const LOT_TURN_ABORT_SEC = 2.7;
 const YIELD_TIMEOUT_SEC = 3.0;
+const STALL_TIMEOUT_SEC = 5.0;
 const MERGE_HOLD_Z = 61.15;
 const SAME_LANE_HALF_WIDTH = 2.15;
 const FOLLOW_LOOKAHEAD = 8.0;
@@ -575,6 +576,10 @@ export class RoadTrafficSystem {
       this.abortArrivingTurn(car);
       return;
     }
+    if (car.waitTimer >= STALL_TIMEOUT_SEC) {
+      this.deactivateCar(car);
+      return;
+    }
 
     // Smooth deceleration when approaching the end of a reverse stage or parking spot
     const remainingDist = Math.max(0, stage.totalLength - car.stageDist);
@@ -663,9 +668,7 @@ export class RoadTrafficSystem {
       car.lane === 'connector_southbound' ||
       car.lane === 'connector_northbound';
     const yieldTimedOut = car.waitTimer >= YIELD_TIMEOUT_SEC || car.holdTimer >= YIELD_TIMEOUT_SEC;
-    if (isYieldingManeuver && (yieldTimedOut || this.isCommittedToIntersection(car))) {
-      return false;
-    }
+    const committedToIntersection = isYieldingManeuver && this.isCommittedToIntersection(car);
 
     for (const other of this.cars) {
       if (other === car || !other.active) continue;
@@ -679,26 +682,24 @@ export class RoadTrafficSystem {
       const lateral = Math.abs(rx * -fwdZ + rz * fwdX);
 
       // Direct forward following gap (never rear-end or clip any car ahead)
-      const lookAhead = other.behavior === 'parked' ? 3.6 : FOLLOW_LOOKAHEAD;
+      const lookAhead = other.behavior === 'parked' ? 5.0 : FOLLOW_LOOKAHEAD;
       const halfWidth = other.behavior === 'parked' ? 1.7 : SAME_LANE_HALF_WIDTH;
       if (
         along > 0.35 &&
         along < lookAhead &&
-        lateral < halfWidth &&
-        !(isYieldingManeuver && yieldTimedOut)
+        lateral < halfWidth
       ) {
         return true;
       }
 
       // Personal space is corridor-only so a lot merger cannot freeze the adjacent boulevard lane.
-      if (dist < 2.65 && !(isYieldingManeuver && yieldTimedOut)) {
+      if (dist < 2.65) {
         return true;
       }
       if (
-        dist < 4.0 &&
+        dist < 4.65 &&
         along > 0.25 &&
-        lateral < SAME_LANE_HALF_WIDTH &&
-        !(isYieldingManeuver && yieldTimedOut)
+        lateral < SAME_LANE_HALF_WIDTH
       ) {
         return true;
       }
@@ -716,7 +717,7 @@ export class RoadTrafficSystem {
       if (
         isYieldingManeuver &&
         !yieldTimedOut &&
-        !this.isCommittedToIntersection(car) &&
+        !committedToIntersection &&
         other.behavior !== 'parked' &&
         other.currentSpeed > 0.35
       ) {
@@ -834,7 +835,6 @@ export class RoadTrafficSystem {
     car.lane = dir > 0 ? 'boulevard_eastbound' : 'boulevard_westbound';
     car.z = laneZ;
     car.yaw = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-    car.waitTimer = 0;
     car.holdTimer = 0;
     car.shiftPauseTimer = 0;
 
