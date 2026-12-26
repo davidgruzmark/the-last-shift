@@ -1489,7 +1489,6 @@ export class CustomerAISystem {
       steerZ = dirZ;
     }
 
-    const floorY = this.getFloorY(actor.currentFloor);
     const stepDist = actor.effectiveSpeed * speedFactor * speedMultiplier * dt;
     const probePos = actor.position.clone();
     probePos.y = floorY;
