@@ -94,8 +94,9 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
     visual: {
       skinColor: 0xf0c9b2,
       hairColor: 0x1b1410,
-      shirtColor: IKEA_COLORS.yellow,
-      pantsColor: 0x1f2b3a,
+      shirtColor: IKEA_COLORS.securityShirt,
+      pantsColor: IKEA_COLORS.securityPants,
+      securityUniform: true,
       buildScale: { width: 1.38, depth: 1.32, height: 1.24 },
     },
     lines: [
