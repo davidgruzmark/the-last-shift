@@ -15,6 +15,7 @@ export interface DoorKeySecurityConfig {
   unlockDurationSec?: number;
   keycardReader?: boolean;
   canUnlock?: () => boolean;
+  canExitWithoutKeycard?: (playerPos: THREE.Vector3) => boolean;
   lockedNoKeyPromptKey?: string;
   onDenied?: () => void;
   onUnlockStart?: () => void;
@@ -721,6 +722,9 @@ export class DoorInteraction implements Interactable {
       );
     }
     if (this.isLocked) {
+      if (this.security?.canExitWithoutKeycard?.(this.lastPlayerPos)) {
+        return i18n.t('prompt.doorOpen');
+      }
       if (this.security?.canUnlock && !this.security.canUnlock()) {
         return i18n.t(this.security.lockedNoKeyPromptKey ?? 'prompt.doorLockedKeycard');
       }
@@ -748,17 +752,25 @@ export class DoorInteraction implements Interactable {
     if (this.mode !== 'manual' || this.isUnlocking()) return;
 
     if (this.isLocked) {
-      if (this.security?.canUnlock && !this.security.canUnlock()) {
-        this.security.onDenied?.();
+      if (this.security?.canExitWithoutKeycard?.(this.lastPlayerPos)) {
+        this.isLocked = false;
+        if (this.lockLedMat) {
+          this.lockLedMat.color.setHex(0x22c55e);
+          this.lockLedMat.emissive.setHex(0x22c55e);
+        }
+      } else {
+        if (this.security?.canUnlock && !this.security.canUnlock()) {
+          this.security.onDenied?.();
+          return;
+        }
+        this.unlockTimer = 0;
+        this.unlockTurnNotified = false;
+        if (this.keyPropGroup && !this.security?.keycardReader) {
+          this.keyPropGroup.visible = true;
+        }
+        this.security?.onUnlockStart?.();
         return;
       }
-      this.unlockTimer = 0;
-      this.unlockTurnNotified = false;
-      if (this.keyPropGroup && !this.security?.keycardReader) {
-        this.keyPropGroup.visible = true;
-      }
-      this.security?.onUnlockStart?.();
-      return;
     }
 
     if (this.isOpen && this.isPlayerInDoorway(this.lastPlayerPos)) {

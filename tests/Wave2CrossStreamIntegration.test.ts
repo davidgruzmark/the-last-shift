@@ -263,6 +263,9 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
 
     it('triggers Wolt cutscene right from the moment Kfir chooses to go on lunch break in M07 (completing m7-return-control), plays discovery sequence, and advances to steak objective', () => {
       let cutsceneStarted = false;
+      const world = new WorldManager(new AssetManager(), collision, []);
+      const worldHandles = world.populateInteractions(interactions, dialogue, bus);
+      const serviceDoor = worldHandles.doors.find((door) => door.id === 'f3-service-door')!;
       bus.on('mission:scriptEvent', ({ eventId }) => {
         if (eventId === 'm7_wolt_bag_cutscene') {
           cutsceneStarted = true;
@@ -326,6 +329,15 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
 
       // Objective has automatically advanced to cooking the steak in the restaurant!
       expect(mm.getActiveObjective()?.id).toBe('m7-reach-kitchen');
+
+      // The lunch transition starts inside the corridor, but exiting never depends on keycard ownership.
+      expect(worldHandles.collectibles.hasCollected('keycard-spare')).toBe(false);
+      expect(playerController.position.x).toBeLessThan(45.15);
+      serviceDoor.update(1 / 60, playerController.position);
+      expect(serviceDoor.getPromptText().toLowerCase()).not.toContain('keycard');
+      serviceDoor.onInteract();
+      expect(serviceDoor.getIsOpen()).toBe(true);
+      expect(serviceDoor.getIsLocked()).toBe(false);
     });
   });
 

@@ -162,10 +162,11 @@ export class WorldManager {
     this.root.add(collectibles.group);
 
     // Phase 2D: Floor 3 Emergency Service Corridor Access Door (gated by existing keycard-spare)
+    const f3ServiceDoorX = 45.15;
     const f3ServiceDoor = DoorInteraction.createManualHinged(
       {
         id: 'f3-service-door',
-        hingePos: new THREE.Vector3(45.15, FLOOR3_Y, 21.96),
+        hingePos: new THREE.Vector3(f3ServiceDoorX, FLOOR3_Y, 21.96),
         width: 1.86,
         height: 2.65,
         thickness: 0.12,
@@ -177,6 +178,7 @@ export class WorldManager {
           unlockDurationSec: 0.5,
           keycardReader: true,
           canUnlock: () => collectibles.hasCollected('keycard-spare'),
+          canExitWithoutKeycard: (playerPos) => playerPos.x < f3ServiceDoorX,
           lockedNoKeyPromptKey: 'prompt.doorLockedKeycard',
           onUnlockStart: () => {
             sfx.playCardReader();
