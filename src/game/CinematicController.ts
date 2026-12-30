@@ -907,7 +907,14 @@ export class CinematicController {
     this.lunchElapsed = 0;
 
     if (next === 'reaction') {
-      // Start auto-advancing reaction dialogue lines
+      // Start auto-advancing reaction dialogue lines — but never replace an
+      // active dialogue: MissionManager may be waiting on its onClose to
+      // advance the objective, and DialogueManager.start drops that callback
+      // (softlock). Same guard as the steak cutscene below.
+      if (this.deps.dialogue.isActive()) {
+        this.deps.dialogue.resetAutoAdvanceTimer();
+        return;
+      }
       this.deps.dialogue.start(i18n.t('speaker.KFIR'), [
         {
           speaker: 'KFIR',

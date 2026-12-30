@@ -87,7 +87,7 @@ export class WorldManager {
     this.sunLight.shadow.camera.top = 22;
     this.sunLight.shadow.camera.bottom = -22;
     this.sunLight.shadow.bias = -0.0008;
-    this.sunLight.shadow.normalBias = 0.02;
+    this.sunLight.shadow.normalBias = 0.035;
 
     this.root.add(this.sunLight);
     this.root.add(this.sunLight.target);

@@ -246,6 +246,12 @@ export class MissionManager {
   restoreSaveState(data: CampaignSaveData): boolean {
     if (this.missions.length === 0) return false;
 
+    this.m0CctvChecked = false;
+    this.m8CctvChecked = false;
+    this.m0ConfrontedOutOfOrder = false;
+    this.m8ConfrontedOutOfOrder = false;
+    this.m7CutsceneDialogueDelivered = false;
+
     this.testingMode = false;
     this.testingMission = null;
     this.testingActivityId = null;
@@ -452,6 +458,11 @@ export class MissionManager {
     this.revokeTemporaryTestRewards();
 
     this.testingActivityId = null;
+    this.m0CctvChecked = false;
+    this.m8CctvChecked = false;
+    this.m0ConfrontedOutOfOrder = false;
+    this.m8ConfrontedOutOfOrder = false;
+    this.m7CutsceneDialogueDelivered = false;
     this.testingMission = mission;
     this.objectiveIndex = 0;
     this.status = 'active';

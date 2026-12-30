@@ -135,6 +135,9 @@ export class TouchControlsUI {
     this.root.querySelector('#btn-touch-jump')!.addEventListener('pointerup', () => {
       this.input.setTouchHandbrake(false);
     });
+    this.root.querySelector('#btn-touch-jump')!.addEventListener('pointercancel', () => {
+      this.input.setTouchHandbrake(false);
+    });
     this.root.querySelector('#btn-touch-interact')!.addEventListener('pointerdown', () => {
       this.input.emitTouchInteract();
     });

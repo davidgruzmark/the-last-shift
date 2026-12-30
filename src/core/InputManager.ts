@@ -202,17 +202,23 @@ export class InputManager {
     ) {
       return;
     }
+    // Typing in a text field (phone chat) must not fire game shortcuts —
+    // P/C/M/I etc. would close the phone or open overlays mid-message.
+    // Escape still passes so overlays can be dismissed.
     const activeEl =
       typeof document !== 'undefined' ? document.activeElement : null;
     const isTextField =
       (event.target instanceof HTMLElement &&
         (event.target.tagName === 'INPUT' ||
           event.target.tagName === 'TEXTAREA' ||
-          event.target.tagName === 'SELECT')) ||
+          event.target.tagName === 'SELECT' ||
+          event.target.closest('input, textarea, select') !== null ||
+          event.target.isContentEditable)) ||
       (activeEl instanceof HTMLElement &&
         (activeEl.tagName === 'INPUT' ||
           activeEl.tagName === 'TEXTAREA' ||
-          activeEl.tagName === 'SELECT'));
+          activeEl.tagName === 'SELECT' ||
+          activeEl.isContentEditable));
     if (isTextField && event.code !== 'Escape') {
       return;
     }
@@ -243,13 +249,10 @@ export class InputManager {
     if (event.code === 'KeyP' && isFreshPress) {
       this.eventBus.emit('input:phone', {});
     }
-    const typingTarget =
-      event.target instanceof HTMLElement &&
-      (event.target.closest('input, textarea, select') !== null || event.target.isContentEditable);
-    if (!typingTarget && event.code === 'Enter' && isFreshPress) {
+    if (event.code === 'Enter' && isFreshPress) {
       this.eventBus.emit('input:phoneAnswer', {});
     }
-    if (!typingTarget && event.code === 'Backspace' && isFreshPress) {
+    if (event.code === 'Backspace' && isFreshPress) {
       this.eventBus.emit('input:phoneDecline', {});
     }
     if (event.code === 'KeyC' && isFreshPress) {

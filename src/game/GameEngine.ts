@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createKfirModel, type KfirRig } from '../assets/characters/KfirModel';
 import { SurveillanceCameraSystem } from '../camera/SurveillanceCameraSystem';
 import { ThirdPersonCamera } from '../camera/ThirdPersonCamera';
@@ -83,6 +84,7 @@ import {
 } from '../world/RestroomBuilder';
 import { RoadTrafficSystem } from '../world/RoadTrafficSystem';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
+import { AtmosphereParticles } from '../world/AtmosphereParticles';
 import { WorldManager } from '../world/WorldManager';
 import { WorldProgressionManager } from '../world/WorldProgressionManager';
 import { createInitialGameState, type GameState } from './GameState';
@@ -98,6 +100,19 @@ const IDLE_INPUT: InputState = {
 };
 
 const AUTOSTART_KEY = 'kfir_last_shift_autostart';
+const INDOOR_DUST_ZONES: ReadonlySet<string> = new Set([
+  'Control Room',
+  'Staff Break Room',
+  'Market Hall',
+  'Showroom',
+  'Restaurant',
+  'Warehouse',
+  'Checkout',
+  'Emergency Stairwell',
+  'Service Corridor',
+  'Home',
+]);
+
 const MENU_CAMERA_POS = new THREE.Vector3(14.8, 5.6, 44.2);
 const MENU_CAMERA_LOOK = new THREE.Vector3(23.4, 2.2, 24.6);
 const MENU_KFIR_POS = new THREE.Vector3(24.6, 0, 31.8);
@@ -177,6 +192,9 @@ export class GameEngine {
   private readonly weaponHUD: WeaponHUD;
   private readonly sunLight: THREE.DirectionalLight;
   private readonly hemiLight: THREE.HemisphereLight | null;
+  private readonly atmosphereParticles = new AtmosphereParticles();
+  private readonly vignetteOverlay: HTMLDivElement;
+  private environmentTexture: THREE.Texture | null = null;
 
   private rafId = 0;
   private lastTime = 0;
@@ -248,6 +266,26 @@ export class GameEngine {
 
     this.scene.background = new THREE.Color(0x9bc7f0);
     this.scene.fog = new THREE.Fog(0x9bc7f0, 78, 245);
+
+    // Image-based ambient light (the "HDRI sky" idea, generated locally by
+    // RoomEnvironment — no download). Gives metals, glass, car paint and
+    // polished floors something real to reflect. Strength is preset-gated
+    // in applyGraphicsQuality; the procedural sky remains the visible sky.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.environmentTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = this.environmentTexture;
+    this.scene.environmentIntensity = preset.environmentIntensity;
+    pmrem.dispose();
+
+    // Dust motes drifting around the player (preset-gated count).
+    this.scene.add(this.atmosphereParticles.points);
+
+    // Subtle vignette to finish the ACES color grade. Pure CSS, no
+    // post-processing pass; opacity is preset-gated.
+    this.vignetteOverlay = document.createElement('div');
+    this.vignetteOverlay.className = 'graphics-vignette';
+    this.vignetteOverlay.style.opacity = String(preset.vignetteOpacity);
+    container.appendChild(this.vignetteOverlay);
 
     this.input = new InputManager(this.renderer.domElement, this.eventBus);
     this.interactions = new InteractionManager(this.eventBus, this.collision);
@@ -806,6 +844,17 @@ export class GameEngine {
         this.breachSystem.restoreNeutralizedIds(saved.m8NeutralizedIntruders ?? []);
         const snap = this.missionManager.getSnapshot();
         this.state.shiftClockText = this.resolveShiftClockText(snap.missionId);
+        // World pickups (perfumes, watches, keycard, ...) used to vanish on
+        // reload — only mission rewards and beers were persisted. Restore
+        // the full collected set and hide the world props again. Old saves
+        // have no collectedIds; their reward items were already granted by
+        // restoreSaveState, so leave those untouched.
+        if (saved.collectedIds) {
+          this.collectibles.restoreCollectedIds(saved.collectedIds);
+          this.collectionProps.syncWithCollectibles(this.collectibles);
+          this.state.collectedItems = this.collectibles.getCollectedIds();
+          this.syncCollectionProgress();
+        }
       }
       this.mainMenu.show(Boolean(saved));
       this.stageMenuKfir();
@@ -908,6 +957,9 @@ export class GameEngine {
     this.missionsPanel.dispose();
     this.touchControls.dispose();
     this.assets.dispose();
+    this.atmosphereParticles.dispose();
+    this.vignetteOverlay.remove();
+    this.environmentTexture?.dispose();
     this.eventBus.clear();
     this.renderer.dispose();
   }
@@ -966,6 +1018,7 @@ export class GameEngine {
       this.breachSystem.reset();
       this.controlRoomUnlockedOutsideTimer = 0;
       this.controlRoomDoor.resetToDefaultSecurityState(true);
+      this.playerController.setSeated(false);
       this.playerController.position.copy(spawnPos);
       this.playerController.velocity.set(0, 0, 0);
       this.playerController.facingYaw = spawnYaw;
@@ -1778,6 +1831,9 @@ export class GameEngine {
       this.sunLight.shadow.map = null;
     }
     this.renderer.shadowMap.needsUpdate = true;
+    this.atmosphereParticles.setCount(preset.atmosphereParticles);
+    this.scene.environmentIntensity = preset.environmentIntensity;
+    this.vignetteOverlay.style.opacity = String(preset.vignetteOpacity);
   }
 
   private loop = (now: number): void => {
@@ -2195,6 +2251,18 @@ export class GameEngine {
     music.update();
     this.updateGameplayAudio();
 
+    // Dust reads best indoors and at night; keep bright daylight clean.
+    const dustIntensity = INDOOR_DUST_ZONES.has(this.state.currentZone)
+      ? 1
+      : isNight
+        ? 0.55
+        : 0.15;
+    this.atmosphereParticles.update(
+      worldFrozen ? 0 : rawDt,
+      this.playerController.position,
+      dustIntensity,
+    );
+
     this.renderer.render(this.scene, this.thirdPersonCamera.camera);
   };
 
@@ -2308,6 +2376,7 @@ export class GameEngine {
       });
     }
 
+    this.playerController.setSeated(false);
     this.playerController.position.copy(spawnPos);
     this.playerController.velocity.set(0, 0, 0);
     this.playerController.facingYaw = spawnYaw;
@@ -2773,6 +2842,7 @@ export class GameEngine {
     if (this.vehicleManager.isInVehicle()) {
       this.vehicleManager.forceExitToPosition(MENU_KFIR_POS, MENU_KFIR_YAW);
     }
+    this.playerController.setSeated(false);
     this.playerController.position.copy(MENU_KFIR_POS);
     this.playerController.facingYaw = MENU_KFIR_YAW;
     this.playerController.velocity.set(0, 0, 0);
@@ -2983,6 +3053,7 @@ export class GameEngine {
         m0StoppedSuspects: this.parkingIntroSystem.getStoppedIds(),
         m8NeutralizedIntruders: this.breachSystem.getNeutralizedIds(),
       }),
+      collectedIds: this.collectibles.getCollectedIds(),
       playerX: pose.playerPosition.x,
       playerY: pose.playerPosition.y,
       playerZ: pose.playerPosition.z,

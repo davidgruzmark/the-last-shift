@@ -62,6 +62,65 @@ export interface MaterialPalette {
   carColors: THREE.MeshStandardMaterial[];
 }
 
+let sharedNoiseBump: THREE.Texture | null = null;
+
+/**
+ * Tileable procedural-noise bump map ("procedural noise" + a cheap stand-in
+ * for normal maps). Generated once as a DataTexture — no downloads, works
+ * headless in tests. Value noise at two octaves, wrap-blurred so it tiles.
+ */
+export function getNoiseBumpTexture(): THREE.Texture {
+  if (sharedNoiseBump) return sharedNoiseBump;
+  const size = 128;
+  let state = 0x2545f491;
+  const rand = (): number => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return ((state >>> 0) % 100000) / 100000;
+  };
+  const coarse = new Float32Array(16 * 16);
+  const fine = new Float32Array(64 * 64);
+  for (let i = 0; i < coarse.length; i += 1) coarse[i] = rand();
+  for (let i = 0; i < fine.length; i += 1) fine[i] = rand();
+  const sample = (grid: Float32Array, cells: number, u: number, v: number): number => {
+    const gx = u * cells;
+    const gy = v * cells;
+    const x0 = Math.floor(gx) % cells;
+    const y0 = Math.floor(gy) % cells;
+    const x1 = (x0 + 1) % cells;
+    const y1 = (y0 + 1) % cells;
+    const fx = gx - Math.floor(gx);
+    const fy = gy - Math.floor(gy);
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const top = grid[y0 * cells + x0] * (1 - sx) + grid[y0 * cells + x1] * sx;
+    const bottom = grid[y1 * cells + x0] * (1 - sx) + grid[y1 * cells + x1] * sx;
+    return top * (1 - sy) + bottom * sy;
+  };
+  const data = new Uint8Array(size * size * 4);
+  for (let py = 0; py < size; py += 1) {
+    for (let px = 0; px < size; px += 1) {
+      const u = px / size;
+      const v = py / size;
+      const value = sample(coarse, 16, u, v) * 0.65 + sample(fine, 64, u, v) * 0.35;
+      const byte = Math.round(Math.max(0, Math.min(1, value)) * 255);
+      const idx = (py * size + px) * 4;
+      data[idx] = byte;
+      data[idx + 1] = byte;
+      data[idx + 2] = byte;
+      data[idx + 3] = 255;
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(6, 6);
+  texture.needsUpdate = true;
+  sharedNoiseBump = texture;
+  return texture;
+}
+
 function lowPolyMat(
   color: number,
   options?: {
@@ -71,6 +130,8 @@ function lowPolyMat(
     emissiveIntensity?: number;
     transparent?: boolean;
     opacity?: number;
+    /** Procedural-noise bump strength; 0/undefined = smooth. */
+    bumpScale?: number;
   },
 ): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
@@ -82,6 +143,8 @@ function lowPolyMat(
     emissiveIntensity: options?.emissiveIntensity ?? 0,
     transparent: options?.transparent ?? false,
     opacity: options?.opacity ?? 1,
+    bumpMap: options?.bumpScale ? getNoiseBumpTexture() : null,
+    bumpScale: options?.bumpScale ?? 0,
   });
 }
 
@@ -389,44 +452,51 @@ export function createPalette(assets: AssetManager): MaterialPalette {
   return {
     floor: new THREE.MeshStandardMaterial({
       map: floorTex,
-      roughness: 0.88,
+      roughness: 0.62,
       metalness: 0.05,
+      bumpMap: getNoiseBumpTexture(),
+      bumpScale: 0.15,
     }),
     showroomFloor: new THREE.MeshStandardMaterial({
       map: showroomFloorTex,
-      roughness: 0.82,
+      // Polished retail floor: lower roughness so lights streak across it.
+      roughness: 0.42,
       metalness: 0.04,
+      bumpMap: getNoiseBumpTexture(),
+      bumpScale: 0.06,
     }),
     warehouseFloor: new THREE.MeshStandardMaterial({
       map: warehouseFloorTex,
-      roughness: 0.9,
+      roughness: 0.72,
       metalness: 0.06,
+      bumpMap: getNoiseBumpTexture(),
+      bumpScale: 0.2,
     }),
-    asphalt: lowPolyMat(IKEA_COLORS.asphalt, { roughness: 0.92, metalness: 0.04 }),
-    sidewalk: lowPolyMat(0xc3ccd6, { roughness: 0.88 }),
+    asphalt: lowPolyMat(IKEA_COLORS.asphalt, { roughness: 0.94, metalness: 0.04, bumpScale: 0.3 }),
+    sidewalk: lowPolyMat(0xc3ccd6, { roughness: 0.9, bumpScale: 0.18 }),
     wall: lowPolyMat(IKEA_COLORS.wallLight, { roughness: 0.9 }),
     ceiling: lowPolyMat(0xd9e1ea, { roughness: 0.92 }),
     ikeaBlue: lowPolyMat(IKEA_COLORS.blue, { roughness: 0.72 }),
     ikeaYellow: lowPolyMat(IKEA_COLORS.yellow, { roughness: 0.65 }),
     darkNavy: lowPolyMat(IKEA_COLORS.darkNavy, { roughness: 0.78 }),
-    wood: lowPolyMat(IKEA_COLORS.wood, { roughness: 0.8 }),
-    darkWood: lowPolyMat(IKEA_COLORS.darkWood, { roughness: 0.82 }),
-    metalGrey: lowPolyMat(IKEA_COLORS.metalGrey, { roughness: 0.5, metalness: 0.35 }),
-    metalDark: lowPolyMat(IKEA_COLORS.metalDark, { roughness: 0.55, metalness: 0.4 }),
-    cardboard: lowPolyMat(IKEA_COLORS.cardboard, { roughness: 0.9 }),
+    wood: lowPolyMat(IKEA_COLORS.wood, { roughness: 0.72, bumpScale: 0.08 }),
+    darkWood: lowPolyMat(IKEA_COLORS.darkWood, { roughness: 0.74, bumpScale: 0.08 }),
+    metalGrey: lowPolyMat(IKEA_COLORS.metalGrey, { roughness: 0.38, metalness: 0.65 }),
+    metalDark: lowPolyMat(IKEA_COLORS.metalDark, { roughness: 0.42, metalness: 0.7 }),
+    cardboard: lowPolyMat(IKEA_COLORS.cardboard, { roughness: 0.94, bumpScale: 0.12 }),
     accentRed: lowPolyMat(IKEA_COLORS.accentRed, { roughness: 0.6 }),
     white: lowPolyMat(IKEA_COLORS.white, { roughness: 0.75 }),
-    gold: lowPolyMat(IKEA_COLORS.gold, { roughness: 0.35, metalness: 0.7 }),
-    grass: lowPolyMat(IKEA_COLORS.grass, { roughness: 0.9 }),
+    gold: lowPolyMat(IKEA_COLORS.gold, { roughness: 0.26, metalness: 0.9 }),
+    grass: lowPolyMat(IKEA_COLORS.grass, { roughness: 0.95, bumpScale: 0.25 }),
     foliage: lowPolyMat(IKEA_COLORS.foliage, { roughness: 0.86 }),
-    terracotta: lowPolyMat(IKEA_COLORS.terracotta, { roughness: 0.84 }),
+    terracotta: lowPolyMat(IKEA_COLORS.terracotta, { roughness: 0.86, bumpScale: 0.1 }),
     sofaBlue: lowPolyMat(IKEA_COLORS.sofaBlue, { roughness: 0.88 }),
-    rugBeige: lowPolyMat(IKEA_COLORS.rugBeige, { roughness: 0.95 }),
-    forkliftYellow: lowPolyMat(IKEA_COLORS.forkliftYellow, { roughness: 0.55, metalness: 0.18 }),
-    rackOrange: lowPolyMat(IKEA_COLORS.rackOrange, { roughness: 0.6, metalness: 0.2 }),
+    rugBeige: lowPolyMat(IKEA_COLORS.rugBeige, { roughness: 0.98, bumpScale: 0.15 }),
+    forkliftYellow: lowPolyMat(IKEA_COLORS.forkliftYellow, { roughness: 0.42, metalness: 0.3 }),
+    rackOrange: lowPolyMat(IKEA_COLORS.rackOrange, { roughness: 0.48, metalness: 0.45 }),
     meatballBrown: lowPolyMat(IKEA_COLORS.meatballBrown, { roughness: 0.78 }),
     glass: lowPolyMat(IKEA_COLORS.glassTint, {
-      roughness: 0.15,
+      roughness: 0.08,
       metalness: 0.1,
       transparent: true,
       opacity: 0.5,
@@ -494,6 +564,7 @@ export function createPalette(assets: AssetManager): MaterialPalette {
       ALEX: createProductSignMat(assets, 'ALEX', 'Drawer unit, 5-drw', '$89'),
       MARKUS: createProductSignMat(assets, 'MARKUS', 'Office chair', '$229'),
     },
-    carColors: carColorHexes.map((c) => lowPolyMat(c, { roughness: 0.45, metalness: 0.25 })),
+    // Car paint: glossy clear-coat look via low roughness + env reflections.
+    carColors: carColorHexes.map((c) => lowPolyMat(c, { roughness: 0.3, metalness: 0.35 })),
   };
 }
