@@ -20,6 +20,8 @@ export interface GameEvents {
   'input:aimToggle': Record<string, never>;
   'input:reload': Record<string, never>;
   'input:fire': Record<string, never>;
+  'input:confirm': Record<string, never>;
+  'input:cameraDigit': { index: number };
   'input:steakKey': { code: string };
   'aimMode:changed': { mode: 'toggle' | 'hold' };
   'save:reset': Record<string, never>;

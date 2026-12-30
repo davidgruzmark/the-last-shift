@@ -31,7 +31,7 @@ import type { MaterialPalette } from '../assets/materials/Palette';
 import { WORLD_ZONES } from '../config/constants';
 import type { CollisionManager } from './CollisionManager';
 import { buildExteriorEmergencyStairwell } from './EmergencyStairwellBuilder';
-import { addBox, addWallSegment, placeProp } from './WorldGeometryHelpers';
+import { addBox, addWallSegment, createCanvasSignMaterial, placeProp } from './WorldGeometryHelpers';
 
 const FLOOR2_HEIGHT = 5.8;
 const STORE_TWO_STORY_HEIGHT = 10.6;
@@ -239,6 +239,22 @@ function buildMarketHallAndAtrium(
   const srSign = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, 4.4), palette.showroomSign);
   srSign.position.set(minX + 0.2, 4.1, 3.6);
   group.add(srSign);
+
+  const wayfindMat = createCanvasSignMaterial(512, 96, 0x0058a3, (ctx, cw, ch) => {
+    ctx.fillStyle = '#0058a3';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.fillStyle = '#ffda1a';
+    ctx.fillRect(0, ch - 8, cw, 8);
+    ctx.font = 'bold 21px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('← PARKING / EXIT   |   ↑ F2 SHOWROOM   |   → WAREHOUSE', cw / 2, ch / 2 - 2);
+  });
+  const wayfindSign = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.56, 0.08), wayfindMat);
+  wayfindSign.name = 'MarketHall_WayfindingSign';
+  wayfindSign.position.set(14.5, 3.9, 3.6);
+  wayfindSign.rotation.y = Math.PI / 2;
+  group.add(wayfindSign);
 
   // Floor navigation arrows (F1 Market Hall flow around Central Atrium)
   const addArrow = (x: number, z: number, rotY: number): void => {

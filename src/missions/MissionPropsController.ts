@@ -34,6 +34,7 @@ class SimpleMissionProp implements Interactable {
   private readonly promptText: string;
   private readonly isEligible: () => boolean;
   private readonly onTrigger: () => void;
+  private readonly priority: number;
   private readonly ring: THREE.Mesh;
   private active = false;
   private passiveDisplay = false;
@@ -45,6 +46,7 @@ class SimpleMissionProp implements Interactable {
     floor?: FloorId;
     promptText: string;
     radius?: number;
+    priority?: number;
     ringY?: number;
     colliderIds?: readonly string[];
     mesh: THREE.Object3D;
@@ -54,6 +56,7 @@ class SimpleMissionProp implements Interactable {
     this.id = options.id;
     this.type = options.type;
     this.radius = options.radius ?? 2.6;
+    this.priority = options.priority ?? 1.2;
     this.floor = options.floor ?? (options.position.y >= 5.3 ? 2 : 1);
     this.colliderIds = options.colliderIds;
     this.worldPos = options.position.clone();
@@ -114,7 +117,7 @@ class SimpleMissionProp implements Interactable {
   }
 
   getPriority(): number {
-    return 1.2;
+    return this.priority;
   }
 
   setHighlighted(highlighted: boolean): void {
@@ -814,6 +817,7 @@ export class MissionPropsController {
       floor: WORLD_ANCHORS.staffBreakRoom.woltOrder.floor,
       promptText: 'PRESS E TO CHECK YOUR WOLT ORDER',
       radius: 2.9,
+      priority: 1.8,
       ringY: 0.775,
       colliderIds: ['staff-break-table'],
       mesh: woltStage,

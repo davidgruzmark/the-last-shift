@@ -1,9 +1,10 @@
 import type { EventBus, GameEvents } from '../core/EventBus';
+import { formatKeycapsHtml } from '../core/InputBindings';
 import { i18n } from '../i18n/LocalizationManager';
 
 /**
- * Minimal arcade firearm HUD: dynamic crosshair (only when drawn) and
- * bottom-right pistol ammo/reload badge with bilingual EN/HE labels.
+ * Minimal architectural firearm HUD: dynamic crosshair (only when drawn) and
+ * bottom-right pistol ammo strip with segmented pips and active aim-mode keycaps.
  */
 export class WeaponHUD {
   private readonly container: HTMLElement;
@@ -37,8 +38,9 @@ export class WeaponHUD {
       <div class="hud-panel weapon-badge hidden" id="weapon-badge">
         <div class="weapon-badge-header">
           <span class="weapon-name" id="weapon-name-label"></span>
-          <span class="weapon-ammo" id="weapon-ammo-label"></span>
+          <span class="weapon-ammo mono-ltr" id="weapon-ammo-label"></span>
         </div>
+        <div class="weapon-pips" id="weapon-pips" aria-hidden="true"></div>
         <div class="weapon-sub" id="weapon-sub-label"></div>
       </div>
     `;
@@ -71,14 +73,23 @@ export class WeaponHUD {
     this.crosshairEl.classList.toggle('hidden', !s.drawn);
     this.crosshairEl.classList.toggle('aiming', s.aiming);
     this.crosshairEl.classList.toggle('hit', s.hitMarker);
+    this.crosshairEl.classList.toggle('firing', s.state === 'firing');
     this.badgeEl.classList.toggle('hidden', !s.drawn);
 
     const nameEl = this.badgeEl.querySelector('#weapon-name-label')!;
     const ammoEl = this.badgeEl.querySelector('#weapon-ammo-label')!;
+    const pipsEl = this.badgeEl.querySelector('#weapon-pips')!;
     const subEl = this.badgeEl.querySelector('#weapon-sub-label')!;
 
     nameEl.textContent = i18n.t('weapon.pistol');
-    ammoEl.textContent = s.reloading ? i18n.t('weapon.reloading') : `${s.ammo} / ∞`;
-    subEl.textContent = i18n.t('weapon.controls');
+    ammoEl.textContent = s.reloading ? i18n.t('weapon.reloading') : `${s.ammo}/${s.magSize}`;
+
+    const total = Math.max(1, s.magSize);
+    pipsEl.innerHTML = Array.from({ length: total }, (_, idx) => {
+      const filled = !s.reloading && idx < s.ammo;
+      return `<span class="weapon-pip${filled ? ' filled' : ''}"></span>`;
+    }).join('');
+
+    subEl.innerHTML = formatKeycapsHtml(i18n.t('weapon.controls'));
   }
 }

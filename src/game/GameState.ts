@@ -5,6 +5,7 @@ import type { PlayerAnimState } from '../core/EventBus';
 
 export type ActiveOverlay =
   | 'none'
+  | 'onboarding'
   | 'dialogue'
   | 'computer'
   | 'phone'
@@ -19,6 +20,7 @@ export interface GameState {
   isPointerLocked: boolean;
   fps: number;
   currentZone: WorldZoneId;
+  playerFloor: 1 | 2 | 3;
   playerPosition: THREE.Vector3;
   playerVelocity: THREE.Vector3;
   playerAnimState: PlayerAnimState;
@@ -39,6 +41,13 @@ export interface GameState {
   missionTestingMode: boolean;
   activeTestActivityId: string | null;
   hasControlRoomKey: boolean;
+  hasKeycard: boolean;
+  weaponDrawn: boolean;
+  aimMode: 'toggle' | 'hold';
+  weaponHintUnlocked: boolean;
+  shiftClockText: string;
+  onboardingActive: boolean;
+  footballMode: 'none' | 'match' | 'freeplay';
   perfumesCollected: number;
   perfumesTotal: number;
   watchesCollected: number;
@@ -63,6 +72,7 @@ export function createInitialGameState(): GameState {
     isPointerLocked: false,
     fps: 60,
     currentZone: 'Control Room',
+    playerFloor: 1,
     playerPosition: new THREE.Vector3(),
     playerVelocity: new THREE.Vector3(),
     playerAnimState: 'idle',
@@ -83,6 +93,13 @@ export function createInitialGameState(): GameState {
     missionTestingMode: false,
     activeTestActivityId: null,
     hasControlRoomKey: true,
+    hasKeycard: false,
+    weaponDrawn: false,
+    aimMode: 'toggle',
+    weaponHintUnlocked: false,
+    shiftClockText: '08:05',
+    onboardingActive: false,
+    footballMode: 'none',
     perfumesCollected: 0,
     perfumesTotal: 4,
     watchesCollected: 0,

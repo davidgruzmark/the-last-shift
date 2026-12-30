@@ -1,5 +1,7 @@
+import { sfx } from '../audio/SoundEffects';
 import { getFriendProfile, type FriendMemberId } from '../config/friendsProfiles';
 import type { EventBus, GameEvents } from '../core/EventBus';
+import { parseInteractionPrompt } from '../core/InputBindings';
 import { i18n } from '../i18n/LocalizationManager';
 import {
   SECURITY_CAMERA_FEEDS,
@@ -235,9 +237,18 @@ export class InteractionUI {
     this.phoneTimeEl = this.container.querySelector('#phone-status-time')!;
     this.callOverlayEl = this.container.querySelector('#phone-call-overlay')!;
 
-    this.phoneTabShiranEl.addEventListener('click', () => this.phone.setActiveThread('shiran'));
-    this.phoneTabFriendsEl.addEventListener('click', () => this.phone.setActiveThread('friends'));
-    this.phoneTabWorkEl.addEventListener('click', () => this.phone.setActiveThread('work'));
+    this.phoneTabShiranEl.addEventListener('click', () => {
+      sfx.playUiTick();
+      this.phone.setActiveThread('shiran');
+    });
+    this.phoneTabFriendsEl.addEventListener('click', () => {
+      sfx.playUiTick();
+      this.phone.setActiveThread('friends');
+    });
+    this.phoneTabWorkEl.addEventListener('click', () => {
+      sfx.playUiTick();
+      this.phone.setActiveThread('work');
+    });
 
     this.dialogueNextBtnEl.addEventListener('click', (e) => {
       (e.currentTarget as HTMLButtonElement).blur?.();
@@ -309,11 +320,37 @@ export class InteractionUI {
     this.updateComputerSelection(this.computer.getActiveCamera());
   }
 
+  private resolveSpeakerRole(speaker: string): 'kfir' | 'security' | 'suspect' | 'staff' {
+    const s = speaker.toUpperCase();
+    if (s.includes('KFIR') || s.includes('כפיר')) return 'kfir';
+    if (
+      s.includes('SHIFT') ||
+      s.includes('AVI') ||
+      s.includes('OMER') ||
+      s.includes('SECURITY') ||
+      s.includes('מנהל') ||
+      s.includes('אבי') ||
+      s.includes('עומר') ||
+      s.includes('אבטחה')
+    ) {
+      return 'security';
+    }
+    if (s.includes('SUSPECT') || s.includes('INTRUDER') || s.includes('חשוד') || s.includes('פורץ')) {
+      return 'suspect';
+    }
+    return 'staff';
+  }
+
   private bindEvents(): void {
     this.unsubscribers.push(
       this.eventBus.on('interaction:promptChanged', ({ prompt }) => {
         if (prompt) {
+          const parsed = parseInteractionPrompt(prompt);
+          this.promptEl.classList.toggle('is-warning', parsed.tone === 'warning');
           this.promptEl.textContent = prompt;
+          this.promptEl.innerHTML = parsed.key
+            ? `<kbd class="prompt-keycap">${escapeHtml(parsed.key)}</kbd><span class="prompt-action">${escapeHtml(parsed.action)}</span>`
+            : `<span class="prompt-action">${escapeHtml(parsed.action)}</span>`;
           this.promptEl.classList.remove('hidden');
         } else {
           this.promptEl.classList.add('hidden');
@@ -323,11 +360,26 @@ export class InteractionUI {
         this.dialogueEl.classList.toggle('hidden', !payload.active);
         this.syncDialoguePhoneLayout();
         if (payload.active) {
+          this.dialogueEl.setAttribute('data-speaker-role', this.resolveSpeakerRole(payload.speaker));
           this.dialogueSpeakerEl.textContent = payload.speaker;
           this.dialogueTextEl.textContent = payload.text;
           this.dialogueProgressEl.textContent = `${payload.index + 1} / ${payload.total}`;
-          this.dialogueNextBtnEl.textContent =
+          const nextRaw =
             payload.index + 1 < payload.total ? i18n.t('dialogue.next') : i18n.t('dialogue.finish');
+          this.dialogueNextBtnEl.textContent = nextRaw;
+          this.dialogueNextBtnEl.innerHTML = escapeHtml(nextRaw).replace(
+            /\(E\)/,
+            '<kbd class="kbd-cap kbd-on-blue">E</kbd>',
+          );
+          const closeRaw = i18n.t('dialogue.close');
+          this.dialogueCloseBtnEl.textContent = closeRaw;
+          this.dialogueCloseBtnEl.innerHTML = escapeHtml(closeRaw).replace(
+            /\(Esc\)/,
+            '<kbd class="kbd-cap">Esc</kbd>',
+          );
+          this.dialogueTextEl.classList.remove('dialogue-line-enter');
+          void this.dialogueTextEl.offsetWidth;
+          this.dialogueTextEl.classList.add('dialogue-line-enter');
         }
       }),
       this.eventBus.on('computer:changed', ({ open, activeCam }) => {
@@ -361,12 +413,10 @@ export class InteractionUI {
         this.syncDialoguePhoneLayout();
         this.renderCallOverlay();
       }),
-      this.eventBus.on('collectible:collected', ({ name, collectedCount, totalCount }) => {
-        this.showToast(
-          i18n.t('phone.toast.collected', { collected: collectedCount, total: totalCount }),
-          name,
-          'collectible',
-        );
+      this.eventBus.on('collectible:collected', ({ id, name }) => {
+        const isGear = id === 'keycard-spare';
+        const title = isGear ? i18n.t('toast.gearCollected') : i18n.t('toast.archiveAdded');
+        this.showToast(title, name, 'collectible');
       }),
       i18n.onChange(() => {
         this.syncStaticLabels();
@@ -388,6 +438,7 @@ export class InteractionUI {
         <button type="button" class="terminal-cam-btn" data-cam="${idx}">
           <canvas class="cctv-thumb-canvas" width="160" height="90"></canvas>
           <div class="terminal-cam-meta">
+            <kbd class="kbd-cap mono-ltr">${idx + 1}</kbd>
             <span class="cam-dot" style="background:${cam.accent}"></span>
             <span class="cam-tab-label">${escapeHtml(cam.id)} · ${escapeHtml(i18n.t(`cam.${idx}.name`))}</span>
             <span class="cam-breach-tag hidden"></span>
@@ -402,6 +453,7 @@ export class InteractionUI {
 
     this.camTabsEl.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        sfx.playUiTick();
         const idx = Number(btn.dataset.cam);
         this.computer.selectCamera(idx);
       });

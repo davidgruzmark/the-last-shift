@@ -81,7 +81,6 @@ export const WORLD_ANCHORS = {
     m5Reach: anchor('showroom.m5Reach', 16.2, 5.8, 2.5, 2, 'Showroom'),
     m5EmptyDisplay: anchor('showroom.m5EmptyDisplay', 15.2, 5.8, 1.2, 2, 'Showroom'),
     tagCarrera: anchor('showroom.tagCarrera', 38.2, 5.8, 10.6, 2, 'Showroom'),
-    flashlight: anchor('showroom.flashlight', 14.2, 0, -6.0, 1, 'Market Hall'),
   },
   restaurant: {
     missingWatch: anchor('restaurant.missingWatch', 35.8, 5.8, -10.8, 2, 'Restaurant'),
@@ -100,7 +99,6 @@ export const WORLD_ANCHORS = {
     ballPickup: anchor('warehouse.ballPickup', 12.2, 0, -15.6, 1, 'Warehouse'),
     jimmyChooMan: anchor('warehouse.jimmyChooMan', 35.2, 0, -34.8, 1, 'Warehouse'),
     beerWeihenstephaner: anchor('warehouse.beerWeihenstephaner', 35.2, 0, -20.5, 1, 'Warehouse'),
-    radioBattery: anchor('warehouse.radioBattery', 24.5, 0, -22.5, 1, 'Warehouse'),
   },
   checkout: {
     bagClue: anchor('checkout.bagClue', 19.5, 0, 16.5, 1, 'Checkout'),

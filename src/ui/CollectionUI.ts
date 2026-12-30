@@ -389,22 +389,22 @@ export class CollectionUI {
   private renderShell(): void {
     this.wrapper.innerHTML = `
       <div class="modal-backdrop ${this.open ? '' : 'hidden'}" id="collection-modal" role="dialog" aria-label="${i18n.t('collection.title')}">
-        <div class="hud-panel collection-card">
+        <div class="catalog-sheet collection-card">
           <div class="collection-header">
             <div>
               <div class="collection-tag">${escapeHtml(i18n.t('collection.tag'))}</div>
               <h2 class="collection-title">${escapeHtml(i18n.t('collection.title'))}</h2>
             </div>
             <div class="collection-header-actions">
-              <span class="collection-progress-pill" id="collection-progress">0 / 5</span>
-              <button type="button" class="hud-btn" id="btn-collection-close">${escapeHtml(i18n.t('collection.close'))}</button>
+              <span class="collection-progress-pill mono-ltr" id="collection-progress">0 / 4</span>
+              <button type="button" class="catalog-close-btn" id="btn-collection-close">${escapeHtml(i18n.t('collection.close'))}</button>
             </div>
           </div>
 
           <div class="collection-tabs" role="tablist" aria-label="${escapeHtml(i18n.t('collection.title'))}">
-            <button type="button" class="hud-btn collection-tab-btn active" id="tab-collection-perfumes" role="tab"></button>
-            <button type="button" class="hud-btn collection-tab-btn" id="tab-collection-watches" role="tab"></button>
-            ${this.beers ? '<button type="button" class="hud-btn collection-tab-btn" id="tab-collection-beers" role="tab"></button>' : ''}
+            <button type="button" class="collection-tab-btn active" id="tab-collection-perfumes" role="tab"></button>
+            <button type="button" class="collection-tab-btn" id="tab-collection-watches" role="tab"></button>
+            ${this.beers ? '<button type="button" class="collection-tab-btn" id="tab-collection-beers" role="tab"></button>' : ''}
           </div>
 
           <div class="collection-slowmo-banner hidden" id="collection-slowmo-banner"></div>

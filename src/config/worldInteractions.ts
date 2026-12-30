@@ -213,33 +213,6 @@ export const COLLECTIBLE_DEFS: CollectibleDefinition[] = [
     color: 0x1e90ff,
     kind: 'keycard',
   },
-  {
-    id: 'flashlight-led',
-    name: 'Security LED Flashlight',
-    nameKey: 'item.flashlight-led',
-    position: WORLD_ANCHORS.showroom.flashlight.position.clone(),
-    floor: WORLD_ANCHORS.showroom.flashlight.floor,
-    color: 0x38bdf8,
-    kind: 'battery',
-  },
-  {
-    id: 'watch-gshock',
-    name: 'Casio G-Shock DW-5600E',
-    nameKey: 'item.watch-gshock',
-    position: WORLD_ANCHORS.restaurant.gshockWatch.position.clone(),
-    floor: WORLD_ANCHORS.restaurant.gshockWatch.floor,
-    color: 0x334155,
-    kind: 'watch',
-  },
-  {
-    id: 'radio-battery',
-    name: 'Radio Battery Pack',
-    nameKey: 'item.radio-battery',
-    position: WORLD_ANCHORS.warehouse.radioBattery.position.clone(),
-    floor: WORLD_ANCHORS.warehouse.radioBattery.floor,
-    color: 0x2ecc71,
-    kind: 'battery',
-  },
 ];
 
 /**

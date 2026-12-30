@@ -1,5 +1,7 @@
+import { sfx } from '../audio/SoundEffects';
 import { GRAPHICS_PRESETS, type GraphicsQuality } from '../config/graphicsPresets';
 import type { EventBus, GameEvents } from '../core/EventBus';
+import { CONTROL_REFERENCE_ROWS } from '../core/InputBindings';
 import { i18n } from '../i18n/LocalizationManager';
 import type { LanguageCode } from '../i18n/translations';
 import type { AimControlMode } from '../weapons/WeaponController';
@@ -8,9 +10,16 @@ import type { TimeOfDay } from '../world/DayNightSystem';
 const TIME_STORAGE_KEY = 'kfir_time_of_day';
 const AIM_MODE_STORAGE_KEY = 'kfir_aim_mode';
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 /**
- * IKEA-styled Settings modal supporting live language switching (English / עברית),
- * graphics quality selection, and fullscreen toggling without resetting game state.
+ * Matte industrial Security Operations Settings ledger with live EN/HE switching,
+ * graphics/sky/aim toggles, and a canonical Controls Reference section.
  */
 export class SettingsUI {
   private readonly container: HTMLElement;
@@ -121,43 +130,58 @@ export class SettingsUI {
     this.container.remove();
   }
 
+  private renderControlsReferenceHtml(): string {
+    return CONTROL_REFERENCE_ROWS.map(
+      (row) => `
+        <div class="controls-ref-row">
+          <span class="controls-ref-label">${escapeHtml(i18n.t(row.labelKey))}</span>
+          <kbd class="kbd-cap mono-ltr">${escapeHtml(row.keys)}</kbd>
+        </div>
+      `,
+    ).join('');
+  }
+
   private render(): void {
     const wasOpen = this.open;
     const isFullscreen =
       typeof document !== 'undefined' && Boolean(document.fullscreenElement);
 
     this.container.innerHTML = `
-      <div class="modal-backdrop ${wasOpen ? '' : 'hidden'}" id="settings-modal" role="dialog" aria-label="${i18n.t('settings.title')}">
-        <div class="hud-panel settings-card">
-          <div class="collection-header">
+      <div class="modal-backdrop ${wasOpen ? '' : 'hidden'}" id="settings-modal" role="dialog" aria-label="${escapeHtml(i18n.t('settings.title'))}">
+        <div class="ops-ledger settings-card">
+          <div class="ops-ledger-header">
             <div>
-              <div class="collection-tag">${i18n.t('settings.tag')}</div>
-              <h2 class="collection-title">${i18n.t('settings.title')}</h2>
+              <div class="ops-ledger-tag">${escapeHtml(i18n.t('settings.tag'))}</div>
+              <h2 class="ops-ledger-title">${escapeHtml(i18n.t('settings.title'))}</h2>
             </div>
-            <button type="button" class="hud-btn" id="btn-settings-close">${i18n.t('settings.close')}</button>
+            <button type="button" class="ops-close-btn" id="btn-settings-close">${escapeHtml(i18n.t('settings.close'))}</button>
           </div>
 
-          <div class="settings-section">
-            <div class="settings-label">${i18n.t('settings.languageTitle')}</div>
-            <p class="settings-desc">${i18n.t('settings.languageDesc')}</p>
-            <div class="settings-btn-row">
-              <button type="button" class="hud-btn settings-choice-btn" id="btn-lang-en" data-lang="en">
-                ${i18n.t('settings.lang.en')}
+          <div class="ops-ledger-row">
+            <div class="ops-row-meta">
+              <div class="settings-label">${escapeHtml(i18n.t('settings.languageTitle'))}</div>
+              <p class="settings-desc">${escapeHtml(i18n.t('settings.languageDesc'))}</p>
+            </div>
+            <div class="ops-seg-group">
+              <button type="button" class="ops-seg-btn" id="btn-lang-en" data-lang="en">
+                ${escapeHtml(i18n.t('settings.lang.en'))}
               </button>
-              <button type="button" class="hud-btn settings-choice-btn" id="btn-lang-he" data-lang="he">
-                ${i18n.t('settings.lang.he')}
+              <button type="button" class="ops-seg-btn" id="btn-lang-he" data-lang="he">
+                ${escapeHtml(i18n.t('settings.lang.he'))}
               </button>
             </div>
           </div>
 
-          <div class="settings-section">
-            <div class="settings-label">${i18n.t('settings.graphicsTitle')}</div>
-            <div class="settings-btn-row">
+          <div class="ops-ledger-row">
+            <div class="ops-row-meta">
+              <div class="settings-label">${escapeHtml(i18n.t('settings.graphicsTitle'))}</div>
+            </div>
+            <div class="ops-seg-group">
               ${(['low', 'medium', 'high'] as const)
                 .map(
                   (q) => `
-                  <button type="button" class="hud-btn settings-choice-btn" data-settings-quality="${q}">
-                    ${i18n.t(`settings.graphics.${q}`)}
+                  <button type="button" class="ops-seg-btn" data-settings-quality="${q}">
+                    ${escapeHtml(i18n.t(`settings.graphics.${q}`))}
                   </button>
                 `,
                 )
@@ -165,56 +189,71 @@ export class SettingsUI {
             </div>
           </div>
 
-          <div class="settings-section">
-            <div class="settings-label">${i18n.t('settings.timeOfDayTitle')}</div>
-            <div class="settings-btn-row">
-              <button type="button" class="hud-btn settings-choice-btn" id="btn-time-day" data-time-of-day="day">
-                ${i18n.t('settings.timeOfDay.day')}
+          <div class="ops-ledger-row">
+            <div class="ops-row-meta">
+              <div class="settings-label">${escapeHtml(i18n.t('settings.timeOfDayTitle'))}</div>
+            </div>
+            <div class="ops-seg-group">
+              <button type="button" class="ops-seg-btn" id="btn-time-day" data-time-of-day="day">
+                ${escapeHtml(i18n.t('settings.timeOfDay.day'))}
               </button>
-              <button type="button" class="hud-btn settings-choice-btn" id="btn-time-night" data-time-of-day="night">
-                ${i18n.t('settings.timeOfDay.night')}
+              <button type="button" class="ops-seg-btn" id="btn-time-night" data-time-of-day="night">
+                ${escapeHtml(i18n.t('settings.timeOfDay.night'))}
               </button>
             </div>
           </div>
 
-          <div class="settings-section">
-            <div class="settings-label">${i18n.t('settings.aimModeTitle')}</div>
-            <p class="settings-desc">${i18n.t('settings.aimModeDesc')}</p>
-            <div class="settings-btn-row">
-              <button type="button" class="hud-btn settings-choice-btn" id="btn-aim-toggle" data-aim-mode="toggle">
-                ${i18n.t('settings.aimMode.toggle')}
+          <div class="ops-ledger-row">
+            <div class="ops-row-meta">
+              <div class="settings-label">${escapeHtml(i18n.t('settings.aimModeTitle'))}</div>
+              <p class="settings-desc">${escapeHtml(i18n.t('settings.aimModeDesc'))}</p>
+            </div>
+            <div class="ops-seg-group">
+              <button type="button" class="ops-seg-btn" id="btn-aim-toggle" data-aim-mode="toggle">
+                ${escapeHtml(i18n.t('settings.aimMode.toggle'))}
               </button>
-              <button type="button" class="hud-btn settings-choice-btn" id="btn-aim-hold" data-aim-mode="hold">
-                ${i18n.t('settings.aimMode.hold')}
+              <button type="button" class="ops-seg-btn" id="btn-aim-hold" data-aim-mode="hold">
+                ${escapeHtml(i18n.t('settings.aimMode.hold'))}
               </button>
             </div>
           </div>
 
-          <div class="settings-section">
-            <div class="settings-label">${i18n.t('settings.displayTitle')}</div>
-            <div class="settings-btn-row">
-              <button type="button" class="hud-btn settings-choice-btn" id="btn-settings-fullscreen">
-                ${isFullscreen ? i18n.t('hud.btn.exitFullscreen') : i18n.t('hud.btn.fullscreen')}
+          <div class="ops-ledger-row">
+            <div class="ops-row-meta">
+              <div class="settings-label">${escapeHtml(i18n.t('settings.displayTitle'))}</div>
+            </div>
+            <div class="ops-seg-group">
+              <button type="button" class="ops-seg-btn" id="btn-settings-fullscreen">
+                ${escapeHtml(isFullscreen ? i18n.t('hud.btn.exitFullscreen') : i18n.t('hud.btn.fullscreen'))}
               </button>
-              <button type="button" class="hud-btn settings-choice-btn" id="btn-settings-reset-save">
-                ${i18n.t('settings.resetSave')}
+              <button type="button" class="ops-seg-btn ops-seg-danger" id="btn-settings-reset-save">
+                ${escapeHtml(i18n.t('settings.resetSave'))}
               </button>
+            </div>
+          </div>
+
+          <div class="ops-controls-section">
+            <div class="ops-controls-heading">${escapeHtml(i18n.t('controls.ref.heading'))}</div>
+            <div class="controls-ref-grid">
+              ${this.renderControlsReferenceHtml()}
             </div>
           </div>
         </div>
       </div>
     `;
 
-    // Rebind cached root reference after re-render
     (this as unknown as { modalEl: HTMLElement }).modalEl =
       this.container.querySelector('#settings-modal')!;
 
-    this.container.querySelector('#btn-settings-close')!.addEventListener('click', () => {
+    this.container.querySelector('#btn-settings-close')!.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).blur?.();
+      sfx.playUiTick();
       this.close();
     });
 
     this.container.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        sfx.playUiTick();
         const lang = btn.dataset.lang as LanguageCode;
         i18n.setLanguage(lang);
       });
@@ -226,6 +265,7 @@ export class SettingsUI {
         btn.addEventListener('click', () => {
           const quality = btn.dataset.settingsQuality as GraphicsQuality;
           if (GRAPHICS_PRESETS[quality]) {
+            sfx.playUiTick();
             this.activeQuality = quality;
             this.eventBus.emit('graphics:changed', { quality });
             this.syncButtons();
@@ -237,6 +277,7 @@ export class SettingsUI {
       .querySelectorAll<HTMLButtonElement>('[data-time-of-day]')
       .forEach((btn) => {
         btn.addEventListener('click', () => {
+          sfx.playUiTick();
           const mode = btn.dataset.timeOfDay === 'night' ? 'night' : 'day';
           this.activeTimeOfDay = mode;
           try {
@@ -253,6 +294,7 @@ export class SettingsUI {
       .querySelectorAll<HTMLButtonElement>('[data-aim-mode]')
       .forEach((btn) => {
         btn.addEventListener('click', () => {
+          sfx.playUiTick();
           const mode: AimControlMode = btn.dataset.aimMode === 'hold' ? 'hold' : 'toggle';
           this.activeAimMode = mode;
           try {
@@ -267,7 +309,9 @@ export class SettingsUI {
 
     this.container
       .querySelector('#btn-settings-fullscreen')!
-      .addEventListener('click', () => {
+      .addEventListener('click', (e) => {
+        (e.currentTarget as HTMLButtonElement).blur?.();
+        sfx.playUiTick();
         if (!document.fullscreenElement) {
           void document.documentElement.requestFullscreen?.().catch(() => {});
         } else {
@@ -277,7 +321,9 @@ export class SettingsUI {
 
     this.container
       .querySelector('#btn-settings-reset-save')!
-      .addEventListener('click', () => {
+      .addEventListener('click', (e) => {
+        (e.currentTarget as HTMLButtonElement).blur?.();
+        sfx.playUiTick();
         this.eventBus.emit('save:reset', {});
         this.close();
       });

@@ -143,10 +143,37 @@ export class InputManager {
     ) {
       return;
     }
+    const activeEl =
+      typeof document !== 'undefined' ? document.activeElement : null;
+    const isTextField =
+      (event.target instanceof HTMLElement &&
+        (event.target.tagName === 'INPUT' ||
+          event.target.tagName === 'TEXTAREA' ||
+          event.target.tagName === 'SELECT')) ||
+      (activeEl instanceof HTMLElement &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.tagName === 'SELECT'));
+    if (isTextField && event.code !== 'Escape') {
+      return;
+    }
     const isFreshPress = !event.repeat && !this.pressedKeys.has(event.code);
     if (event.code === 'Space' && isFreshPress) {
       this.jumpQueued = true;
       this.eventBus.emit('input:steakKey', { code: event.code });
+    }
+    if (event.code === 'Enter' && isFreshPress) {
+      this.eventBus.emit('input:confirm', {});
+    }
+    if (
+      (event.code === 'Digit1' ||
+        event.code === 'Digit2' ||
+        event.code === 'Digit3' ||
+        event.code === 'Digit4') &&
+      isFreshPress
+    ) {
+      const idx = Number(event.code.replace('Digit', '')) - 1;
+      this.eventBus.emit('input:cameraDigit', { index: idx });
     }
     if ((event.code === 'Digit2' || event.code === 'Digit3') && isFreshPress) {
       this.eventBus.emit('input:steakKey', { code: event.code });

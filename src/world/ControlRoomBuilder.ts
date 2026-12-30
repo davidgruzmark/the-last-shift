@@ -12,6 +12,7 @@ import { createPalette, type MaterialPalette } from '../assets/materials/Palette
 import { CONTROL_ROOM_BOUNDS } from '../config/constants';
 import type { AssetManager } from '../core/AssetManager';
 import type { CollisionManager, SurfaceMeta } from './CollisionManager';
+import { createCanvasSignMaterial } from './WorldGeometryHelpers';
 
 export interface ControlRoomResult {
   group: THREE.Group;
@@ -365,6 +366,170 @@ export function buildControlRoom(
   const staffLight = new THREE.PointLight(0xfff1d6, 1.1, 10, 1.5);
   staffLight.position.set(0, 3.6, 9.0);
   group.add(staffLight);
+
+  // Environmental storytelling props (flush wall signs — zero collider impact)
+  const addWallBoard = (
+    name: string,
+    w: number,
+    h: number,
+    pos: [number, number, number],
+    rotY: number,
+    fallback: number,
+    draw: (ctx: CanvasRenderingContext2D, cw: number, ch: number) => void,
+  ): void => {
+    const mat = createCanvasSignMaterial(512, Math.round((512 * h) / w), fallback, draw);
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.08, h + 0.08, 0.03),
+      palette.metalDark,
+    );
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    panel.position.z = 0.02;
+    const g = new THREE.Group();
+    g.name = name;
+    g.add(frame, panel);
+    g.position.set(pos[0], pos[1], pos[2]);
+    g.rotation.y = rotY;
+    group.add(g);
+  };
+
+  addWallBoard(
+    'ControlRoom_ShiftWhiteboard',
+    2.4,
+    1.25,
+    [-halfW + 0.04, 2.05, 2.3],
+    Math.PI / 2,
+    0xf4f1ea,
+    (ctx, cw, ch) => {
+      ctx.fillStyle = '#f4f1ea';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.fillStyle = '#0058a3';
+      ctx.fillRect(0, 0, cw, 46);
+      ctx.fillStyle = '#ffda1a';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillText('SECTOR 01 — SHIFT BOARD', 18, 31);
+      ctx.fillStyle = '#14171c';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('SUPERVISOR: KFIR (LAST SHIFT)', 18, 86);
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('• 08:00 — PARKING LOT CHECK', 18, 122);
+      ctx.fillText('• LOCK DOOR ON EXIT', 18, 152);
+      ctx.fillStyle = '#b91c1c';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText('DAYS W/O FORKLIFT INCIDENT: 0', 18, 196);
+      ctx.fillStyle = '#0058a3';
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillText("P.S. DO NOT TOUCH KFIR'S WOLT!", 18, 236);
+    },
+  );
+
+  addWallBoard(
+    'ControlRoom_ExitProtocolSign',
+    0.72,
+    0.92,
+    [halfW - 0.04, 1.75, 5.45],
+    -Math.PI / 2,
+    0xffda1a,
+    (ctx, cw, ch) => {
+      ctx.fillStyle = '#ffda1a';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.strokeStyle = '#14171c';
+      ctx.lineWidth = 14;
+      ctx.strokeRect(10, 10, cw - 20, ch - 20);
+      ctx.fillStyle = '#14171c';
+      ctx.font = 'bold 46px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SECURITY', cw / 2, 130);
+      ctx.fillText('PROTOCOL', cw / 2, 185);
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillText('LOCK DOOR', cw / 2, 300);
+      ctx.fillText('AFTER EXIT', cw / 2, 345);
+      ctx.fillStyle = '#0058a3';
+      ctx.fillRect(50, 420, cw - 100, 150);
+      ctx.fillStyle = '#ffda1a';
+      ctx.font = 'bold 38px monospace';
+      ctx.fillText('KEY: [E]', cw / 2, 508);
+    },
+  );
+
+  addWallBoard(
+    'StaffBreak_NoticeBoard',
+    2.5,
+    1.15,
+    [0, 1.98, 11.94],
+    Math.PI,
+    0xd6c39c,
+    (ctx, cw, ch) => {
+      ctx.fillStyle = '#b99b6b';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.fillStyle = '#f4f1ea';
+      ctx.fillRect(22, 22, 225, 190);
+      ctx.fillRect(268, 28, 220, 182);
+      ctx.fillStyle = '#b91c1c';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('BREAK NOTICE', 36, 56);
+      ctx.fillStyle = '#14171c';
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillText("STOP EATING", 36, 98);
+      ctx.fillText("OTHER PEOPLE'S", 36, 124);
+      ctx.fillText('WOLT ORDERS!', 36, 150);
+      ctx.fillStyle = '#0058a3';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('STAFF REMINDERS', 282, 60);
+      ctx.fillStyle = '#14171c';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('• Coffee #2: BROKEN', 282, 102);
+      ctx.fillText('• 1v1 Football out', 282, 134);
+      ctx.fillText('  back — ask Yossi', 282, 158);
+    },
+  );
+
+  // Locker nameplates (KFIR, AVI, OMER)
+  const addLockerPlate = (name: string, label: string, pos: [number, number, number]): void => {
+    addWallBoard(name, 0.34, 0.11, pos, Math.PI / 2, 0x0058a3, (ctx, cw, ch) => {
+      ctx.fillStyle = '#0058a3';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.fillStyle = '#ffda1a';
+      ctx.font = 'bold 84px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, cw / 2, ch / 2 + 4);
+    });
+  };
+  addLockerPlate('LockerNameplate_KFIR', 'KFIR', [-halfW + 0.85, 1.56, -2.1]);
+  addLockerPlate('LockerNameplate_AVI', 'AVI', [-halfW + 0.85, 1.56, -0.3]);
+  addLockerPlate('LockerNameplate_OMER', 'OMER', [-halfW + 0.85, 1.56, 9.5]);
+
+  // Compact Break Room Coffee Station tucked flush along East wall (clear of table & walking lane)
+  const coffeeGroup = new THREE.Group();
+  coffeeGroup.name = 'StaffBreak_CoffeeStation';
+  const counterBase = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.88, 1.65), palette.darkWood);
+  counterBase.position.y = 0.44;
+  counterBase.castShadow = true;
+  counterBase.receiveShadow = true;
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.05, 1.7), palette.metalGrey);
+  counterTop.position.y = 0.9;
+  const espresso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.38, 0.42), palette.metalDark);
+  espresso.position.set(0.04, 1.11, -0.36);
+  const espressoWarn = new THREE.Mesh(
+    new THREE.BoxGeometry(0.02, 0.1, 0.24),
+    palette.accentRed,
+  );
+  espressoWarn.position.set(-0.15, 1.18, -0.36);
+  const cup1 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.09, 8), palette.ikeaYellow);
+  cup1.position.set(-0.04, 0.97, 0.32);
+  const cup2 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.09, 8), palette.white);
+  cup2.position.set(-0.04, 0.97, 0.5);
+  coffeeGroup.add(counterBase, counterTop, espresso, espressoWarn, cup1, cup2);
+  coffeeGroup.position.set(6.0, 0, 8.4);
+  group.add(coffeeGroup);
+  registerBoxCollider(
+    collision,
+    'staff-coffee-station',
+    new THREE.Vector3(6.0, 0.45, 8.4),
+    new THREE.Vector3(0.58, 0.9, 1.7),
+    true,
+  );
 
   const sunLight = new THREE.DirectionalLight(0xfff8eb, 0);
   return { group, palette, sunLight };

@@ -56,7 +56,7 @@ export const WATCH_CATALOG: readonly WatchDefinition[] = [
     flavorKey: 'watch.tag-carrera.flavor',
     rarity: 'Epic',
     obtainableInBuild: true,
-    accentColor: '#c084fc',
+    accentColor: '#C98A2C',
   },
   {
     id: 'watch-rolex-daytona',

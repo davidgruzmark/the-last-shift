@@ -1,4 +1,5 @@
 import type { EventBus, GameEvents } from '../core/EventBus';
+import { formatKeycapsHtml } from '../core/InputBindings';
 import { i18n } from '../i18n/LocalizationManager';
 import {
   formatMissionBadgeText,
@@ -8,6 +9,13 @@ import {
 import type { MissionManager } from '../missions/MissionManager';
 import type { ScreenNavState } from '../missions/ObjectiveMarker';
 
+export interface TutorialHintMeta {
+  stepIndex?: number;
+  stepTotal?: number;
+  moveDone?: boolean;
+  lookDone?: boolean;
+}
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -15,9 +23,12 @@ function escapeHtml(text: string): string {
     .replace(/>/g, '&gt;');
 }
 
+const NAV_CHEVRON_SVG = `<svg class="nav-arrow" width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><polygon points="2,1 11,6 2,11 4.5,6"/></svg>`;
+
 /**
- * Renders the Active Mission HUD tracker, contextual opening tutorial hint,
- * animated mission notifications, off-screen directional navigation pill, and Mission Completion modal.
+ * Renders the Active Mission HUD strip, IKEA-manual tutorial card,
+ * flat mission notification banners, directional navigation indicator,
+ * and Shift Incident Clearance Slip completion modal.
  */
 export class MissionUI {
   private readonly container: HTMLElement;
@@ -38,8 +49,13 @@ export class MissionUI {
   private completionMsgEl!: HTMLElement;
   private completionRewardsEl!: HTMLElement;
   private bannerTimer = 0;
+  private moneyBumpTimer = 0;
+  private objectiveTickTimer = 0;
+  private lastMoney = 0;
+  private lastObjectiveText = '';
   private suppressObjectiveBanners = false;
   private lastTutorialHint: string | null = null;
+  private lastTutorialMetaKey = '';
   private lastBanner: GameEvents['mission:notification'] | null = null;
   private lastModalPayload: GameEvents['mission:completionModal'] | null = null;
   private unsubscribers: Array<() => void> = [];
@@ -56,12 +72,38 @@ export class MissionUI {
     this.bindEvents();
   }
 
-  setTutorialHint(text: string | null): void {
+  setTutorialHint(text: string | null, meta?: TutorialHintMeta): void {
     const normalized = text && text.trim().length > 0 ? text : null;
-    if (normalized === this.lastTutorialHint) return;
+    const metaKey = meta
+      ? `${meta.stepIndex ?? ''}-${meta.stepTotal ?? ''}-${meta.moveDone ? 1 : 0}-${meta.lookDone ? 1 : 0}`
+      : '';
+    if (normalized === this.lastTutorialHint && metaKey === this.lastTutorialMetaKey) return;
     this.lastTutorialHint = normalized;
-    this.tutorialHintEl.textContent = normalized ?? '';
-    this.tutorialHintEl.classList.toggle('hidden', normalized === null);
+    this.lastTutorialMetaKey = metaKey;
+
+    if (!normalized) {
+      this.tutorialHintEl.textContent = '';
+      this.tutorialHintEl.innerHTML = '';
+      this.tutorialHintEl.classList.add('hidden');
+      return;
+    }
+
+    const stepBadge =
+      meta?.stepIndex && meta?.stepTotal
+        ? `<span class="tut-step-tag mono-ltr">${meta.stepIndex}/${meta.stepTotal}</span>`
+        : `<span class="tut-step-tag">${escapeHtml(i18n.t('onboarding.tipTag'))}</span>`;
+
+    const checkRow =
+      meta?.moveDone !== undefined || meta?.lookDone !== undefined
+        ? `<span class="tut-checks">
+             <span class="tut-check${meta.moveDone ? ' done' : ''}">${meta.moveDone ? '✓' : '·'} ${escapeHtml(i18n.t('hud.controls.move'))}</span>
+             <span class="tut-check${meta.lookDone ? ' done' : ''}">${meta.lookDone ? '✓' : '·'} ${escapeHtml(i18n.t('onboarding.lookLabel'))}</span>
+           </span>`
+        : '';
+
+    this.tutorialHintEl.textContent = normalized;
+    this.tutorialHintEl.innerHTML = `${stepBadge}<span class="tut-body">${formatKeycapsHtml(normalized)}</span>${checkRow}`;
+    this.tutorialHintEl.classList.remove('hidden');
   }
 
   updateNavigation(nav: ScreenNavState): void {
@@ -73,16 +115,22 @@ export class MissionUI {
     this.navIndicatorEl.style.left = `${nav.x}px`;
     this.navIndicatorEl.style.top = `${nav.y}px`;
     const deg = (nav.angleRad * 180) / Math.PI;
-    const arrowEl = this.navIndicatorEl.querySelector<HTMLElement>('.nav-arrow')!;
-    const distEl = this.navIndicatorEl.querySelector<HTMLElement>('.nav-dist')!;
-    arrowEl.style.display = nav.offScreen ? '' : 'none';
-    arrowEl.style.transform = `rotate(${deg}deg)`;
-    const vBadge = nav.verticalHint === 'up' ? ' ▲' : nav.verticalHint === 'down' ? ' ▼' : '';
-    distEl.textContent = `${Math.round(nav.distanceMeters)}m${vBadge}`;
+    const arrowEl = this.navIndicatorEl.querySelector<HTMLElement>('.nav-arrow');
+    const distEl = this.navIndicatorEl.querySelector<HTMLElement>('.nav-dist');
+    if (arrowEl) {
+      arrowEl.style.display = nav.offScreen ? '' : 'none';
+      arrowEl.style.transform = `rotate(${deg}deg)`;
+    }
+    if (distEl) {
+      const vBadge = nav.verticalHint === 'up' ? ' ▲' : nav.verticalHint === 'down' ? ' ▼' : '';
+      distEl.textContent = `${Math.round(nav.distanceMeters)}m${vBadge}`;
+    }
   }
 
   dispose(): void {
     window.clearTimeout(this.bannerTimer);
+    window.clearTimeout(this.moneyBumpTimer);
+    window.clearTimeout(this.objectiveTickTimer);
     for (const unsub of this.unsubscribers) unsub();
     this.unsubscribers = [];
     this.container.remove();
@@ -96,6 +144,21 @@ export class MissionUI {
     return formatMissionBadgeText(snap.missionId, snap.status, snap.campaignOrdinal);
   }
 
+  private setObjectiveText(rawText: string): void {
+    this.objectiveTextEl.textContent = rawText;
+    this.objectiveTextEl.innerHTML = formatKeycapsHtml(rawText);
+    if (this.lastObjectiveText && this.lastObjectiveText !== rawText) {
+      this.objectiveTextEl.classList.remove('objective-tick');
+      void this.objectiveTextEl.offsetWidth;
+      this.objectiveTextEl.classList.add('objective-tick');
+      window.clearTimeout(this.objectiveTickTimer);
+      this.objectiveTickTimer = window.setTimeout(() => {
+        this.objectiveTextEl.classList.remove('objective-tick');
+      }, 360);
+    }
+    this.lastObjectiveText = rawText;
+  }
+
   private render(): void {
     this.container.innerHTML = `
       <div class="mission-top-stack" id="mission-top-stack">
@@ -104,7 +167,7 @@ export class MissionUI {
             <span class="mission-num-badge" id="mission-num-badge">${escapeHtml(i18n.t('mission.badge.active', { num: 1 }))}</span>
             <span class="mission-test-pill hidden" id="mission-test-pill">TEST</span>
             <span class="mission-tracker-title" id="mission-tracker-title">${escapeHtml(i18n.t('m0.title'))}</span>
-            <span class="mission-money-badge" id="mission-money-badge">$0</span>
+            <span class="mission-money-badge mono-ltr" id="mission-money-badge">$0</span>
           </div>
           <div class="mission-objective-line" id="mission-objective-line">Loading shift...</div>
         </div>
@@ -115,18 +178,22 @@ export class MissionUI {
       </div>
 
       <div class="hud-panel mission-nav-indicator hidden" id="mission-nav-indicator">
-        <span class="nav-arrow">➤</span>
-        <span class="nav-dist">0m</span>
+        ${NAV_CHEVRON_SVG}
+        <span class="nav-dist mono-ltr">0m</span>
       </div>
 
       <div class="modal-backdrop hidden" id="mission-completion-modal" role="dialog" aria-label="${escapeHtml(i18n.t('mission.modal.tag'))}">
-        <div class="hud-panel mission-complete-card">
-          <div class="mission-complete-tag" id="mission-complete-tag">${escapeHtml(i18n.t('mission.modal.tag'))}</div>
+        <div class="clearance-slip mission-complete-card">
+          <div class="clearance-slip-header">
+            <span class="clearance-brand">${escapeHtml(i18n.t('hud.badge'))}</span>
+            <span class="mission-complete-tag" id="mission-complete-tag">${escapeHtml(i18n.t('mission.modal.tag'))}</span>
+          </div>
           <h2 class="mission-complete-title" id="mission-complete-title"></h2>
           <p class="mission-complete-msg" id="mission-complete-msg"></p>
           <div class="mission-complete-rewards" id="mission-complete-rewards"></div>
-          <button type="button" class="hud-btn active mission-continue-btn" id="btn-mission-continue">
-            ${escapeHtml(i18n.t('mission.modal.continue'))}
+          <button type="button" class="mission-continue-btn" id="btn-mission-continue">
+            <span>${escapeHtml(i18n.t('mission.modal.continue'))}</span>
+            <kbd class="kbd-cap kbd-on-blue">E / Enter</kbd>
           </button>
         </div>
       </div>
@@ -162,8 +229,18 @@ export class MissionUI {
         this.missionTestPillEl.classList.toggle('hidden', !snap.testingMode);
         this.missionTitleEl.textContent = snap.title;
         this.moneyBadgeEl.textContent = `$${snap.money}`;
+        if (snap.money > this.lastMoney) {
+          this.moneyBadgeEl.classList.remove('pay-bump');
+          void this.moneyBadgeEl.offsetWidth;
+          this.moneyBadgeEl.classList.add('pay-bump');
+          window.clearTimeout(this.moneyBumpTimer);
+          this.moneyBumpTimer = window.setTimeout(() => {
+            this.moneyBadgeEl.classList.remove('pay-bump');
+          }, 420);
+        }
+        this.lastMoney = snap.money;
         const suffix = snap.progressText ? ` (${snap.progressText})` : '';
-        this.objectiveTextEl.textContent = `${snap.objectiveTitle}${suffix}`;
+        this.setObjectiveText(`${snap.objectiveTitle}${suffix}`);
       }),
       this.eventBus.on('football:stateChanged', (snap) => {
         const matchActiveHud = snap.visible && snap.mode === 'match';
@@ -191,15 +268,20 @@ export class MissionUI {
             i18n.t('mission.modal.tag');
           this.completionTitleEl.textContent = payload.title;
           this.completionMsgEl.textContent = payload.message;
-          const rewards: string[] = [`<span class="reward-pill">+$${payload.moneyReward}</span>`];
+          const rewards: string[] = [
+            `<div class="clearance-reward-row"><span class="clearance-reward-label">${escapeHtml(i18n.t('mission.modal.payLabel'))}</span><span class="reward-pill mono-ltr">+$${payload.moneyReward}</span></div>`,
+          ];
           if (payload.itemReward) {
-            rewards.push(`<span class="reward-pill reward-item">${escapeHtml(payload.itemReward)}</span>`);
+            rewards.push(
+              `<div class="clearance-reward-row"><span class="clearance-reward-label">${escapeHtml(i18n.t('mission.modal.itemLabel'))}</span><span class="reward-pill reward-item">${escapeHtml(payload.itemReward)}</span></div>`,
+            );
           }
           this.completionRewardsEl.innerHTML = rewards.join('');
           const btn = this.container.querySelector<HTMLButtonElement>('#btn-mission-continue')!;
-          btn.textContent = payload.isCampaignEnd
+          const label = payload.isCampaignEnd
             ? i18n.t('mission.modal.finish')
             : i18n.t('mission.modal.continue');
+          btn.innerHTML = `<span>${escapeHtml(label)}</span><kbd class="kbd-cap kbd-on-blue">E / Enter</kbd>`;
         }
       }),
       i18n.onChange(() => {
@@ -210,7 +292,7 @@ export class MissionUI {
         this.missionTestPillEl.classList.toggle('hidden', !snap.testingMode);
         this.missionTitleEl.textContent = snap.title;
         const suffix = snap.progressText ? ` (${snap.progressText})` : '';
-        this.objectiveTextEl.textContent = `${snap.objectiveTitle}${suffix}`;
+        this.setObjectiveText(`${snap.objectiveTitle}${suffix}`);
 
         if (this.lastBanner && !this.bannerEl.classList.contains('hidden')) {
           let bannerTitle = this.lastBanner.title;
@@ -242,8 +324,8 @@ export class MissionUI {
 
         if (this.lastModalPayload?.open) {
           const m = this.missions.getActiveMission();
-          this.container.querySelector('#mission-complete-tag')!.textContent =
-            i18n.t('mission.modal.tag');
+          const tagEl = this.container.querySelector('#mission-complete-tag');
+          if (tagEl) tagEl.textContent = i18n.t('mission.modal.tag');
           if (m) {
             const localizedTitle = i18n.t(m.titleKey ?? m.title);
             this.completionTitleEl.textContent = formatMissionModalTitle(
@@ -263,9 +345,10 @@ export class MissionUI {
               }
             }
             const btn = this.container.querySelector<HTMLButtonElement>('#btn-mission-continue')!;
-            btn.textContent = this.lastModalPayload.isCampaignEnd
+            const label = this.lastModalPayload.isCampaignEnd
               ? i18n.t('mission.modal.finish')
               : i18n.t('mission.modal.continue');
+            btn.innerHTML = `<span>${escapeHtml(label)}</span><kbd class="kbd-cap kbd-on-blue">E / Enter</kbd>`;
           }
         }
       }),

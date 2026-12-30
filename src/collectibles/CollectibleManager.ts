@@ -215,9 +215,12 @@ export class CollectibleManager {
   }
 
   restoreCollectedIds(ids: ReadonlySet<string> | readonly string[]): void {
+    const retired = new Set(['flashlight-led', 'radio-battery']);
     this.collectedIds.clear();
     for (const id of ids) {
-      this.collectedIds.add(id);
+      if (!retired.has(id)) {
+        this.collectedIds.add(id);
+      }
     }
     for (const item of this.items) {
       item.setCollected(this.collectedIds.has(item.id));

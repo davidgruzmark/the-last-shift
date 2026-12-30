@@ -164,8 +164,8 @@ export interface WorldCollectionHooks {
  * Spawns and manages the real-world exploration pickups:
  * - Perfumes: Dior Sauvage EDP (F2 Restaurant), Jimmy Choo Man EDT (Warehouse East), Armani Code Parfum (Control Room VIP Locker)
  *   (JPG Le Male Le Parfum is M05's heist centerpiece)
- * - Watches: TAG Heuer Carrera (F2 Kitchens), Omega Seamaster Diver 300M (Parking Lot East)
- *   (Casio G-Shock is in F2 Restaurant via COLLECTIBLE_DEFS; Gold Rolex Daytona Ref. 126508 is M03's centerpiece)
+ * - Watches: Casio G-Shock DW-5600E (F2 Restaurant), TAG Heuer Carrera (F2 Kitchens), Omega Seamaster Diver 300M (Parking Lot East)
+ *   (Gold Rolex Daytona Ref. 126508 is Mission 2's centerpiece)
  */
 export class WorldCollectionProps {
   readonly group = new THREE.Group();
@@ -232,7 +232,7 @@ export class WorldCollectionProps {
         floor: anchor.floor,
         visual: rig.group,
         sparkles: rig.sparkles,
-        ringColor: rarity === 'Legendary' ? 0xfbbf24 : rarity === 'Epic' ? 0xc084fc : 0x60a5fa,
+        ringColor: rarity === 'Legendary' ? 0xfbbf24 : rarity === 'Epic' ? 0xc98a2c : rarity === 'Rare' ? 0x60a5fa : 0x94a3b8,
         getPrompt: () => i18n.t('prompt.collectItem', { name: i18n.t(`item.${id}`).toUpperCase() }),
         canInteract: () => !collectibles.hasCollected(id),
         onTrigger: () => {
@@ -341,9 +341,11 @@ export class WorldCollectionProps {
     this.group.add(armaniProp.state.meshGroup);
     interactions.register(armaniProp);
 
-    // 4. TAG Heuer Carrera Chronograph (Epic Watch) — F2 Showroom Kitchen display
+    // 4. Casio G-Shock DW-5600E (Common Watch) — F2 IKEA Restaurant
+    addWatchPickup('watch-gshock', 'Common', WORLD_ANCHORS.restaurant.gshockWatch);
+    // 5. TAG Heuer Carrera Chronograph (Epic Watch) — F2 Showroom Kitchen display
     addWatchPickup('watch-tag-carrera', 'Epic', WORLD_ANCHORS.showroom.tagCarrera);
-    // 5. Omega Seamaster Diver 300M (Rare Watch) — Parking Lot East Apron
+    // 6. Omega Seamaster Diver 300M (Rare Watch) — Parking Lot East Apron
     addWatchPickup('watch-omega-seamaster', 'Rare', WORLD_ANCHORS.parking.omegaSeamaster);
 
     // 6. Fictional Cosmetic Beer Collection (Restaurant Bar, Warehouse, Floor 3 Corridor, Break Yard)

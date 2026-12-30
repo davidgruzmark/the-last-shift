@@ -114,7 +114,7 @@ export class FootballUI {
       <div class="hud-panel football-goal-banner hidden" id="football-goal-banner"></div>
 
       <div class="hud-panel football-controls-pill hidden" id="football-controls-pill">
-        <span><span class="hud-key">E</span> ${i18n.t('hud.controls.kick')}</span>
+        <span class="ctx-chip emphasis"><kbd class="kbd-cap">E</kbd><span>${i18n.t('hud.controls.kick')}</span></span>
       </div>
 
       <div class="hud-panel football-result-card hidden" id="football-result-card">

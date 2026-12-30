@@ -1,4 +1,5 @@
 import type { EventBus, GameEvents } from '../core/EventBus';
+import { getContextualControlHints, type ControlContextMode } from '../core/InputBindings';
 import type { GameState } from '../game/GameState';
 import { i18n } from '../i18n/LocalizationManager';
 import { formatDebugMissionLabel, MISSION_TEST_CATALOG } from '../missions/MissionDefinitions';
@@ -11,13 +12,14 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+const SETTINGS_ICON_SVG = `<svg class="hud-tool-icon" width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><line x1="2" y1="4" x2="12" y2="4"/><rect x="4" y="2.4" width="2.5" height="3.2" fill="currentColor"/><line x1="2" y1="10" x2="12" y2="10"/><rect x="8.5" y="8.4" width="2.5" height="3.2" fill="currentColor"/></svg>`;
+
 /**
- * Main HUD bar:
- * - Current IKEA store area & collectible count (localized)
- * - Controls legend (foot / driving + Legendary Slow-Mo hint when unlocked)
- * - Slow-Mo ability status pill
- * - Working Collection, Phone, and Settings toggle buttons
- * - Toggleable F3 Debug Overlay with integrated Developer Mission Testing tools
+ * Main HUD bar redesigned as crisp architectural IKEA Security signage:
+ * - Top-left compact shift status bar (sector, floor + zone, shift clock, keycard, slow-mo)
+ * - Top-right segmented utility rail (Collection, Phone, Settings)
+ * - Bottom-left contextual keycap bar showing ONLY active-context controls
+ * - Toggleable F3 Debug Overlay with Developer Mission Testing tools
  */
 export class PrototypeHUD {
   private readonly container: HTMLElement;
@@ -29,9 +31,12 @@ export class PrototypeHUD {
   private collectionButton!: HTMLButtonElement;
   private collectionBadge!: HTMLElement;
   private slowMoEl!: HTMLElement;
+  private keycardChipEl!: HTMLElement;
+  private shiftClockEl!: HTMLElement;
+  private floorEl!: HTMLElement;
   private pointerPrompt!: HTMLElement;
   private zoneBadge!: HTMLElement;
-  private itemsBadge!: HTMLElement;
+  private zoneRowEl!: HTMLElement;
   private controlsLegend!: HTMLElement;
   private vehicleHud!: HTMLElement;
   private vehicleSpeedEl!: HTMLElement;
@@ -39,6 +44,8 @@ export class PrototypeHUD {
   private vehicleLightsEl!: HTMLElement;
   private vehicleNoticeEl!: HTMLElement;
   private vehicleNoticeTimer = 0;
+  private zoneFlashTimer = 0;
+  private lastZone: string | null = null;
   private debugPanel!: HTMLElement;
   private debugContent!: HTMLElement;
   private debugModePill!: HTMLElement;
@@ -69,15 +76,44 @@ export class PrototypeHUD {
     });
   }
 
+  private resolveControlMode(state: GameState): ControlContextMode {
+    if (state.onboardingActive) return 'onboarding';
+    if (state.activeOverlay === 'dialogue') return 'dialogue';
+    if (state.activeOverlay === 'steak') return 'steak';
+    if (state.activeOverlay === 'mission_complete') return 'mission_complete';
+    if (state.activeOverlay === 'computer') return 'computer';
+    if (state.inVehicle) return 'driving';
+    if (state.footballMode === 'match') return 'football';
+    if (state.weaponDrawn) return 'weapon_drawn';
+    return 'on_foot';
+  }
+
   update(state: GameState): void {
     this.lastState = state;
-    const hidePointerPrompt = state.isPointerLocked || state.activeOverlay !== 'none';
+    const hidePointerPrompt =
+      state.isPointerLocked || state.activeOverlay !== 'none' || state.onboardingActive;
     this.pointerPrompt.classList.toggle('hidden', hidePointerPrompt);
     this.debugPanel.classList.toggle('hidden', !state.debugVisible);
+
     const zoneKey = `zone.${state.currentZone}`;
     const zoneTranslated = i18n.t(zoneKey);
-    this.zoneBadge.textContent = zoneTranslated === zoneKey ? state.currentZone : zoneTranslated;
-    this.itemsBadge.textContent = `${state.collectedItems.length}/${state.totalCollectibles}`;
+    const zoneText = zoneTranslated === zoneKey ? state.currentZone : zoneTranslated;
+    this.zoneBadge.textContent = zoneText;
+    this.floorEl.textContent = i18n.t('hud.floorTag', { floor: state.playerFloor });
+    this.shiftClockEl.textContent = state.shiftClockText;
+
+    if (this.lastZone !== null && this.lastZone !== state.currentZone) {
+      this.zoneRowEl.classList.remove('zone-flash');
+      void this.zoneRowEl.offsetWidth;
+      this.zoneRowEl.classList.add('zone-flash');
+      window.clearTimeout(this.zoneFlashTimer);
+      this.zoneFlashTimer = window.setTimeout(() => {
+        this.zoneRowEl.classList.remove('zone-flash');
+      }, 420);
+    }
+    this.lastZone = state.currentZone;
+
+    this.keycardChipEl.classList.toggle('hidden', !state.hasKeycard);
 
     this.phoneBadge.textContent = String(state.unreadMessages);
     this.phoneBadge.classList.toggle('hidden', state.unreadMessages <= 0);
@@ -90,7 +126,13 @@ export class PrototypeHUD {
     this.collectionButton.classList.toggle('active', state.activeOverlay === 'collection');
     this.settingsButton.classList.toggle('active', state.activeOverlay === 'settings');
 
-    // Slow-Mo status pill
+    // Hide main chrome cleanly during onboarding punch-card
+    const topLeft = this.container.querySelector<HTMLElement>('.hud-top-left');
+    const topRight = this.container.querySelector<HTMLElement>('.hud-top-right');
+    topLeft?.classList.toggle('hidden', state.onboardingActive);
+    topRight?.classList.toggle('hidden', state.onboardingActive);
+
+    // Slow-Mo status strip
     this.slowMoEl.classList.toggle('hidden', !state.slowMoUnlocked);
     if (state.slowMoUnlocked) {
       const textEl = this.slowMoEl.querySelector<HTMLElement>('.slowmo-hud-status');
@@ -105,7 +147,7 @@ export class PrototypeHUD {
       }
     }
 
-    this.vehicleHud.classList.toggle('hidden', !state.inVehicle);
+    this.vehicleHud.classList.toggle('hidden', !state.inVehicle || state.activeOverlay !== 'none');
     if (state.inVehicle) {
       this.vehicleSpeedEl.textContent = String(state.vehicleSpeedKmh);
       this.vehicleGearEl.textContent = state.vehicleHandbrake
@@ -118,32 +160,34 @@ export class PrototypeHUD {
       this.vehicleLightsEl.classList.toggle('lights-off', !state.vehicleHeadlights);
     }
 
-    const controlsKey = `${state.inVehicle}-${state.slowMoUnlocked}-${i18n.getLanguage()}`;
+    // Bottom-left contextual control chips (hidden when an overlay owns input)
+    const mode = this.resolveControlMode(state);
+    const hideControls =
+      state.onboardingActive ||
+      (state.activeOverlay !== 'none' && state.activeOverlay !== 'computer');
+    const hasPrompt = Boolean(state.activePrompt);
+    const controlsKey = `${hideControls}-${mode}-${hasPrompt}-${state.weaponHintUnlocked}-${state.slowMoUnlocked}-${state.aimMode}-${i18n.getLanguage()}`;
     if (controlsKey !== this.lastControlsKey) {
       this.lastControlsKey = controlsKey;
-      const slowMoHint = state.slowMoUnlocked
-        ? `<span><span class="hud-key">Q</span> ${i18n.t('hud.controls.slowmo')}</span>`
-        : '';
-      this.controlsLegend.innerHTML = state.inVehicle
-        ? `
-          <span><span class="hud-key">W/S</span> ${i18n.t('hud.controls.gasBrake')}</span>
-          <span><span class="hud-key">A/D</span> ${i18n.t('hud.controls.steer')}</span>
-          <span><span class="hud-key">Shift</span> ${i18n.t('hud.controls.boost')}</span>
-          <span><span class="hud-key">Space</span> ${i18n.t('hud.controls.handbrake')}</span>
-          <span><span class="hud-key">H</span> ${i18n.t('hud.controls.lights')}</span>
-          <span><span class="hud-key">E</span> ${i18n.t('hud.controls.exitCar')}</span>
-        `
-        : `
-          <span><span class="hud-key">WASD</span> ${i18n.t('hud.controls.move')}</span>
-          <span><span class="hud-key">Shift</span> ${i18n.t('hud.controls.runSprint')}</span>
-          <span><span class="hud-key">Space</span> ${i18n.t('hud.controls.jump')}</span>
-          <span><span class="hud-key">E</span> ${i18n.t('hud.controls.interact')}</span>
-          <span><span class="hud-key">1</span> ${i18n.t('hud.controls.pistol')}</span>
-          <span><span class="hud-key">P</span> ${i18n.t('hud.controls.phone')}</span>
-          <span><span class="hud-key">C</span> ${i18n.t('hud.controls.collection')}</span>
-          ${slowMoHint}
-          <span><span class="hud-key">F3</span> ${i18n.t('hud.controls.debug')}</span>
-        `;
+      if (hideControls) {
+        this.controlsLegend.innerHTML = '';
+        this.controlsLegend.classList.add('hidden');
+      } else {
+        const chips = getContextualControlHints({
+          mode,
+          hasInteractPrompt: hasPrompt,
+          weaponHintUnlocked: state.weaponHintUnlocked,
+          slowMoUnlocked: state.slowMoUnlocked,
+          aimMode: state.aimMode,
+        });
+        this.controlsLegend.classList.toggle('hidden', chips.length === 0);
+        this.controlsLegend.innerHTML = chips
+          .map(
+            (chip) =>
+              `<span class="ctx-chip${chip.emphasis ? ' emphasis' : ''}"><kbd class="kbd-cap">${escapeHtml(chip.key)}</kbd><span>${escapeHtml(chip.label)}</span></span>`,
+          )
+          .join('');
+      }
     }
 
     if (state.debugVisible) {
@@ -158,7 +202,7 @@ export class PrototypeHUD {
           })
         : i18n.t('debug.modeFoot');
       this.debugContent.innerHTML = [
-        `${i18n.t('debug.zone')}: ${this.zoneBadge.textContent}`,
+        `${i18n.t('debug.zone')}: ${this.zoneBadge.textContent} (${this.floorEl.textContent})`,
         `${i18n.t('debug.fps')}: ${Math.round(state.fps)}`,
         `${i18n.t('debug.mode')}: ${modeText}`,
         `${i18n.t('debug.pos')}: (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)})`,
@@ -231,6 +275,7 @@ export class PrototypeHUD {
 
   dispose(): void {
     window.clearTimeout(this.vehicleNoticeTimer);
+    window.clearTimeout(this.zoneFlashTimer);
     this.unsubLang?.();
     this.container.remove();
   }
@@ -252,25 +297,25 @@ export class PrototypeHUD {
       <div class="hud-left-column">
         <div class="hud-panel hud-top-left">
           <div class="hud-title-row">
-            <span class="ikea-badge">${i18n.t('hud.badge')}</span>
-            <span class="hud-title">${i18n.t('hud.title')}</span>
+            <span class="ikea-badge">${escapeHtml(i18n.t('hud.badge'))}</span>
+            <span class="hud-shift-clock mono-ltr" id="hud-shift-clock">08:05</span>
           </div>
-          <div class="hud-zone-row">
-            <span class="hud-zone-label">${i18n.t('hud.areaLabel')}</span>
-            <span class="hud-zone-value" id="hud-zone">${i18n.t('zone.Control Room')}</span>
-            <span class="hud-zone-sep">·</span>
-            <span class="hud-zone-label">${i18n.t('hud.itemsLabel')}</span>
-            <span class="hud-zone-value" id="hud-items">0/0</span>
+          <div class="hud-zone-row" id="hud-zone-row">
+            <span class="hud-floor-tag mono-ltr" id="hud-floor-tag">${escapeHtml(i18n.t('hud.floorTag', { floor: 1 }))}</span>
+            <span class="hud-zone-sep">/</span>
+            <span class="hud-zone-value" id="hud-zone">${escapeHtml(i18n.t('zone.Control Room'))}</span>
           </div>
-          <div class="hud-controls" id="hud-controls"></div>
-          <div class="slowmo-hud hidden" id="slowmo-hud">
-            <span class="slowmo-hud-label">${i18n.t('slowmo.label')}</span>
-            <span class="slowmo-hud-status">${i18n.t('slowmo.ready')}</span>
+          <div class="hud-status-chips">
+            <div class="hud-gear-chip hidden" id="hud-keycard-chip">${escapeHtml(i18n.t('hud.keycardChip'))}</div>
+            <div class="slowmo-hud hidden" id="slowmo-hud">
+              <span class="slowmo-hud-label">${escapeHtml(i18n.t('slowmo.label'))}</span>
+              <span class="slowmo-hud-status">${escapeHtml(i18n.t('slowmo.ready'))}</span>
+            </div>
           </div>
         </div>
 
         <div class="hud-panel hud-debug hidden" id="debug-panel">
-          <div class="hud-debug-title">${i18n.t('hud.debugTitle')}</div>
+          <div class="hud-debug-title">${escapeHtml(i18n.t('hud.debugTitle'))}</div>
           <div class="debug-mission-testing" id="debug-mission-testing">
             <div class="debug-test-header">
               <span class="debug-test-title">${escapeHtml(i18n.t('debug.test.header'))}</span>
@@ -292,57 +337,71 @@ export class PrototypeHUD {
         </div>
       </div>
 
-      <div class="hud-top-right">
-        <button type="button" class="hud-panel hud-btn hud-btn-standalone" id="btn-collection">
-          ${i18n.t('hud.btn.collection')} <span class="hud-collection-badge" id="collection-count-badge">0/12</span>
+      <div class="hud-top-right hud-utility-rail">
+        <button type="button" class="hud-rail-btn" id="btn-collection">
+          <span class="hud-rail-label">${escapeHtml(i18n.t('hud.controls.collection'))}</span>
+          <span class="hud-collection-badge mono-ltr" id="collection-count-badge">0/12</span>
+          <kbd class="kbd-cap">C</kbd>
         </button>
-        <button type="button" class="hud-panel hud-btn hud-btn-standalone" id="btn-phone">
-          ${i18n.t('hud.btn.phone')} <span class="hud-unread-badge hidden" id="phone-unread-badge">0</span>
+        <button type="button" class="hud-rail-btn" id="btn-phone">
+          <span class="hud-rail-label">${escapeHtml(i18n.t('hud.controls.phone'))}</span>
+          <span class="hud-unread-badge mono-ltr hidden" id="phone-unread-badge">0</span>
+          <kbd class="kbd-cap">P</kbd>
         </button>
-        <button type="button" class="hud-panel hud-btn hud-btn-standalone" id="btn-settings">
-          ⚙ ${i18n.t('hud.btn.settings')}
+        <button type="button" class="hud-rail-btn" id="btn-settings">
+          ${SETTINGS_ICON_SVG}
+          <span class="hud-rail-label">${escapeHtml(i18n.t('hud.btn.settings'))}</span>
+          <kbd class="kbd-cap">Esc</kbd>
         </button>
       </div>
 
+      <div class="hud-controls-bar hidden" id="hud-controls"></div>
+
       <div class="hud-panel vehicle-hud hidden" id="vehicle-hud">
         <div class="vehicle-speed-block">
-          <span class="vehicle-speed-num" id="vehicle-speed">0</span>
-          <span class="vehicle-speed-unit">${i18n.t('vehicle.kmh')}</span>
+          <span class="vehicle-speed-num mono-ltr" id="vehicle-speed">0</span>
+          <span class="vehicle-speed-unit">${escapeHtml(i18n.t('vehicle.kmh'))}</span>
         </div>
         <div class="vehicle-meta">
-          <span class="vehicle-gear-pill" id="vehicle-gear">P</span>
-          <span class="vehicle-lights-pill" id="vehicle-lights">${i18n.t('vehicle.lightsOn')}</span>
+          <span class="vehicle-gear-pill mono-ltr" id="vehicle-gear">P</span>
+          <span class="vehicle-lights-pill" id="vehicle-lights">${escapeHtml(i18n.t('vehicle.lightsOn'))}</span>
         </div>
       </div>
 
       <div class="hud-panel vehicle-notice hidden" id="vehicle-notice"></div>
 
-      <div class="hud-panel hud-pointer-prompt" id="pointer-prompt">
-        ${i18n.t('hud.pointerPrompt')}
+      <div class="hud-pointer-prompt" id="pointer-prompt">
+        ${escapeHtml(i18n.t('hud.pointerPrompt'))}
       </div>
     `;
 
     this.phoneButton = this.container.querySelector<HTMLButtonElement>('#btn-phone')!;
     this.phoneBadge = this.container.querySelector<HTMLElement>('#phone-unread-badge')!;
-    this.phoneButton.addEventListener('click', () => {
+    this.phoneButton.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).blur?.();
       this.eventBus.emit('input:phone', {});
     });
 
     this.collectionButton = this.container.querySelector<HTMLButtonElement>('#btn-collection')!;
     this.collectionBadge = this.container.querySelector<HTMLElement>('#collection-count-badge')!;
-    this.collectionButton.addEventListener('click', () => {
+    this.collectionButton.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).blur?.();
       this.eventBus.emit('input:collection', {});
     });
 
     this.settingsButton = this.container.querySelector<HTMLButtonElement>('#btn-settings')!;
-    this.settingsButton.addEventListener('click', () => {
+    this.settingsButton.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).blur?.();
       this.eventBus.emit('input:settings', {});
     });
 
     this.slowMoEl = this.container.querySelector<HTMLElement>('#slowmo-hud')!;
+    this.keycardChipEl = this.container.querySelector<HTMLElement>('#hud-keycard-chip')!;
+    this.shiftClockEl = this.container.querySelector<HTMLElement>('#hud-shift-clock')!;
+    this.floorEl = this.container.querySelector<HTMLElement>('#hud-floor-tag')!;
     this.pointerPrompt = this.container.querySelector<HTMLElement>('#pointer-prompt')!;
     this.zoneBadge = this.container.querySelector<HTMLElement>('#hud-zone')!;
-    this.itemsBadge = this.container.querySelector<HTMLElement>('#hud-items')!;
+    this.zoneRowEl = this.container.querySelector<HTMLElement>('#hud-zone-row')!;
     this.controlsLegend = this.container.querySelector<HTMLElement>('#hud-controls')!;
     this.vehicleHud = this.container.querySelector<HTMLElement>('#vehicle-hud')!;
     this.vehicleSpeedEl = this.container.querySelector<HTMLElement>('#vehicle-speed')!;

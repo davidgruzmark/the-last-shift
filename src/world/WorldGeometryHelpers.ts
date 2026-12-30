@@ -100,3 +100,34 @@ export function placeProp(
     collision.addBox(id, center.clone().sub(half), center.clone().add(half), true);
   }
 }
+
+/**
+ * Builds a flat matte signage material drawn onto an offscreen canvas.
+ * Falls back cleanly to a solid color material under headless Node unit tests.
+ */
+export function createCanvasSignMaterial(
+  width: number,
+  height: number,
+  fallbackColor: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+): THREE.MeshStandardMaterial {
+  if (typeof document === 'undefined') {
+    return new THREE.MeshStandardMaterial({ color: fallbackColor, roughness: 0.72 });
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return new THREE.MeshStandardMaterial({ color: fallbackColor, roughness: 0.72 });
+  }
+  draw(ctx, width, height);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return new THREE.MeshStandardMaterial({
+    map: texture,
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+}

@@ -47,6 +47,7 @@ import { FootballUI } from '../ui/FootballUI';
 import { SteakUI } from '../ui/SteakUI';
 import { InteractionUI } from '../ui/InteractionUI';
 import { MissionUI } from '../ui/MissionUI';
+import { OnboardingUI } from '../ui/OnboardingUI';
 import { PhoneManager, type PhoneSnapshot } from '../ui/PhoneManager';
 import { PrototypeHUD } from '../ui/PrototypeHUD';
 import { SettingsUI } from '../ui/SettingsUI';
@@ -94,6 +95,7 @@ export class GameEngine {
   private readonly hud: PrototypeHUD;
   private readonly interactionUI: InteractionUI;
   private readonly missionUI: MissionUI;
+  private readonly onboardingUI: OnboardingUI;
   private readonly collectionUI: CollectionUI;
   private readonly settingsUI: SettingsUI;
   private readonly footballUI: FootballUI;
@@ -141,6 +143,20 @@ export class GameEngine {
   private isQaSession = false;
   private controlRoomUnlockedOutsideTimer = 0;
   private lastDialogueKeyAdvanceMs = 0;
+  private lastCompletionModalOpenMs = 0;
+  private pendingFreshStartBriefing = false;
+  private wasGrounded = true;
+  private tutorialMoved = false;
+  private tutorialLooked = false;
+  private shownCctvTip = false;
+  private shownSlowMoTip = false;
+  private slowMoTipRemainingSec = 0;
+  private lastSteakFlips = 0;
+  private lastSteakButter = false;
+  private lastSteakGarlic = false;
+  private lastSteakRosemary = false;
+  private lastSteakPhase: string = 'idle';
+  private lastPhoneUnread = 0;
   private preTestWorldSnapshot: {
     playerPosition: THREE.Vector3;
     playerFacingYaw: number;
@@ -399,6 +415,7 @@ export class GameEngine {
       this.missionManager,
     );
     this.missionUI = new MissionUI(hudRoot, this.eventBus, this.missionManager);
+    this.onboardingUI = new OnboardingUI(hudRoot, () => this.handleClockIn());
     this.collectionUI = new CollectionUI(
       hudRoot,
       this.perfumeCollection,
@@ -415,6 +432,7 @@ export class GameEngine {
     );
     this.worldManager.setTimeOfDay(this.settingsUI.getTimeOfDay(), true);
     this.weaponController.setAimMode(this.settingsUI.getAimMode());
+    this.state.aimMode = this.settingsUI.getAimMode();
     this.steakMiniGame = new SteakMiniGame(
       this.interactions,
       this.missionManager,
@@ -432,6 +450,36 @@ export class GameEngine {
     window.addEventListener('resize', this.handleResize);
 
     // Initial sync so first frame renders properly
+    this.syncVisuals(0);
+  }
+
+  private resolveShiftClockText(missionId: string | null): string {
+    if (this.missionManager.getStatus() === 'campaign_complete') return '14:30';
+    switch (missionId) {
+      case 'mission-00':
+        return '08:05';
+      case 'mission-03':
+        return '09:20';
+      case 'mission-08':
+        return '10:45';
+      case 'mission-05':
+        return '12:15';
+      case 'mission-07':
+        return '13:10';
+      default:
+        return '08:05';
+    }
+  }
+
+  private handleClockIn(): void {
+    sfx.playShiftClockIn();
+    if (this.pendingFreshStartBriefing) {
+      this.pendingFreshStartBriefing = false;
+      this.missionManager.startCampaign(0);
+      this.phone.deliverFriendsMilestone('shift-start');
+    }
+    this.syncOverlayState();
+    this.updateContextualTutorialHint();
     this.syncVisuals(0);
   }
 
@@ -493,14 +541,32 @@ export class GameEngine {
       } else {
         this.missionManager.startCampaign(startIdx, startObjIdx);
       }
+      this.phone.deliverFriendsMilestone('shift-start');
     } else {
       const saved = this.saveManager.load();
       if (saved && this.missionManager.restoreSaveState(saved)) {
         this.parkingIntroSystem.restoreStoppedIds(saved.m0StoppedSuspects ?? []);
         this.breachSystem.restoreNeutralizedIds(saved.m8NeutralizedIntruders ?? []);
+        this.phone.deliverFriendsMilestone('shift-start');
+        const snap = this.missionManager.getSnapshot();
+        this.state.shiftClockText = this.resolveShiftClockText(snap.missionId);
+        this.onboardingUI.show({
+          isSavedShift: true,
+          missionOrdinal: snap.campaignOrdinal,
+          missionTitle: snap.title,
+          shiftClockText: this.state.shiftClockText,
+        });
       } else {
-        this.missionManager.startCampaign(0);
+        this.pendingFreshStartBriefing = true;
+        this.state.shiftClockText = '08:05';
+        this.onboardingUI.show({
+          isSavedShift: false,
+          missionOrdinal: 1,
+          missionTitle: null,
+          shiftClockText: '08:05',
+        });
       }
+      this.syncOverlayState();
     }
     if (qaKey) {
       this.collectibles.grantRewardItem('keycard-spare', i18n.t('item.keycard-spare'));
@@ -541,7 +607,7 @@ export class GameEngine {
       this.syncVisuals(0);
     }
     this.updateContextualTutorialHint();
-    this.phone.deliverFriendsMilestone('shift-start');
+    this.syncVisuals(0);
   }
 
   setGraphicsQuality(quality: GraphicsQuality): void {
@@ -565,6 +631,7 @@ export class GameEngine {
     this.footballUI.dispose();
     this.settingsUI.dispose();
     this.collectionUI.dispose();
+    this.onboardingUI.dispose();
     this.missionUI.dispose();
     this.interactionUI.dispose();
     this.hud.dispose();
@@ -583,12 +650,20 @@ export class GameEngine {
     });
 
     this.eventBus.on('aimMode:changed', ({ mode }) => {
+      this.state.aimMode = mode;
       this.weaponController.setAimMode(mode);
       this.input.setLaptopAimActive(this.weaponController.isAiming());
     });
 
     this.eventBus.on('save:reset', () => {
       this.preTestWorldSnapshot = null;
+      this.pendingFreshStartBriefing = false;
+      this.tutorialMoved = false;
+      this.tutorialLooked = false;
+      this.shownCctvTip = false;
+      this.shownSlowMoTip = false;
+      this.slowMoTipRemainingSec = 0;
+      this.onboardingUI.hide();
       this.beerCollection.setPersistenceEnabled(true);
       this.stairFloor2Trigger.setPersistenceEnabled(true);
       this.dialogue.close();
@@ -658,13 +733,25 @@ export class GameEngine {
       this.state.activePrompt = prompt;
     });
 
-    this.eventBus.on('collectible:collected', () => {
+    this.eventBus.on('collectible:collected', ({ id }) => {
       this.state.collectedItems = this.collectibles.getCollectedIds();
       this.state.totalCollectibles = Math.max(
         this.state.totalCollectibles,
         this.state.collectedItems.length,
       );
+      const prevSlowMo = this.state.slowMoUnlocked;
       this.syncCollectionProgress();
+      const tier =
+        id === 'keycard-spare'
+          ? 'gear'
+          : id === 'watch-rolex-daytona' || id === 'perfume-armani-code'
+            ? 'legendary'
+            : 'standard';
+      sfx.playCollectPickup(tier);
+      if (!prevSlowMo && this.state.slowMoUnlocked && !this.shownSlowMoTip) {
+        this.shownSlowMoTip = true;
+        this.slowMoTipRemainingSec = 8.0;
+      }
     });
 
     this.eventBus.on('collection:changed', () => {
@@ -676,6 +763,12 @@ export class GameEngine {
       this.state.slowMoActive = active;
       this.state.slowMoRemaining = remainingSec;
       this.state.slowMoCooldown = cooldownSec;
+      if (typeof document !== 'undefined' && document.body?.classList) {
+        document.body.classList.toggle('slowmo-active', active);
+      }
+      if (active) {
+        this.slowMoTipRemainingSec = 0;
+      }
       if (notice && this.state.activeOverlay === 'none') {
         this.hud.showVehicleNotice(notice);
       }
@@ -715,20 +808,85 @@ export class GameEngine {
       this.state.completedMissions = snap.completedMissions;
       this.state.missionTestingMode = snap.testingMode;
       this.state.activeTestActivityId = snap.testingActivityId;
+      this.state.shiftClockText = this.resolveShiftClockText(snap.missionId);
+      const activeObjId = this.missionManager.getActiveObjective()?.id;
+      if (
+        (snap.missionId === 'mission-00' && activeObjId === 'm0-stop-suspects') ||
+        (snap.missionId !== null && snap.missionId !== 'mission-00')
+      ) {
+        this.state.weaponHintUnlocked = true;
+      }
       this.objectiveMarker.setTarget(this.missionManager.getCurrentMarkerPosition());
       this.syncOverlayState();
       this.updateContextualTutorialHint();
     });
 
-    this.eventBus.on('mission:completionModal', () => this.syncOverlayState());
+    this.eventBus.on('mission:notification', ({ kind }) => {
+      if (this.onboardingUI.isOpen()) return;
+      if (kind === 'objective_done' || kind === 'new_objective') {
+        sfx.playObjectiveComplete();
+      }
+    });
 
-    this.eventBus.on('dialogue:changed', ({ active, index }) => {
+    this.eventBus.on('mission:completionModal', ({ open }) => {
+      if (open) {
+        this.lastCompletionModalOpenMs = performance.now();
+        sfx.playMissionComplete();
+      }
+      this.syncOverlayState();
+    });
+
+    this.eventBus.on('dialogue:changed', ({ active, index, speaker }) => {
       if (active && index === 0) {
         this.lastDialogueKeyAdvanceMs = performance.now();
+      }
+      if (active && !this.onboardingUI.isOpen()) {
+        const upper = speaker.toUpperCase();
+        const isRadio =
+          upper.includes('SHIFT') ||
+          upper.includes('AVI') ||
+          upper.includes('OMER') ||
+          upper.includes('מנהל') ||
+          upper.includes('אבי') ||
+          upper.includes('עומר');
+        sfx.playDialogueBlip(isRadio);
+      }
+    });
+
+    this.eventBus.on('input:confirm', () => {
+      if (this.onboardingUI.isOpen()) {
+        this.onboardingUI.confirmClockIn();
+        return;
+      }
+      if (
+        this.missionManager.getStatus() === 'completed_screen' &&
+        performance.now() - this.lastCompletionModalOpenMs >= 240
+      ) {
+        sfx.playUiTick();
+        this.missionManager.continueAfterCompletion();
+      }
+    });
+
+    this.eventBus.on('input:cameraDigit', ({ index }) => {
+      if (this.computer.isOpen() && index >= 0 && index < 4) {
+        sfx.playUiTick();
+        this.computer.selectCamera(index);
       }
     });
 
     this.eventBus.on('input:interact', () => {
+      if (this.onboardingUI.isOpen()) {
+        this.onboardingUI.confirmClockIn();
+        return;
+      }
+      if (
+        this.missionManager.getStatus() === 'completed_screen' &&
+        performance.now() - this.lastCompletionModalOpenMs >= 240
+      ) {
+        sfx.playUiTick();
+        this.missionManager.continueAfterCompletion();
+        return;
+      }
       if (this.dialogue.isActive()) {
         const now = performance.now();
         if (now - this.lastDialogueKeyAdvanceMs < 180) return;
@@ -746,6 +904,8 @@ export class GameEngine {
             this.playerController.position,
             this.thirdPersonCamera.getGazeRay().direction,
           );
+          this.thirdPersonCamera.addImpulse(0.045, 0);
+          sfx.playImpactThud();
         } else if (
           this.footballMiniGame.canFreeplayKick(this.playerController.position) &&
           this.interactions.getActiveTarget()?.id !== 'm6-start-match'
@@ -754,6 +914,8 @@ export class GameEngine {
             this.playerController.position,
             this.thirdPersonCamera.getGazeRay().direction,
           );
+          this.thirdPersonCamera.addImpulse(0.045, 0);
+          sfx.playImpactThud();
         } else {
           this.interactions.interact();
         }
@@ -767,6 +929,7 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:weaponToggle', () => {
+      if (this.computer.isOpen() || this.onboardingUI.isOpen()) return;
       if (this.steakMiniGame.isActive()) {
         this.steakMiniGame.addButter();
         return;
@@ -780,6 +943,9 @@ export class GameEngine {
         return;
       }
       this.weaponController.toggleDraw();
+      if (this.weaponController.isDrawn()) {
+        this.state.weaponHintUnlocked = true;
+      }
       this.input.setLaptopAimActive(this.weaponController.isAiming());
       sfx.playHolsterClick();
     });
@@ -847,6 +1013,7 @@ export class GameEngine {
       if (this.weaponController.tryFire()) {
         sfx.playGunshot();
         this.weaponModel.triggerMuzzleFlash();
+        this.thirdPersonCamera.addImpulse(0.08, 0.015);
         const gaze = this.thirdPersonCamera.getGazeRay();
         const muzzlePos = this.weaponModel.getMuzzleWorldPosition();
         const hit = this.hitscan.fireShot(
@@ -863,6 +1030,7 @@ export class GameEngine {
         );
         if (hit.hitType === 'target' || hit.hitType === 'npc' || hit.hitType === 'prop') {
           this.weaponController.notifyHitTarget();
+          this.thirdPersonCamera.addImpulse(0.04, 0);
           sfx.playImpactThud();
           if (hit.notice) {
             this.hud.showVehicleNotice(hit.notice);
@@ -888,15 +1056,21 @@ export class GameEngine {
       }
     });
 
+    this.eventBus.on('football:stateChanged', (snap) => {
+      this.state.footballMode = snap.visible ? snap.mode : 'none';
+    });
+
     this.eventBus.on('input:phone', () => {
-      if (this.dialogue.isActive() || this.computer.isOpen()) return;
+      if (this.onboardingUI.isOpen() || this.dialogue.isActive() || this.computer.isOpen()) return;
       this.collectionUI.close();
       this.settingsUI.close();
       this.phone.toggle();
+      sfx.playUiTick();
     });
 
     this.eventBus.on('input:collection', () => {
       if (
+        this.onboardingUI.isOpen() ||
         this.dialogue.isActive() ||
         this.computer.isOpen() ||
         this.missionManager.getStatus() === 'completed_screen'
@@ -906,10 +1080,12 @@ export class GameEngine {
       this.phone.closePhone();
       this.settingsUI.close();
       this.collectionUI.toggle();
+      sfx.playUiTick();
     });
 
     this.eventBus.on('input:settings', () => {
       if (
+        this.onboardingUI.isOpen() ||
         this.dialogue.isActive() ||
         this.computer.isOpen() ||
         this.missionManager.getStatus() === 'completed_screen'
@@ -919,10 +1095,13 @@ export class GameEngine {
       this.phone.closePhone();
       this.collectionUI.close();
       this.settingsUI.toggle();
+      sfx.playUiTick();
     });
 
     this.eventBus.on('input:cancel', () => {
-      if (this.steakMiniGame.isActive()) {
+      if (this.onboardingUI.isOpen()) {
+        this.onboardingUI.confirmClockIn();
+      } else if (this.steakMiniGame.isActive()) {
         this.steakMiniGame.leave();
       } else if (this.dialogue.isActive()) {
         this.dialogue.close();
@@ -934,10 +1113,35 @@ export class GameEngine {
         this.collectionUI.close();
       } else if (this.phone.isOpen()) {
         this.phone.closePhone();
+      } else if (this.state.debugVisible) {
+        this.state.debugVisible = false;
+      } else if (this.state.activeOverlay === 'none') {
+        sfx.playUiTick();
+        this.settingsUI.openModal();
       }
     });
 
-    this.eventBus.on('steak:stateChanged', () => this.syncOverlayState());
+    this.eventBus.on('steak:stateChanged', (snap) => {
+      if (snap.flips > this.lastSteakFlips) {
+        sfx.playSteakFlip();
+      }
+      if (
+        (snap.hasButter && !this.lastSteakButter) ||
+        (snap.hasGarlic && !this.lastSteakGarlic) ||
+        (snap.hasRosemary && !this.lastSteakRosemary)
+      ) {
+        sfx.playSteakSeason();
+      }
+      if (snap.phase === 'result' && this.lastSteakPhase !== 'result') {
+        sfx.playSteakServe(Boolean(snap.won));
+      }
+      this.lastSteakFlips = snap.flips;
+      this.lastSteakButter = snap.hasButter;
+      this.lastSteakGarlic = snap.hasGarlic;
+      this.lastSteakRosemary = snap.hasRosemary;
+      this.lastSteakPhase = snap.phase;
+      this.syncOverlayState();
+    });
 
     this.eventBus.on('dialogue:changed', ({ active }) => {
       if (active && this.computer.isOpen()) {
@@ -947,11 +1151,16 @@ export class GameEngine {
     });
     this.eventBus.on('computer:changed', ({ open, activeCam }) => {
       if (open) {
+        this.shownCctvTip = true;
         this.missionManager.notifyCameraInspected(activeCam);
       }
       this.syncOverlayState();
     });
     this.eventBus.on('phone:changed', ({ unreadCount }) => {
+      if (unreadCount > this.lastPhoneUnread && !this.onboardingUI.isOpen()) {
+        sfx.playPhonePing();
+      }
+      this.lastPhoneUnread = unreadCount;
       this.state.unreadMessages = unreadCount;
       this.syncOverlayState();
     });
@@ -971,14 +1180,22 @@ export class GameEngine {
     this.state.beersCollected = bProgress.collected;
     this.state.beersTotal = bProgress.total;
 
+    this.state.hasKeycard = this.collectibles.hasCollected('keycard-spare');
+
     const slowMoUnlocked = this.watchCollection.hasLegendaryWatch();
     this.timeScale.setUnlocked(slowMoUnlocked);
     this.state.slowMoUnlocked = slowMoUnlocked;
   }
 
   private syncOverlayState(): void {
-    const nextOverlay =
-      this.missionManager.getStatus() === 'completed_screen'
+    const onboardingOpen = this.onboardingUI.isOpen();
+    this.state.onboardingActive = onboardingOpen;
+    if (typeof document !== 'undefined') {
+      document.body?.classList?.toggle('onboarding-active', onboardingOpen);
+    }
+    const nextOverlay = onboardingOpen
+      ? 'onboarding'
+      : this.missionManager.getStatus() === 'completed_screen'
         ? 'mission_complete'
         : this.steakMiniGame.isActive()
           ? 'steak'
@@ -1117,18 +1334,37 @@ export class GameEngine {
         if (this.steakMiniGame.isActive()) {
           this.thirdPersonCamera.focusStation(rawDt, this.steakMiniGame.getStationPosition());
         } else {
+          const isSprinting = this.playerController.animState === 'sprint';
           this.thirdPersonCamera.update(
             PHYSICS_STEP,
             this.playerController.position,
             inputState,
             isAiming,
+            isSprinting,
           );
+          if (
+            controlsActive &&
+            (Math.abs(inputState.moveX) > 0.05 || Math.abs(inputState.moveZ) > 0.05)
+          ) {
+            this.tutorialMoved = true;
+          }
+          if (
+            controlsActive &&
+            (Math.abs(inputState.lookDeltaX) > 2 || Math.abs(inputState.lookDeltaY) > 2)
+          ) {
+            this.tutorialLooked = true;
+          }
           this.playerController.update(
             playerDt,
             inputState,
             this.thirdPersonCamera.getYaw(),
             aimFaceYaw,
           );
+          if (!this.wasGrounded && this.playerController.grounded) {
+            this.thirdPersonCamera.addImpulse(0.025, -0.008);
+            sfx.playJumpLand();
+          }
+          this.wasGrounded = this.playerController.grounded;
         }
       }
 
@@ -1137,9 +1373,14 @@ export class GameEngine {
       firstStep = false;
     }
 
+    if (this.slowMoTipRemainingSec > 0 && controlsActive) {
+      this.slowMoTipRemainingSec = Math.max(0, this.slowMoTipRemainingSec - rawDt);
+    }
+
     if (firstStep && controlsActive) {
       const inputState = this.input.getInputState();
       if (inputState.lookDeltaX !== 0 || inputState.lookDeltaY !== 0) {
+        this.tutorialLooked = true;
         if (this.vehicleManager.isInVehicle()) {
           const activeCar = this.vehicleManager.getActiveVehicle();
           if (activeCar) {
@@ -1157,6 +1398,7 @@ export class GameEngine {
             this.playerController.position,
             inputState,
             this.weaponController.isAiming(),
+            this.playerController.animState === 'sprint',
           );
         }
       }
@@ -1310,6 +1552,9 @@ export class GameEngine {
     const focusPos = activeCar ? activeCar.position : this.playerController.position;
     const activeFloor = inCar ? 1 : this.playerController.getFloorState().committedFloor;
     this.state.currentZone = this.worldManager.getZoneAt(focusPos, activeFloor);
+    this.state.playerFloor = activeFloor;
+    this.state.weaponDrawn = this.weaponController.isDrawn();
+    this.state.hasKeycard = this.collectibles.hasCollected('keycard-spare');
     this.worldManager.updateShadowTarget(focusPos);
 
     this.state.playerPosition.copy(focusPos);
@@ -1526,24 +1771,51 @@ export class GameEngine {
   private updateContextualTutorialHint(): void {
     const mission = this.missionManager.getActiveMission();
     const status = this.missionManager.getStatus();
-    if (
-      status !== 'active' ||
-      mission?.id !== 'mission-00' ||
-      this.state.activeOverlay !== 'none'
-    ) {
+    if (status !== 'active' || this.state.activeOverlay !== 'none') {
       this.missionUI.setTutorialHint(null);
       return;
     }
     const objId = this.missionManager.getActiveObjective()?.id;
-    if (objId === 'm0-stop-suspects') {
-      this.missionUI.setTutorialHint(i18n.t('m0.tut.encounter'));
-    } else if (objId === 'm0-question-suspects' || this.playerController.position.x >= 8.2) {
-      this.missionUI.setTutorialHint(i18n.t('m0.tut.sprint'));
-    } else if (objId === 'm0-head-outside') {
-      this.missionUI.setTutorialHint(i18n.t('m0.tut.basics'));
-    } else {
-      this.missionUI.setTutorialHint(null);
+
+    if (mission?.id === 'mission-00') {
+      if (objId === 'm0-stop-suspects') {
+        this.missionUI.setTutorialHint(i18n.t('m0.tut.encounter'), {
+          stepIndex: 3,
+          stepTotal: 3,
+        });
+      } else if (objId === 'm0-question-suspects' || this.playerController.position.x >= 8.2) {
+        this.missionUI.setTutorialHint(i18n.t('m0.tut.sprint'), {
+          stepIndex: 2,
+          stepTotal: 3,
+        });
+      } else if (objId === 'm0-head-outside') {
+        this.missionUI.setTutorialHint(i18n.t('m0.tut.basics'), {
+          stepIndex: 1,
+          stepTotal: 3,
+          moveDone: this.tutorialMoved,
+          lookDone: this.tutorialLooked,
+        });
+      } else {
+        this.missionUI.setTutorialHint(null);
+      }
+      return;
     }
+
+    if (this.slowMoTipRemainingSec > 0 && this.state.slowMoUnlocked) {
+      this.missionUI.setTutorialHint(i18n.t('tip.slowmo'));
+      return;
+    }
+
+    if (
+      !this.shownCctvTip &&
+      this.state.currentZone === 'Control Room' &&
+      (objId === 'm3-gather-clues' || objId === 'm8-cctv-sweep')
+    ) {
+      this.missionUI.setTutorialHint(i18n.t('tip.cctv'));
+      return;
+    }
+
+    this.missionUI.setTutorialHint(null);
   }
 
   private persistCampaignState(): void {

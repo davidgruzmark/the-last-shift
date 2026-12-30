@@ -16,6 +16,9 @@ export class ThirdPersonCamera {
   private activePivotHeight: number = CAMERA_CONFIG.pivotHeight;
   private activeShoulderOffset = 0;
   private activeFov = 60;
+  private shakeImpulse = 0;
+  private pitchKick = 0;
+  private shakePhase = 0;
   private readonly smoothedPivot = new THREE.Vector3();
   private initialized = false;
 
@@ -38,6 +41,13 @@ export class ThirdPersonCamera {
     return this.currentDistance;
   }
 
+  /** Triggers a short damped camera recoil/impact shake and optional upward pitch kick. */
+  addImpulse(shakeStrength: number, pitchKick = 0): void {
+    if (!Number.isFinite(shakeStrength) || !Number.isFinite(pitchKick)) return;
+    this.shakeImpulse = Math.min(0.18, this.shakeImpulse + Math.max(0, shakeStrength));
+    this.pitchKick = THREE.MathUtils.clamp(this.pitchKick + pitchKick, -0.06, 0.08);
+  }
+
   getGazeRay(): { origin: THREE.Vector3; direction: THREE.Vector3 } {
     this.camera.updateMatrixWorld();
     const direction = new THREE.Vector3();
@@ -53,7 +63,13 @@ export class ThirdPersonCamera {
     this.camera.updateProjectionMatrix();
   }
 
-  update(dt: number, playerPosition: THREE.Vector3, input: InputState, isAiming = false): void {
+  update(
+    dt: number,
+    playerPosition: THREE.Vector3,
+    input: InputState,
+    isAiming = false,
+    isSprinting = false,
+  ): void {
     // Rotate camera from mouse deltas
     this.yaw -= input.lookDeltaX * CAMERA_CONFIG.sensitivity;
     this.pitch = THREE.MathUtils.clamp(
@@ -66,7 +82,7 @@ export class ThirdPersonCamera {
     const targetDistLimit = isAiming ? 2.35 : CAMERA_CONFIG.distance;
     const targetPivotH = isAiming ? 1.56 : CAMERA_CONFIG.pivotHeight;
     const targetShoulder = isAiming ? 0.55 : 0;
-    const targetFov = isAiming ? 48 : 60;
+    const targetFov = isAiming ? 48 : isSprinting ? 63.5 : 60;
 
     this.activeDistanceLimit += (targetDistLimit - this.activeDistanceLimit) * modeBlend;
     this.activePivotHeight += (targetPivotH - this.activePivotHeight) * modeBlend;
@@ -152,8 +168,13 @@ export class ThirdPersonCamera {
     }
 
     // Offset from pivot: behind player along +Z when yaw = 0
-    const horizDist = desiredDistance * Math.cos(this.pitch);
-    const vertOffset = desiredDistance * Math.sin(this.pitch);
+    const effectivePitch = THREE.MathUtils.clamp(
+      this.pitch + this.pitchKick,
+      CAMERA_CONFIG.minPitch,
+      CAMERA_CONFIG.maxPitch,
+    );
+    const horizDist = desiredDistance * Math.cos(effectivePitch);
+    const vertOffset = desiredDistance * Math.sin(effectivePitch);
 
     const idealPos = new THREE.Vector3(
       this.smoothedPivot.x + Math.sin(this.yaw) * horizDist,
@@ -178,6 +199,25 @@ export class ThirdPersonCamera {
 
     const dir = idealPos.clone().sub(this.smoothedPivot).normalize();
     this.camera.position.copy(this.smoothedPivot).addScaledVector(dir, this.currentDistance);
+
+    if (this.shakeImpulse > 0.0005 || Math.abs(this.pitchKick) > 0.0005) {
+      const safeDt = Math.max(0, Math.min(dt, 0.1));
+      this.shakePhase += safeDt * 58;
+      const shakeX = Math.sin(this.shakePhase * 1.13) * this.shakeImpulse * 0.45;
+      const shakeY = Math.cos(this.shakePhase * 1.71) * this.shakeImpulse * 0.35;
+      const rightVecX = Math.cos(this.yaw);
+      const rightVecZ = -Math.sin(this.yaw);
+      this.camera.position.x += rightVecX * shakeX;
+      this.camera.position.z += rightVecZ * shakeX;
+      this.camera.position.y += shakeY;
+
+      const decay = Math.exp(-16 * safeDt);
+      this.shakeImpulse *= decay;
+      this.pitchKick *= decay;
+      if (this.shakeImpulse < 0.0005) this.shakeImpulse = 0;
+      if (Math.abs(this.pitchKick) < 0.0005) this.pitchKick = 0;
+    }
+
     this.camera.lookAt(this.smoothedPivot);
   }
 

@@ -24,7 +24,7 @@ import {
 } from '../assets/environments/IkeaFurnitureAssets';
 import type { MaterialPalette } from '../assets/materials/Palette';
 import type { CollisionManager } from './CollisionManager';
-import { addBox, addWallSegment, placeProp } from './WorldGeometryHelpers';
+import { addBox, addWallSegment, createCanvasSignMaterial, placeProp } from './WorldGeometryHelpers';
 
 export const FLOOR2_Y = 5.8;
 const FLOOR2_SLAB_CENTER_Y = 5.6;
@@ -217,6 +217,28 @@ export function buildShowroomFloor2(
   const restSign = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.05, 0.14), palette.restaurantSign);
   restSign.position.set(37.6, FLOOR2_Y + 3.8, -13.6);
   group.add(restSign);
+
+  const menuMat = createCanvasSignMaterial(512, 128, 0x14171c, (ctx, cw, ch) => {
+    ctx.fillStyle = '#14171c';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = '#ffda1a';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, cw - 8, ch - 8);
+    ctx.fillStyle = '#ffda1a';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('TODAY AT IKEA RESTAURANT', 18, 30);
+    ctx.fillStyle = '#f4f1ea';
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText('• SWEDISH MEATBALLS (12) .... 29 NIS', 18, 60);
+    ctx.fillText('• RIBEYE SPECIAL (MEDIUM) ... 59 NIS', 18, 84);
+    ctx.fillStyle = '#7ee2a8';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText('STAFF NOTE: CHECK JAM JAR FOR LOST WATCHES', 18, 110);
+  });
+  const menuBoard = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.05, 0.08), menuMat);
+  menuBoard.name = 'Restaurant_MenuBoard';
+  menuBoard.position.set(37.6, FLOOR2_Y + 2.55, -13.62);
+  group.add(menuBoard);
 
   placeProp(group, collision, 'f2-rest-counter', createRestaurantCounter(palette), 37.6, -12.1, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-rest-table-1', createRestaurantTable(palette), 34.0, -8.2, 0, FLOOR2_Y);

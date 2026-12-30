@@ -46,7 +46,7 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
       WORLD_ANCHORS.showroom.malmWatchBox,
       WORLD_ANCHORS.showroom.m5EmptyDisplay,
       WORLD_ANCHORS.showroom.tagCarrera,
-      WORLD_ANCHORS.showroom.flashlight,
+      WORLD_ANCHORS.controlRoom.spareKeycard,
       WORLD_ANCHORS.restaurant.beerHeineken,
       WORLD_ANCHORS.warehouse.beerWeihenstephaner,
     ];

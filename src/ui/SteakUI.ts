@@ -1,11 +1,11 @@
 import type { EventBus, GameEvents } from '../core/EventBus';
+import { formatKeycapsHtml } from '../core/InputBindings';
 import { i18n } from '../i18n/LocalizationManager';
 import type { SteakMiniGame, SteakSnapshot } from '../minigames/SteakMiniGame';
 
 /**
- * Bilingual EN/HE RTL overlay HUD for M07 Steak Master:
- * keeps center canvas clear on the 3D skillet while displaying thermometer gauge,
- * 5 doneness zones, sear balance bars, ingredients, and click + keyboard controls.
+ * Bilingual EN/HE RTL kitchen prep ticket overlay for Steak Master:
+ * crisp matte geometry, zero glow, keeping the center canvas clear on the 3D skillet.
  */
 export class SteakUI {
   private readonly container: HTMLElement;
@@ -60,7 +60,7 @@ export class SteakUI {
     const resultCard =
       s.phase === 'result'
         ? `
-          <div class="hud-panel steak-result-card ${s.won ? 'won' : 'lost'}" id="steak-result-card">
+          <div class="kitchen-ticket steak-result-card ${s.won ? 'won' : 'lost'}" id="steak-result-card">
             <div class="steak-result-title" id="steak-result-title">
               ${s.won ? i18n.t('steak.winTitle') : i18n.t('steak.loseTitle')}
             </div>
@@ -68,23 +68,23 @@ export class SteakUI {
               ${s.reasonKey ? i18n.t(s.reasonKey, { doneness: donenessLabel }) : donenessLabel}
             </div>
             <div class="steak-result-actions">
-              <button type="button" class="hud-btn active" id="btn-steak-retry">${i18n.t('steak.btn.retry')}</button>
-              <button type="button" class="hud-btn" id="btn-steak-leave">${i18n.t('steak.btn.leave')}</button>
+              <button type="button" class="steak-action-btn active" id="btn-steak-retry">${formatKeycapsHtml(i18n.t('steak.btn.retry'))}</button>
+              <button type="button" class="steak-action-btn" id="btn-steak-leave">${formatKeycapsHtml(i18n.t('steak.btn.leave'))}</button>
             </div>
           </div>
         `
         : '';
 
     this.container.innerHTML = `
-      <div class="hud-panel steak-top-hud" id="steak-top-hud">
+      <div class="kitchen-ticket steak-top-hud" id="steak-top-hud">
         <div class="steak-header-row">
           <span class="steak-title-tag">${i18n.t('steak.title')}</span>
           <span class="steak-target-pill" id="steak-target-pill">${i18n.t('steak.target')}: ${targetLabel}</span>
-          <span class="steak-timer-pill" id="steak-timer-pill">${timeLeft}s</span>
+          <span class="steak-timer-pill mono-ltr" id="steak-timer-pill">${timeLeft}s</span>
         </div>
 
         <div class="steak-temp-row">
-          <span class="steak-temp-num" id="steak-temp-num">${s.temperatureC.toFixed(1)}°C</span>
+          <span class="steak-temp-num mono-ltr" id="steak-temp-num">${s.temperatureC.toFixed(1)}°C</span>
           <span class="steak-doneness-pill" id="steak-doneness-pill">${donenessLabel}</span>
         </div>
 
@@ -107,12 +107,12 @@ export class SteakUI {
       ${resultCard}
 
       <div class="hud-panel steak-controls-bar" id="steak-controls-bar">
-        <button type="button" class="hud-btn" id="btn-steak-flip">${i18n.t('steak.btn.flip')}</button>
-        <button type="button" class="hud-btn ${s.hasButter ? 'active' : ''}" id="btn-steak-butter">${i18n.t('steak.btn.butter')}</button>
-        <button type="button" class="hud-btn ${s.hasGarlic ? 'active' : ''}" id="btn-steak-garlic">${i18n.t('steak.btn.garlic')}</button>
-        <button type="button" class="hud-btn ${s.hasRosemary ? 'active' : ''}" id="btn-steak-rosemary">${i18n.t('steak.btn.rosemary')}</button>
-        <button type="button" class="hud-btn active" id="btn-steak-serve">${i18n.t('steak.btn.serve')}</button>
-        <button type="button" class="hud-btn" id="btn-steak-exit">${i18n.t('steak.btn.leave')}</button>
+        <button type="button" class="steak-action-btn" id="btn-steak-flip">${formatKeycapsHtml(i18n.t('steak.btn.flip'))}</button>
+        <button type="button" class="steak-action-btn ${s.hasButter ? 'active' : ''}" id="btn-steak-butter">${formatKeycapsHtml(i18n.t('steak.btn.butter'))}</button>
+        <button type="button" class="steak-action-btn ${s.hasGarlic ? 'active' : ''}" id="btn-steak-garlic">${formatKeycapsHtml(i18n.t('steak.btn.garlic'))}</button>
+        <button type="button" class="steak-action-btn ${s.hasRosemary ? 'active' : ''}" id="btn-steak-rosemary">${formatKeycapsHtml(i18n.t('steak.btn.rosemary'))}</button>
+        <button type="button" class="steak-action-btn serve-primary" id="btn-steak-serve">${formatKeycapsHtml(i18n.t('steak.btn.serve'))}</button>
+        <button type="button" class="steak-action-btn" id="btn-steak-exit">${formatKeycapsHtml(i18n.t('steak.btn.leave'))}</button>
       </div>
     `;
 
