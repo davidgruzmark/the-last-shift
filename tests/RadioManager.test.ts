@@ -42,10 +42,9 @@ describe('manager radio routing', () => {
     expect(drain(dialogue)).toEqual(['m2.phone', 'radio.ack']);
   });
 
-  it('mission-05 manager briefing is one radio scene, not text + incoming call', () => {
+  it('archived mission-05 manager briefing is one radio scene, not text + incoming call', () => {
     const { mm, phone, dialogue } = makeHarness();
-    const idx = CAMPAIGN_MISSIONS.findIndex((m) => m.id === 'mission-05');
-    mm.startCampaign(idx);
+    mm.startTestMission(getMissionById('mission-05')!);
     expect(phone.getActiveCall()).toBeNull();
     expect(phone.getMessages('work').some((m) => m.senderKey === 'speaker.SHIFT MANAGER')).toBe(false);
     expect(drain(dialogue)).toEqual(['m5.call.1', 'm5.call.2']);

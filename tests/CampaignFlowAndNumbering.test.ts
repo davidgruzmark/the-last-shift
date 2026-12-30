@@ -13,6 +13,7 @@ import { InteractionManager } from '../src/interaction/InteractionManager';
 import { SteakMiniGame } from '../src/minigames/SteakMiniGame';
 import {
   ARCHIVED_M01_MISSION,
+  ARCHIVED_M05_MISSION,
   CAMPAIGN_MISSIONS,
   formatDebugMissionLabel,
   formatMissionBadgeText,
@@ -139,13 +140,13 @@ function createMockElement(id = ''): MockDomElement {
   return el;
 }
 
-describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions & Mission 5 Lunch Break', () => {
+describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions & Mission 4 Lunch Break', () => {
   afterEach(() => {
     i18n.setLanguage('en');
   });
 
   it('derives consistent player-facing Mission 1–6 numbering with zero M0x leaks in EN & HE', () => {
-    const activeIds = ['mission-00', 'mission-03', 'mission-08', 'mission-05', 'mission-07', 'mission-10', 'mission-09'];
+    const activeIds = ['mission-00', 'mission-03', 'mission-08', 'mission-07', 'mission-10', 'mission-09'];
 
     activeIds.forEach((id, idx) => {
       const expectedOrd = idx + 1;
@@ -225,7 +226,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
       const hudContainer = (hud as unknown as { container: MockDomElement }).container;
       const uiContainer = (missionUI as unknown as { container: MockDomElement }).container;
 
-      // Verify F3 dropdown lists Mission 1..7 sequentially BEFORE M01/M02/M06/M04
+      // Verify F3 dropdown lists Mission 1..6 sequentially BEFORE archived M05/M01/M02, optional M06, removed M04
       const optionValues = [...hudContainer.innerHTML.matchAll(/<option value="([^"]+)"/g)].map(
         (m) => m[1],
       );
@@ -233,35 +234,35 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
         'mission-00',
         'mission-03',
         'mission-08',
-        'mission-05',
         'mission-07',
         'mission-10',
         'mission-09',
+        'mission-05',
         'mission-01',
         'mission-02',
         'mission-06',
         'mission-04',
       ]);
       expect(hudContainer.innerHTML).toContain('Mission 1 (mission-00)');
-      expect(hudContainer.innerHTML).toContain('Mission 5 (mission-07)');
-      expect(hudContainer.innerHTML).toContain('Mission 6 (mission-10)');
-      expect(hudContainer.innerHTML).toContain('Mission 7 (mission-09)');
+      expect(hudContainer.innerHTML).toContain('Mission 4 (mission-07)');
+      expect(hudContainer.innerHTML).toContain('Mission 5 (mission-10)');
+      expect(hudContainer.innerHTML).toContain('Mission 6 (mission-09)');
 
-      // Start Mission 5 (index 4): banner & tracker must say Mission 5 + LUNCH BREAK (NOT Steak Emergency!)
-      mm.startCampaign(4);
+      // Start Mission 4 (index 3): banner & tracker must say Mission 4 + LUNCH BREAK (NOT Steak Emergency!)
+      mm.startCampaign(3);
       const badgeEl = uiContainer.querySelector('#mission-num-badge')!;
       const titleEl = uiContainer.querySelector('#mission-tracker-title')!;
       const bannerEl = uiContainer.querySelector('#mission-banner')!;
-      expect(badgeEl.textContent).toBe('Mission 5');
+      expect(badgeEl.textContent).toBe('Mission 4');
       expect(titleEl.textContent).toBe('LUNCH BREAK');
-      expect(bannerEl.innerHTML).toContain('MISSION 5 STARTED');
+      expect(bannerEl.innerHTML).toContain('MISSION 4 STARTED');
       expect(bannerEl.innerHTML).toContain('LUNCH BREAK');
 
       // Live switch to Hebrew re-localizes badge, tracker title, and visible start banner cleanly
       i18n.setLanguage('he');
-      expect(badgeEl.textContent).toBe('משימה 5');
+      expect(badgeEl.textContent).toBe('משימה 4');
       expect(titleEl.textContent).toBe('הפסקת צהריים');
-      expect(bannerEl.querySelector('.mission-banner-title')?.textContent).toBe('משימה 5 החלה');
+      expect(bannerEl.querySelector('.mission-banner-title')?.textContent).toBe('משימה 4 החלה');
       expect(bannerEl.querySelector('.mission-banner-sub')?.textContent).toBe('הפסקת צהריים');
 
       // Active testing label on F3 also uses formatDebugMissionLabel in both EN and HE
@@ -272,7 +273,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
       state.activeMissionTitle = mm.getSnapshot().title;
       hud.update(state);
       expect(hudContainer.querySelector('#debug-test-active-mission')?.textContent).toContain(
-        'Mission 5 (mission-07) — LUNCH BREAK',
+        'Mission 4 (mission-07) — LUNCH BREAK',
       );
 
       // Launching archived M01 & optional M06 shows ARCHIVE / OPTIONAL instead of M01/M06
@@ -395,9 +396,9 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(i18n.t('m8.open.2')).not.toContain('עגלה תועה');
     i18n.setLanguage('en');
 
-    // M4 (mission-05) Shift Manager briefing arrives as a radio dialogue scene
+    // Archived M05 (F3) Shift Manager briefing still arrives as a radio dialogue scene
     const mmM4 = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
-    mmM4.startCampaign(3);
+    mmM4.startTestMission(ARCHIVED_M05_MISSION);
     expect(phone.getActiveCall()).toBeNull();
     expect(dialogue.isActive()).toBe(true);
     expect(dialogue.getCurrentLine()?.channel).toBe('radio');
@@ -406,13 +407,13 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(dialogue.getCurrentLine()?.textKey).toBe('m5.call.2');
     dialogue.close();
 
-    // Danny's final M4 report-back line hands Kfir off to the Control Room for lunch break
+    // Danny's final archived-M05 report-back line hands Kfir off to the Control Room for lunch break
     const m5Report = getMissionById('mission-05')!.objectives.find((o) => o.id === 'm5-report-back')!;
     const reportLines = m5Report.npcDialogues?.['employee-danny'] ?? [];
     expect(reportLines[reportLines.length - 1]?.textKey).toBe('m5.report.3');
   });
 
-  it('integrates Mission 5 3D Wolt prop, InteractionManager LOS, guard dialogue, and skillet smoke gating in WorldManager', () => {
+  it('integrates Mission 4 3D Wolt prop, InteractionManager LOS, guard dialogue, and skillet smoke gating in WorldManager', () => {
     const assets = new AssetManager();
     const collision = new CollisionManager();
     const bus = new EventBus<GameEvents>();
@@ -433,8 +434,8 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
       2,
     );
 
-    // Start Mission 5 (mission-07): begins as LUNCH BREAK at m7-return-control with smoke OFF
-    mm.startCampaign(4);
+    // Start Mission 4 (mission-07): begins as LUNCH BREAK at m7-return-control with smoke OFF
+    mm.startCampaign(3);
     props.update(0.016, WORLD_ANCHORS.controlRoom.eastDoorExit.position.clone());
     steak.update(0.016);
     expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
@@ -479,7 +480,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     const phone = new PhoneManager(bus, true);
     const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
 
-    mm.startCampaign(4);
+    mm.startCampaign(3);
     const ctrlPos = WORLD_ANCHORS.controlRoom.spawn.position.clone();
     mm.update(0.016, ctrlPos, {
       committedFloor: 1,
@@ -537,14 +538,14 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(dialogue.isActive()).toBe(false);
     expect(mm.getActiveObjective()?.id).toBe('m7-cook-steak');
     expect(mm.getSnapshot().title).toBe('STEAK EMERGENCY');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(5);
+    expect(mm.getSnapshot().campaignOrdinal).toBe(4);
 
     // Mid-mission QA launch starts directly at objective index without popping incoming call overlay
     const phoneQa = new PhoneManager(bus, false);
     const mmQa = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phoneQa);
-    mmQa.startCampaign(3, 6);
-    expect(mmQa.getActiveMission()?.id).toBe('mission-05');
-    expect(mmQa.getActiveObjective()?.id).toBe('m5-report-back');
+    mmQa.startCampaign(3, 3);
+    expect(mmQa.getActiveMission()?.id).toBe('mission-07');
+    expect(mmQa.getActiveObjective()?.id).toBe('m7-cook-steak');
     expect(phoneQa.getActiveCall()).toBeNull();
   });
 
@@ -558,7 +559,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     const leMaleEn = perfumes.getEntries().find((e) => e.id === 'perfume-jpg-le-male')!;
     expect(daytonaEn.acquisitionSource).toContain('Mission 2');
     expect(daytonaEn.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
-    expect(leMaleEn.acquisitionSource).toContain('Mission 4');
+    expect(leMaleEn.acquisitionSource).toContain('Showroom');
     expect(leMaleEn.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
 
     i18n.setLanguage('he');
@@ -566,7 +567,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     const leMaleHe = perfumes.getEntries().find((e) => e.id === 'perfume-jpg-le-male')!;
     expect(daytonaHe.acquisitionSource).toContain('משימה 2');
     expect(daytonaHe.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
-    expect(leMaleHe.acquisitionSource).toContain('משימה 4');
+    expect(leMaleHe.acquisitionSource).toContain('אולם התצוגה');
     expect(leMaleHe.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
     i18n.setLanguage('en');
 

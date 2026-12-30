@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sfx } from '../audio/SoundEffects';
 import type { CollectibleManager } from '../collectibles/CollectibleManager';
 import type { EventBus, GameEvents } from '../core/EventBus';
-import { SAVE_VERSION, type CampaignSaveData } from '../core/SaveManager';
+import { CAMPAIGN_REVISION, SAVE_VERSION, type CampaignSaveData } from '../core/SaveManager';
 import { i18n } from '../i18n/LocalizationManager';
 import type { DialogueLine, DialogueManager } from '../npcs/DialogueManager';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
@@ -253,6 +253,7 @@ export class MissionManager {
       return preserved;
     }
     return {
+      campaignRevision: CAMPAIGN_REVISION,
       missionIndex: this.missionIndex,
       activeMissionId: this.getActiveMission()?.id,
       objectiveIndex: this.objectiveIndex,
@@ -319,9 +320,17 @@ export class MissionManager {
         ? this.missions.findIndex((m) => m.id === data.activeMissionId)
         : -1;
 
-    let resetObj = false;
+    // Revision 2 rewrote mission-00 (Lior's Loss): objective indices/sub-targets
+    // from an older save no longer map onto the new objective list, so restart
+    // that mission cleanly instead of resuming mid-flow at a wrong objective.
+    const staleCampaignRevision = (data.campaignRevision ?? 1) < CAMPAIGN_REVISION;
+    let resetObj = staleCampaignRevision && data.activeMissionId === 'mission-00';
     let allActiveCompleted = false;
+    // True when the saved active mission is no longer in the campaign (e.g.
+    // archived mission-05) and resolvedIdx already points at the next mission.
+    let advancedPastArchivedMission = false;
     if (resolvedIdx < 0) {
+      advancedPastArchivedMission = true;
       // Legacy save pointed to an excluded/removed mission (e.g., M01, M02, M04) or lacked activeMissionId ->
       // advance strictly past the highest already-completed active mission without replaying prior tiers.
       let highestCompletedIdx = -1;
@@ -386,7 +395,11 @@ export class MissionManager {
 
     // Ensure if save captured a completion modal open cleanly at reload, run the next mission transition cleanly
     if (this.status === 'completed_screen') {
-      const nextIdx = this.findNextUncompletedMissionIndex(this.missionIndex + 1);
+      // Archived-mission saves already resolved to the next uncompleted
+      // mission above; don't skip one more (active mission-05 -> mission-07).
+      const nextIdx = advancedPastArchivedMission
+        ? this.missionIndex
+        : this.findNextUncompletedMissionIndex(this.missionIndex + 1);
       if (nextIdx >= 0) {
         this.status = 'idle';
         this.activateMission(nextIdx);
@@ -1016,7 +1029,8 @@ export class MissionManager {
       return;
     }
 
-    // Opening Mission 1 (mission-00): approaching & questioning suspects directly skips reach trigger seamlessly
+    // Opening Mission 1 (mission-00): approaching & questioning the thieves directly skips the reach trigger seamlessly.
+    // (CCTV check is a mandatory earlier objective now, so m0CctvChecked is always set before confrontation.)
     if (
       mission.id === 'mission-00' &&
       targetId === 'm0-suspects-question' &&
@@ -1565,6 +1579,8 @@ export class MissionManager {
     } else if (mission.id === 'mission-04') {
       this.phone.deliverShiranMilestone('m4-complete');
     } else if (mission.id === 'mission-05') {
+      // Archived from the campaign (F3 only): Shiran's late-shift "wrapping up"
+      // milestone stays tied to m5 rather than moving to the new mission-00 opener.
       this.phone.deliverShiranMilestone('m5-complete');
     } else if (mission.id === 'mission-07') {
       this.phone.deliverShiranMilestone('m7-complete');

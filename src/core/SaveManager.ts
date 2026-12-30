@@ -3,8 +3,18 @@ import type { CampaignStatus, ControlRoomLockState } from '../missions/MissionMa
 export const SAVE_STORAGE_KEY = 'kfir_last_shift_save_v1';
 export const SAVE_VERSION = 1;
 
+/**
+ * Campaign content revision (independent of SAVE_VERSION schema).
+ * 1 = original campaign (Suspicious Activity opener, Perfume Heist in flow).
+ * 2 = Lior's Loss opener (mission-00 rewritten), mission-05 archived.
+ * Saves without this field predate revision tracking and count as revision 1.
+ */
+export const CAMPAIGN_REVISION = 2;
+
 export interface CampaignSaveData {
   version: number;
+  /** Optional for pre-revision saves; absent means revision 1. */
+  campaignRevision?: number;
   missionIndex: number;
   activeMissionId?: string;
   objectiveIndex: number;
@@ -103,6 +113,11 @@ export class SaveManager {
 
       return {
         version: SAVE_VERSION,
+        campaignRevision:
+          typeof parsed.campaignRevision === 'number' &&
+          Number.isInteger(parsed.campaignRevision)
+            ? parsed.campaignRevision
+            : undefined,
         missionIndex: parsed.missionIndex,
         activeMissionId:
           typeof parsed.activeMissionId === 'string' ? parsed.activeMissionId : undefined,

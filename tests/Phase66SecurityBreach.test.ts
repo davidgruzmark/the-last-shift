@@ -284,11 +284,11 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
     expect(s3.collectibles.hasCollected('security-commendation')).toBe(true);
     saveManager.save(s3.mm.exportSaveState());
 
-    // Session 4: reload completed M08 state -> transitions cleanly into M05 active without duplicating $1000 reward
+    // Session 4: reload completed M08 state -> transitions cleanly into M07 active (M05 archived) without duplicating $1000 reward
     const s4 = setupM8Harness();
     s4.mm.restoreSaveState(saveManager.load()!);
     expect(s4.mm.getStatus()).toBe('active');
-    expect(s4.mm.getActiveMission()?.id).toBe('mission-05');
+    expect(s4.mm.getActiveMission()?.id).toBe('mission-07');
     expect(s4.mm.getSnapshot().money).toBe(1000);
     expect(s4.collectibles.hasCollected('security-commendation')).toBe(true);
 

@@ -7,6 +7,7 @@ export const SKIPPED_MISSION_IDS: ReadonlySet<string> = new Set([
   'mission-01',
   'mission-02',
   'mission-04',
+  'mission-05',
 ]);
 
 export const REMOVED_MISSION_IDS: ReadonlySet<string> = new Set(['mission-04']);
@@ -15,15 +16,15 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
   {
     id: 'mission-00',
     number: 0,
-    title: 'SUSPICIOUS ACTIVITY',
+    title: "LIOR'S LOSS",
     titleKey: 'm0.title',
     description:
-      'Start your shift and investigate a group dressed in black loitering around parked cars in the Parking Lot.',
+      "Lior's car was broken into in the Parking Lot and his beloved Jimmy Choo Man bottle was stolen. Check the cameras, stop the thieves, and bring the perfume home.",
     descriptionKey: 'm0.desc',
     openingRadioMessage: {
       sender: 'SHIFT MANAGER',
       senderKey: 'speaker.SHIFT MANAGER',
-      text: 'Exterior cameras spotted three guys in black circling parked cars in the Parking Lot. Head out through the Main Entrance and check it out.',
+      text: 'Kfir, Lior is waiting for you by Checkout, looking like someone stole his wedding ring. His car was broken into in the Parking Lot—go hear him out.',
       textKey: 'm0.phone',
     },
     openingDialogue: {
@@ -33,24 +34,90 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         {
           speaker: 'SHIFT MANAGER',
           speakerKey: 'speaker.SHIFT MANAGER',
-          text: 'Morning, Kfir. Shift just started, and exterior cameras caught three guys in black hanging around parked cars in the Parking Lot.',
+          text: 'Morning, Kfir. Before coffee, before anything: Lior is waiting by Checkout, pacing like a groom whose hall just cancelled. Someone broke into his car in the Parking Lot.',
           textKey: 'm0.open.1',
         },
         {
           speaker: 'KFIR',
           speakerKey: 'speaker.KFIR',
-          text: 'Sounds shady already. I will head outside right now and check what they are up to.',
+          text: 'Lior? Pacing? Either they stole the car or something much more personal. Heading to him now.',
           textKey: 'm0.open.2',
         },
         {
           speaker: 'SHIFT MANAGER',
           speakerKey: 'speaker.SHIFT MANAGER',
-          text: 'Good. Approach them calmly, ask what they want—and stay sharp if they try to bolt.',
+          text: 'Hear him out, then check CAM 02 on the control computer before you go charging outside. Cameras first, heroics second.',
           textKey: 'm0.open.3',
         },
       ],
     },
     objectives: [
+      {
+        id: 'm0-talk-lior',
+        type: 'talk_npc',
+        title: 'Talk to Lior by Checkout — what happened to his car?',
+        titleKey: 'm0.obj.talk',
+        targetIds: ['friend-lior'],
+        floor: WORLD_ANCHORS.friends.lior.floor,
+        targetNpcPositions: {
+          'friend-lior': WORLD_ANCHORS.friends.lior.position.clone(),
+        },
+        npcDialogues: {
+          'friend-lior': [
+            {
+              speaker: 'LIOR',
+              speakerKey: 'speaker.LIOR',
+              text: 'Kfir! Kfir, brother, they broke into my car! Smashed the window, turned the whole thing upside down—and stole my beloved Jimmy Choo!',
+              textKey: 'm0.lior.1',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Wait. The car is still there, the radio is still there... and you are crying over a perfume bottle?',
+              textKey: 'm0.lior.2',
+            },
+            {
+              speaker: 'LIOR',
+              speakerKey: 'speaker.LIOR',
+              text: 'Not "a bottle"! That Jimmy Choo has been with me through weddings, dates, and one very serious shawarma incident. A Bukharian without his perfume is just a man in a nice shirt!',
+              textKey: 'm0.lior.3',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Okay, okay—breathe. Row B, right? I will check CAM 02 on the control computer and find who did this. Nobody steals from family on my shift.',
+              textKey: 'm0.lior.4',
+            },
+          ],
+        },
+      },
+      {
+        id: 'm0-check-cctv',
+        type: 'inspect_camera',
+        title: 'Check CAM 02 (Parking Lot) on the control computer',
+        titleKey: 'm0.obj.cctv',
+        targetCamIndex: 1,
+        targetPos: WORLD_ANCHORS.controlRoom.computer.position.clone(),
+        floor: WORLD_ANCHORS.controlRoom.computer.floor,
+        completionDialogue: {
+          speaker: 'Kfir',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'There they are—three guys in black, right by Lior\'s car in row B. One of them is holding something small and shiny... that is the Jimmy Choo.',
+              textKey: 'm0.cctvDone.1',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'They are still in the lot, drifting between the cars. Time to head outside and have a friendly chat.',
+              textKey: 'm0.cctvDone.2',
+            },
+          ],
+        },
+      },
       {
         id: 'm0-head-outside',
         type: 'reach_location',
@@ -63,7 +130,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm0-question-suspects',
         type: 'interact',
-        title: 'Approach the group in black and question them ([E])',
+        title: 'Approach the thieves by Lior\'s car and question them ([E])',
         titleKey: 'm0.obj.question',
         targetId: 'm0-suspects-question',
         targetPos: new THREE.Vector3(21.5, 0, 39.4),
@@ -73,7 +140,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm0-stop-suspects',
         type: 'interact',
-        title: 'Stop the fleeing suspects ([E] up close or draw pistol [1])',
+        title: 'Stop the fleeing thieves ([E] up close or draw pistol [1])',
         titleKey: 'm0.obj.stop',
         targetId: 'm0-suspects-stopped',
         dynamicTargetKey: 'm0_suspects',
@@ -86,23 +153,115 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'All three stopped and held at the lot. Not sure who sent them, but they were not here for flat-pack shelves.',
+              text: 'Manager, copy? Three car thieves stopped in the lot, Lior\'s Jimmy Choo accounted for. Send the police to pick them up before they start admiring paint jobs again.',
               textKey: 'm0.done.1',
             },
             {
               speaker: 'SHIFT MANAGER',
               speakerKey: 'speaker.SHIFT MANAGER',
-              text: 'Nice response, Kfir. Police are handling them at the gate—head back inside, the store is already calling on the radio.',
+              text: 'Copy, Kfir—police are on their way to the lot. Keep the three of them right there and do not let anyone spray anything.',
               textKey: 'm0.done.2',
+            },
+          ],
+        },
+      },
+      {
+        id: 'm0-police-pickup',
+        type: 'interact',
+        title: 'Wait for the police to collect the thieves',
+        titleKey: 'm0.obj.police',
+        hideMarker: true,
+        targetId: 'm0-police-done',
+        targetPos: new THREE.Vector3(21.5, 0, 39.4),
+        floor: 1,
+        onStartEvent: 'm0_police_arrive',
+      },
+      {
+        id: 'm0-recover-perfume',
+        type: 'collect',
+        title: "Pick up Lior's Jimmy Choo bottle",
+        titleKey: 'm0.obj.perfume',
+        targetId: 'm0-jimmy-choo-bottle',
+        // 'm0_perfume' is added to DynamicTargetKey by the thieves/police system (part B).
+        dynamicTargetKey: 'm0_perfume',
+        targetPos: new THREE.Vector3(21.5, 0, 39.4),
+        floor: 1,
+        completionDialogue: {
+          speaker: 'Kfir',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Got it—one Jimmy Choo, slightly shaken, still smelling like Lior before a wedding. Let us get you home, little guy.',
+              textKey: 'm0.perfumeDone.1',
+            },
+          ],
+        },
+      },
+      {
+        id: 'm0-return-lior',
+        type: 'talk_npc',
+        title: 'Return the Jimmy Choo to Lior by Checkout',
+        titleKey: 'm0.obj.return',
+        targetIds: ['friend-lior'],
+        floor: WORLD_ANCHORS.friends.lior.floor,
+        targetNpcPositions: {
+          'friend-lior': WORLD_ANCHORS.friends.lior.position.clone(),
+        },
+        npcDialogues: {
+          'friend-lior': [
+            {
+              speaker: 'LIOR',
+              speakerKey: 'speaker.LIOR',
+              text: 'Is that...? Kfir. KFIR. That is my Jimmy Choo! You brought him back! Come here, let me check he still smells like a king—',
+              textKey: 'm0.return.1',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Lior, wait, not in my face— *cough cough* —okay. Yep. Still a king. A very strong, very close king.',
+              textKey: 'm0.return.2',
+            },
+            {
+              speaker: 'LIOR',
+              speakerKey: 'speaker.LIOR',
+              text: 'You saved my honor, brother. Tonight I walk in smelling like a Bukharian prince, and it is all because of you.',
+              textKey: 'm0.return.3',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Anytime. Just... maybe keep the prince in the glovebox from now on, not on display for every thief in row B.',
+              textKey: 'm0.return.4',
+            },
+          ],
+        },
+        completionDialogue: {
+          speaker: 'Shift Manager',
+          speakerKey: 'speaker.SHIFT MANAGER',
+          lines: [
+            {
+              speaker: 'SHIFT MANAGER',
+              speakerKey: 'speaker.SHIFT MANAGER',
+              text: 'Kfir, police confirmed the pickup and Lior just floated past Checkout smelling like a wedding hall. Outstanding work—$850 bonus logged.',
+              textKey: 'm0.return.5',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Copy that. One perfume saved, one Bukharian restored. Standing by for the next call.',
+              textKey: 'm0.return.6',
             },
           ],
         },
       },
     ],
     reward: {
-      money: 250,
+      money: 850,
     },
-    completionMessage: 'Parking Lot secured! Shift bonus earned ($250) — stand by for store calls.',
+    completionMessage:
+      "Lior's Jimmy Choo returned safe and sound! Thieves arrested, Bukharian honor restored, $850 bonus earned.",
     completionMessageKey: 'm0.complete',
   },
   {
@@ -1334,22 +1493,25 @@ export const ARCHIVED_M02_MISSION: MissionDefinition = MISSION_BY_ID.get('missio
 /** Preserved removed M04 Forklift Chase definition for legacy save migration & unit tests (non-playable in active design). */
 export const ARCHIVED_M04_MISSION: MissionDefinition = MISSION_BY_ID.get('mission-04')!;
 
+/** Preserved archived M05 Perfume Heist definition (removed from active campaign flow; available in F3 Mission Testing). */
+export const ARCHIVED_M05_MISSION: MissionDefinition = MISSION_BY_ID.get('mission-05')!;
+
 export function getMissionById(id: string): MissionDefinition | undefined {
   return MISSION_BY_ID.get(id);
 }
 
 /**
  * Active campaign progression order:
- * mission-00 (Suspicious Activity in the Parking Lot) opens the shift as Mission 1, followed by
- * mission-03 (Mission 2), mission-08 (Mission 3), mission-05 (Mission 4), mission-07 (Mission 5),
- * mission-10 (Mission 6 — Urgent Call of Nature / מצוקקה), and mission-09 (Mission 7 — The Last Shift).
- * M01 (Cart Incident) & M02 (Warehouse Incident) remain preserved/excluded; M04 remains removed; M06 remains optional.
+ * mission-00 (Lior's Loss in the Parking Lot) opens the shift as Mission 1, followed by
+ * mission-03 (Mission 2), mission-08 (Mission 3), mission-07 (Mission 4),
+ * mission-10 (Mission 5 — Urgent Call of Nature / מצוקקה), and mission-09 (Mission 6 — The Last Shift).
+ * M01 (Cart Incident), M02 (Warehouse Incident) & M05 (Perfume Heist) remain preserved/excluded;
+ * M04 remains removed; M06 remains optional.
  */
 export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
   MISSION_BY_ID.get('mission-00')!,
   MISSION_BY_ID.get('mission-03')!,
   MISSION_BY_ID.get('mission-08')!,
-  MISSION_BY_ID.get('mission-05')!,
   MISSION_BY_ID.get('mission-07')!,
   MISSION_BY_ID.get('mission-10')!,
   MISSION_BY_ID.get('mission-09')!,
@@ -1402,7 +1564,7 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
     id: 'mission-00',
     number: 0,
     titleKey: 'm0.title',
-    fallbackTitle: 'SUSPICIOUS ACTIVITY',
+    fallbackTitle: "LIOR'S LOSS",
     status: 'campaign',
     playable: true,
     launchKind: 'story',
@@ -1438,20 +1600,6 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
       position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
       floor: 1,
       facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
-    },
-  },
-  {
-    id: 'mission-05',
-    number: 5,
-    titleKey: 'm5.title',
-    fallbackTitle: 'THE PERFUME HEIST',
-    status: 'campaign',
-    playable: true,
-    launchKind: 'story',
-    spawn: {
-      position: new THREE.Vector3(21.0, 5.8, 0.4),
-      floor: 2,
-      facingYaw: -Math.PI / 2,
     },
   },
   {
@@ -1494,6 +1642,20 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
       position: new THREE.Vector3(41.8, 5.8, -9.8),
       floor: 2,
       facingYaw: Math.PI,
+    },
+  },
+  {
+    id: 'mission-05',
+    number: 5,
+    titleKey: 'm5.title',
+    fallbackTitle: 'THE PERFUME HEIST',
+    status: 'excluded',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: new THREE.Vector3(21.0, 5.8, 0.4),
+      floor: 2,
+      facingYaw: -Math.PI / 2,
     },
   },
   {
@@ -1672,7 +1834,7 @@ export function formatDebugMissionLabel(
 export function resolveNextSkipMissionId(currentMissionId: string | null): string {
   const activeOrder = CAMPAIGN_MISSIONS.map((m) => m.id);
   if (activeOrder.length === 0) return 'mission-00';
-  if (!currentMissionId || currentMissionId === 'mission-01' || currentMissionId === 'mission-02') {
+  if (!currentMissionId || currentMissionId === 'mission-01' || currentMissionId === 'mission-02' || currentMissionId === 'mission-05') {
     return activeOrder[0];
   }
   if (currentMissionId === 'mission-06') {

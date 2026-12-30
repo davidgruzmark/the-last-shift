@@ -162,8 +162,8 @@ export interface WorldCollectionHooks {
 
 /**
  * Spawns and manages the real-world exploration pickups:
- * - Perfumes: Dior Sauvage EDP (F2 Restaurant), Jimmy Choo Man EDT (Warehouse East), Armani Code Parfum (Control Room VIP Locker)
- *   (JPG Le Male Le Parfum is M05's heist centerpiece)
+ * - Perfumes: Dior Sauvage EDP (F2 Restaurant), Jimmy Choo Man EDT (Warehouse East), Armani Code Parfum (Control Room VIP Locker),
+ *   JPG Le Male Le Parfum (F2 Showroom luxury fragrance display; formerly archived M05's heist centerpiece)
  * - Watches: Casio G-Shock DW-5600E (F2 Restaurant), TAG Heuer Carrera (F2 Kitchens), Omega Seamaster Diver 300M (Parking Lot East)
  *   (Gold Rolex Daytona Ref. 126508 is Mission 2's centerpiece)
  */
@@ -272,7 +272,19 @@ export class WorldCollectionProps {
       hooks?.onJimmyChooCollected?.();
     });
 
-    // 3. Armani Code Parfum — Control Room VIP Security Locker (unlocks with keycard-spare)
+    // 3. JPG Le Male Le Parfum — F2 Showroom luxury fragrance display (the old M05 display stand)
+    addPerfumePickup('perfume-jpg-le-male', 'jpg-le-male', WORLD_ANCHORS.showroom.m5EmptyDisplay, () => {
+      showMonologue([
+        {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          text: 'Le Male Le Parfum, right on the luxury display. Sweet cardamom, vanilla... and absolutely no thieves required.',
+          textKey: 'dialogue.jpgLeMale.1',
+        },
+      ]);
+    });
+
+    // 4. Armani Code Parfum — Control Room VIP Security Locker (unlocks with keycard-spare)
     const lockerPedestal = new THREE.Group();
     const cabinet = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.9, 0.55), palette.darkNavy);
     cabinet.position.y = 0.45;
@@ -341,14 +353,14 @@ export class WorldCollectionProps {
     this.group.add(armaniProp.state.meshGroup);
     interactions.register(armaniProp);
 
-    // 4. Casio G-Shock DW-5600E (Common Watch) — F2 IKEA Restaurant
+    // 5. Casio G-Shock DW-5600E (Common Watch) — F2 IKEA Restaurant
     addWatchPickup('watch-gshock', 'Common', WORLD_ANCHORS.restaurant.gshockWatch);
-    // 5. TAG Heuer Carrera Chronograph (Epic Watch) — F2 Showroom Kitchen display
+    // 6. TAG Heuer Carrera Chronograph (Epic Watch) — F2 Showroom Kitchen display
     addWatchPickup('watch-tag-carrera', 'Epic', WORLD_ANCHORS.showroom.tagCarrera);
-    // 6. Omega Seamaster Diver 300M (Rare Watch) — Parking Lot East Apron
+    // 7. Omega Seamaster Diver 300M (Rare Watch) — Parking Lot East Apron
     addWatchPickup('watch-omega-seamaster', 'Rare', WORLD_ANCHORS.parking.omegaSeamaster);
 
-    // 6. Fictional Cosmetic Beer Collection (Restaurant Bar, Warehouse, Floor 3 Corridor, Break Yard)
+    // 8. Fictional Cosmetic Beer Collection (Restaurant Bar, Warehouse, Floor 3 Corridor, Break Yard)
     if (hooks?.beers) {
       const beers = hooks.beers;
       const addBeerPickup = (id: string, variant: BeerVariant, anchor: WorldAnchor): void => {

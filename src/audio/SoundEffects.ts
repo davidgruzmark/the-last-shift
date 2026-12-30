@@ -67,6 +67,10 @@ export class SoundEffects {
   private ambienceKind: 'none' | 'store' | 'warehouse' | 'stairs' = 'none';
   private sizzleGain: GainNode | null = null;
   private sizzleSrc: AudioBufferSourceNode | null = null;
+  private sirenOsc: OscillatorNode | null = null;
+  private sirenGain: GainNode | null = null;
+  private sirenLfo: OscillatorNode | null = null;
+  private sirenActive = false;
 
   unlock(): void {
     const ctx = this.ensureContext();
@@ -186,6 +190,51 @@ export class SoundEffects {
   playSecurityAlert(): void {
     this.playTone(880, 620, 0.14, 'square', 0.13, 0);
     this.playTone(880, 620, 0.14, 'square', 0.13, 0.18);
+  }
+
+  /**
+   * Looping two-tone police siren (alternating ~660/960 Hz yelp) for the
+   * mission-00 police pickup. Idempotent; safely no-ops headless/muted.
+   * Always pair with stopPoliceSiren() when the car parks, departs, or the
+   * sequence is skipped/reset.
+   */
+  startPoliceSiren(): void {
+    if (this.sirenActive) return;
+    this.sirenActive = true;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (!this.sirenOsc || !this.sirenGain || !this.sirenLfo) {
+      this.sirenOsc = ctx.createOscillator();
+      this.sirenOsc.type = 'triangle';
+      this.sirenOsc.frequency.setValueAtTime(810, ctx.currentTime);
+      // Square-wave LFO through a gain scaler flips the carrier between the
+      // two siren tones roughly twice a second.
+      this.sirenLfo = ctx.createOscillator();
+      this.sirenLfo.type = 'square';
+      this.sirenLfo.frequency.setValueAtTime(1.9, ctx.currentTime);
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.setValueAtTime(150, ctx.currentTime);
+      this.sirenLfo.connect(lfoGain);
+      lfoGain.connect(this.sirenOsc.frequency);
+      this.sirenGain = ctx.createGain();
+      this.sirenGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      this.sirenOsc.connect(this.sirenGain);
+      this.sirenGain.connect(ctx.destination);
+      this.sirenOsc.start();
+      this.sirenLfo.start();
+    }
+    const peak = this.muted ? 0.0001 : 0.045 * this.volume;
+    this.sirenGain.gain.setTargetAtTime(peak, ctx.currentTime, 0.25);
+  }
+
+  stopPoliceSiren(): void {
+    this.sirenActive = false;
+    if (!this.ctx || !this.sirenGain) return;
+    this.sirenGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.12);
+  }
+
+  isPoliceSirenActive(): boolean {
+    return this.sirenActive;
   }
 
   playJammerDisable(): void {
@@ -398,6 +447,10 @@ export class SoundEffects {
     if (this.sizzleGain) {
       const peak = silent || !this.sizzleSrc ? 0.0001 : 0.024 * this.volume;
       this.sizzleGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.05);
+    }
+    if (this.sirenGain) {
+      const peak = silent || !this.sirenActive ? 0.0001 : 0.045 * this.volume;
+      this.sirenGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.05);
     }
   }
 

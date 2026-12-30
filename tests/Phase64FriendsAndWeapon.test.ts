@@ -9,6 +9,7 @@ import { InteractionManager } from '../src/interaction/InteractionManager';
 import {
   ARCHIVED_M02_MISSION,
   ARCHIVED_M04_MISSION,
+  ARCHIVED_M05_MISSION,
   CAMPAIGN_MISSIONS,
 } from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
@@ -435,9 +436,9 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     m4Mm.resetCampaign();
     m4Props.update(0.016);
 
-    // 4. Advance active campaign to M05 (index 3: mission-00 -> M03 -> M08 -> M05) -> Question Lior + Maya -> discreet live tail -> surrender!
+    // 4. Archived M05 (F3 testing) -> Question Lior + Maya -> discreet live tail -> surrender!
     mm.resetCampaign();
-    mm.startTestMission(CAMPAIGN_MISSIONS[3]);
+    mm.startTestMission(ARCHIVED_M05_MISSION);
     expect(mm.getActiveMission()?.id).toBe('mission-05');
     phone.declineCall();
     mm.update(0.016, WORLD_ANCHORS.showroom.m5Reach.position.clone(), {

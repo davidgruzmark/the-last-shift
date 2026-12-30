@@ -178,6 +178,26 @@ function buildOpeningWorldHarness() {
   };
 }
 
+type OpeningHarness = ReturnType<typeof buildOpeningWorldHarness>;
+
+/** Drives mission-00 through talk-to-Lior + CAM 02 so the thieves can be questioned outside. */
+function driveToParkingLot(h: OpeningHarness): void {
+  h.mm.notifyNpcTalked('friend-lior');
+  h.mm.notifyCameraInspected(1);
+  while (h.dialogue.isActive()) h.dialogue.advance();
+  h.mm.update(0.016, new THREE.Vector3(21.0, 0, 28.5));
+}
+
+/** After all thieves are stopped: police pickup, perfume recovery, return to Lior. */
+function finishLiorMission(h: OpeningHarness): void {
+  while (h.dialogue.isActive()) h.dialogue.advance();
+  h.mm.notifyInteract('m0-police-done');
+  h.mm.notifyInteract('m0-jimmy-choo-bottle');
+  while (h.dialogue.isActive()) h.dialogue.advance();
+  h.mm.notifyNpcTalked('friend-lior');
+  while (h.dialogue.isActive()) h.dialogue.advance();
+}
+
 describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequential Numbering', () => {
   afterEach(() => {
     i18n.setLanguage('en');
@@ -188,17 +208,17 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       'mission-00',
       'mission-03',
       'mission-08',
-      'mission-05',
       'mission-07',
       'mission-10',
       'mission-09',
     ]);
-    expect(CAMPAIGN_MISSIONS.map((m) => getCampaignOrdinal(m.id))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(CAMPAIGN_MISSIONS.map((m) => getCampaignOrdinal(m.id))).toEqual([1, 2, 3, 4, 5, 6]);
     expect(getCampaignOrdinal('mission-01')).toBeNull();
     expect(getCampaignOrdinal('mission-02')).toBeNull();
     expect(getCampaignOrdinal('mission-04')).toBeNull();
     expect(getCampaignOrdinal('mission-06')).toBeNull();
-    expect(getCampaignOrdinal('mission-09')).toBe(7);
+    expect(getCampaignOrdinal('mission-09')).toBe(6);
+    expect(getCampaignOrdinal('mission-05')).toBeNull();
 
     expect(resolveNextSkipMissionId('mission-00')).toBe('mission-03');
     expect(resolveNextSkipMissionId('mission-01')).toBe('mission-00');
@@ -215,7 +235,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
     );
     expect(
       perfumes.getEntries().find((p) => p.id === 'perfume-jpg-le-male')?.acquisitionSource,
-    ).toContain('Mission 4');
+    ).toContain('Showroom');
 
     i18n.setLanguage('he');
     expect(watches.getEntries().find((w) => w.id === 'watch-rolex-daytona')?.acquisitionSource).toContain(
@@ -223,7 +243,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
     );
     expect(
       perfumes.getEntries().find((p) => p.id === 'perfume-jpg-le-male')?.acquisitionSource,
-    ).toContain('משימה 4');
+    ).toContain('אולם התצוגה');
     i18n.setLanguage('en');
 
     // Mock DOM MissionUI checks
@@ -256,7 +276,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       mm.startCampaign(0);
       expect(mm.getSnapshot().campaignOrdinal).toBe(1);
       expect(badgeEl.textContent).toBe('Mission 1');
-      expect(titleEl.textContent).toBe('SUSPICIOUS ACTIVITY');
+      expect(titleEl.textContent).toBe("LIOR'S LOSS");
       expect(bannerEl.innerHTML).toContain('MISSION 1 STARTED');
       expect(bannerEl.innerHTML).not.toContain('M03');
       expect(bannerEl.innerHTML).not.toContain('M00');
@@ -272,19 +292,27 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       // Switching to Hebrew updates Mission 1 badge and title immediately
       i18n.setLanguage('he');
       expect(badgeEl.textContent).toBe('משימה 1');
-      expect(titleEl.textContent).toBe('פעילות חשודה בחניון');
+      expect(titleEl.textContent).toBe('האבידה של הבוכרי');
       i18n.setLanguage('en');
 
       // Completing Mission 1 -> Mission 2 (mission-03) displays sequential banners & modal titles
+      while (dialogue.isActive()) dialogue.advance();
+      mm.notifyNpcTalked('friend-lior');
+      mm.notifyCameraInspected(1);
       while (dialogue.isActive()) dialogue.advance();
       mm.update(0.016, new THREE.Vector3(21.0, 0, 28.5));
       mm.notifyInteract('m0-suspects-question');
       mm.notifyInteract('m0-suspects-stopped');
       while (dialogue.isActive()) dialogue.advance();
-      expect(modalTitleEl.textContent).toBe('MISSION 1: SUSPICIOUS ACTIVITY');
+      mm.notifyInteract('m0-police-done');
+      mm.notifyInteract('m0-jimmy-choo-bottle');
+      while (dialogue.isActive()) dialogue.advance();
+      mm.notifyNpcTalked('friend-lior');
+      while (dialogue.isActive()) dialogue.advance();
+      expect(modalTitleEl.textContent).toBe("MISSION 1: LIOR'S LOSS");
 
       i18n.setLanguage('he');
-      expect(modalTitleEl.textContent).toBe('משימה 1: פעילות חשודה בחניון');
+      expect(modalTitleEl.textContent).toBe('משימה 1: האבידה של הבוכרי');
       i18n.setLanguage('en');
 
       mm.continueAfterCompletion();
@@ -329,7 +357,8 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
   });
 
   it('spawns 3 distinct unobstructed black-clad suspects and completes mission-00 via Option A (Pursuit + [E]) into Mission 2', () => {
-    const { collision, dialogue, mm, intro } = buildOpeningWorldHarness();
+    const hA = buildOpeningWorldHarness();
+    const { collision, dialogue, mm, intro } = hA;
     mm.startCampaign(0);
     while (dialogue.isActive()) dialogue.advance();
     intro.update(0.016, new THREE.Vector3(0, 0, 2.5));
@@ -350,8 +379,8 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       'm0-suspect-charlie',
     ]);
 
-    // Walk outside Main Entrance into Parking Lot -> Question objective
-    mm.update(0.016, new THREE.Vector3(21.0, 0, 28.5));
+    // Talk to Lior, check CAM 02, walk outside Main Entrance -> Question objective
+    driveToParkingLot(hA);
     expect(mm.getActiveObjective()?.id).toBe('m0-question-suspects');
     expect(intro.getPhase()).toBe('huddle');
 
@@ -361,7 +390,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
     expect(suspects[0].canInteract()).toBe(true);
     suspects[0].onInteract();
     expect(dialogue.isActive()).toBe(true);
-    expect(dialogue.getState().total).toBe(4);
+    expect(dialogue.getState().total).toBe(5);
     while (dialogue.isActive()) dialogue.advance();
 
     // Suspects bolt into fleeing phase & grace window prevents accidental instant double-E arrest
@@ -370,7 +399,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
     expect(mm.getSnapshot().progressText).toBe('0/3');
     expect(suspects[0].canInteract()).toBe(false);
 
-    // After 0.5s grace, Option A pursuit [E] stops all 3 suspects cleanly -> $250 reward -> Mission 2 (mission-03)
+    // After 0.5s grace, Option A pursuit [E] stops all 3 suspects cleanly -> police/perfume/return -> $850 reward -> Mission 2 (mission-03)
     intro.update(0.6, lotPos);
     expect(suspects[0].canInteract()).toBe(true);
     suspects[0].onInteract();
@@ -381,10 +410,10 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
 
     expect(intro.getPhase()).toBe('stopped');
     expect(dialogue.isActive()).toBe(true);
-    while (dialogue.isActive()) dialogue.advance();
+    finishLiorMission(hA);
 
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(250);
+    expect(mm.getSnapshot().money).toBe(850);
     expect(mm.hasCompletedMission('mission-00')).toBe(true);
 
     mm.continueAfterCompletion();
@@ -393,12 +422,13 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
   });
 
   it('completes mission-00 via Option B (existing Hitscan weapon, 2 non-lethal hits per suspect) while respecting wall occlusion', () => {
-    const { dialogue, mm, intro, hitscan, handles } = buildOpeningWorldHarness();
+    const hB = buildOpeningWorldHarness();
+    const { dialogue, mm, intro, hitscan, handles } = hB;
     mm.startCampaign(0);
     while (dialogue.isActive()) dialogue.advance();
 
-    // Advance straight to fleeing encounter
-    mm.update(0.016, new THREE.Vector3(21.0, 0, 28.5));
+    // Advance through Lior/CCTV/outside to the fleeing encounter
+    driveToParkingLot(hB);
     intro.update(0.016, new THREE.Vector3(21.2, 0, 38.2));
     intro.getSuspects()[0].onInteract();
     while (dialogue.isActive()) dialogue.advance();
@@ -440,15 +470,16 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       expect(target.isStopped()).toBe(true);
     }
 
-    while (dialogue.isActive()) dialogue.advance();
+    finishLiorMission(hB);
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(250);
+    expect(mm.getSnapshot().money).toBe(850);
     mm.continueAfterCompletion();
     expect(mm.getActiveMission()?.id).toBe('mission-03');
   });
 
   it('navigates all 3 fleeing suspects across the real Parking Lot for 30s without clipping or getting stuck on cars/props', () => {
-    const { collision, dialogue, dynamicProps, mm, intro } = buildOpeningWorldHarness();
+    const hNav = buildOpeningWorldHarness();
+    const { collision, dialogue, dynamicProps, mm, intro } = hNav;
     // Add Kfir's parked Mazda collider matching VehicleManager parking bay at (14, 0, 33.5)
     collision.addBox(
       'kfir-mazda-static-test',
@@ -458,7 +489,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
 
     mm.startCampaign(0);
     while (dialogue.isActive()) dialogue.advance();
-    mm.update(0.016, new THREE.Vector3(21.0, 0, 28.5));
+    driveToParkingLot(hNav);
     intro.update(0.016, new THREE.Vector3(21.2, 0, 38.2));
     intro.getSuspects()[0].onInteract();
     while (dialogue.isActive()) dialogue.advance();
@@ -517,7 +548,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
     const h1 = buildOpeningWorldHarness();
     h1.mm.startCampaign(0);
     while (h1.dialogue.isActive()) h1.dialogue.advance();
-    h1.mm.update(0.016, new THREE.Vector3(21.0, 0, 28.5));
+    driveToParkingLot(h1);
     h1.intro.update(0.016, new THREE.Vector3(21.2, 0, 38.2));
     h1.intro.getSuspects()[0].onInteract();
     while (h1.dialogue.isActive()) h1.dialogue.advance();
@@ -574,7 +605,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
     expect(mmMidM3.getActiveObjective()?.id).toBe('m3-gather-clues');
     expect(mmMidM3.getSnapshot().progressText).toBe('1/2');
 
-    // 4. Legacy mission-04 save with completed M03+M08 -> advances to mission-05 (Mission 4), never marks archived IDs completed
+    // 4. Legacy mission-04 save with completed M03+M08 -> advances to mission-07 (Mission 4), never marks archived IDs completed
     const mmLegacyM4 = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
     mmLegacyM4.restoreSaveState({
       version: SAVE_VERSION,
@@ -588,7 +619,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       rewardItemIds: [],
       savedAt: Date.now(),
     });
-    expect(mmLegacyM4.getActiveMission()?.id).toBe('mission-05');
+    expect(mmLegacyM4.getActiveMission()?.id).toBe('mission-07');
     expect(mmLegacyM4.getSnapshot().campaignOrdinal).toBe(4);
     expect(mmLegacyM4.hasCompletedMission('mission-03')).toBe(true);
     expect(mmLegacyM4.hasCompletedMission('mission-08')).toBe(true);
