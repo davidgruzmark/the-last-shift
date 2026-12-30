@@ -120,4 +120,41 @@ describe('Phase 6.3.2 Perfume Collection (4/4) & Real-World 3D Bottles', () => {
     expect(dialogue.getCurrentLine()?.text).toContain('Lior');
     dialogue.close();
   });
+
+  it('spawns watch-rolex-daytona in WorldCollectionProps so all 4/4 watches are obtainable without M03 and hides it when M03 is active', () => {
+    const bus = new EventBus<GameEvents>();
+    const cm = new CollectibleManager(bus);
+    const perfumes = new PerfumeCollection(cm, bus);
+    const watches = new WatchCollection(cm, bus);
+    const interactions = new InteractionManager(bus);
+    const palette = createPalette(new AssetManager());
+
+    let m03Active = true;
+    const props = new WorldCollectionProps(palette, interactions, cm, perfumes, watches, bus, {
+      isMission03Active: () => m03Active,
+    });
+
+    const rolexGroup = props.group.getObjectByName('CollectionProp_watch-rolex-daytona');
+    expect(rolexGroup).toBeDefined();
+    expect(rolexGroup!.visible).toBe(false);
+    const malmPos = WORLD_ANCHORS.showroom.malmWatchBox.position.clone();
+    interactions.update(0.25, malmPos, 0, true);
+    expect(interactions.getActiveTarget()?.id).not.toBe('watch-rolex-daytona');
+
+    m03Active = false;
+    props.syncWithCollectibles(cm);
+    expect(rolexGroup!.visible).toBe(true);
+    interactions.update(0.25, malmPos, 0, true);
+    expect(interactions.getActiveTarget()?.id).toBe('watch-rolex-daytona');
+    expect(interactions.interact()).toBe(true);
+    expect(watches.hasWatch('watch-rolex-daytona')).toBe(true);
+
+    expect(watches.getEntries().find((w) => w.id === 'watch-rolex-daytona')?.acquisitionSource).not.toContain(
+      '{num}',
+    );
+    expect(watches.unlockWatch('watch-gshock')).toBe(true);
+    expect(watches.unlockWatch('watch-omega-seamaster')).toBe(true);
+    expect(watches.unlockWatch('watch-tag-carrera')).toBe(true);
+    expect(watches.getProgress()).toEqual({ collected: 4, total: 4 });
+  });
 });

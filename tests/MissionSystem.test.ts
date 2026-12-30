@@ -8,6 +8,7 @@ import { InteractionManager } from '../src/interaction/InteractionManager';
 import {
   ARCHIVED_M01_MISSION,
   ARCHIVED_M02_MISSION,
+  ARCHIVED_M03_MISSION,
   ARCHIVED_M04_MISSION,
   CAMPAIGN_MISSIONS,
 } from '../src/missions/MissionDefinitions';
@@ -19,7 +20,7 @@ import { PhoneManager } from '../src/ui/PhoneManager';
 import { CollisionManager } from '../src/world/CollisionManager';
 import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 
-describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M07 & Archived M01/M02/M04/M05)', () => {
+describe('Phase 4.1 MissionSystem Campaign & Physics (M00 -> M07 -> M10 -> M08 -> M09 & Archived M01/M02/M03/M04/M05)', () => {
   function setupCampaign(missions = CAMPAIGN_MISSIONS) {
     const bus = new EventBus<GameEvents>();
     const dialogue = new DialogueManager(bus);
@@ -66,8 +67,8 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M07 & Archiv
     return { bus, dialogue, phone, collectibles, collision, interactions, mm, props, danny, maya, yossi };
   }
 
-  it('starts on mission-00 (Mission 1), prevents out-of-order completion, and progresses cleanly through mission-00 -> M03 -> M08 -> M07', () => {
-    const { bus, dialogue, collectibles, mm, danny, maya, yossi } = setupCampaign();
+  it('starts on mission-00 (Mission 1), prevents out-of-order completion, and progresses cleanly through mission-00 -> M07 -> M10 -> M08 -> M09', () => {
+    const { bus, dialogue, collectibles, mm, yossi } = setupCampaign();
 
     mm.startCampaign();
     expect(mm.getStatus()).toBe('active');
@@ -111,89 +112,10 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M07 & Archiv
     expect(mm.getStatus()).toBe('completed_screen');
     expect(mm.getSnapshot().money).toBe(850);
 
-    // --- MISSION 2 (mission-03: The Missing Watch, 2-of-3 clue gathering + hidden spoiler markers) ---
+    // --- MISSION 2 (mission-07: Lunch Break -> Stolen Wolt -> Restaurant Discovery -> Steak Emergency) ---
     mm.continueAfterCompletion();
-    expect(mm.getActiveMission()?.id).toBe('mission-03');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(2);
-    expect(mm.getActiveObjective()?.id).toBe('m3-reach-showroom');
-    while (dialogue.isActive()) dialogue.advance();
-
-    mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
-      committedFloor: 2,
-      onTransition: false,
-      lastGroundedPos: WORLD_ANCHORS.showroomF2.livingRoom.position.clone(),
-      lastGroundedFloor: 2,
-      supportingSurfaceId: 'f2-slab-west',
-    });
-    expect(mm.getActiveObjective()?.id).toBe('m3-gather-clues');
-
-    danny.onInteract();
-    expect(dialogue.getCurrentLine()?.speaker).toContain('DANNY');
-    while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getSnapshot().progressText).toBe('1/2');
-
-    maya.onInteract();
-    expect(dialogue.getCurrentLine()?.speaker).toContain('MAYA');
-    // Maya should NOT spoil the Restaurant directly
-    expect(dialogue.getCurrentLine()?.text.toLowerCase()).not.toContain('restaurant');
-    while (dialogue.isActive()) dialogue.advance();
-
-    // 2/2 clues advances to hidden-marker watch box search without requiring Yossi
-    expect(mm.getActiveObjective()?.id).toBe('m3-inspect-watch-box');
-    expect(mm.getCurrentMarkerPosition()).toBeNull();
-
-    mm.notifyInteract('m3-watch-box-clue');
-    expect(dialogue.isActive()).toBe(true);
-    expect(dialogue.getCurrentLine()?.text.toLowerCase()).toContain('restaurant');
-    while (dialogue.isActive()) dialogue.advance();
-
-    // Watch search also hides marker
-    expect(mm.getActiveObjective()?.id).toBe('m3-find-watch');
-    expect(mm.getCurrentMarkerPosition()).toBeNull();
-    mm.notifyInteract('m3-missing-watch');
-
-    // Return to Danny restores marker
-    expect(mm.getActiveObjective()?.id).toBe('m3-return-watch');
-    expect(mm.getCurrentMarkerPosition()).not.toBeNull();
-    danny.onInteract();
-    while (dialogue.isActive()) dialogue.advance();
-
-    expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(1200);
-    expect(collectibles.hasCollected('watch-rolex-daytona')).toBe(true);
-    // Duplicate interact cannot grant extra money
-    mm.notifyInteract('m3-missing-watch');
-    expect(mm.getSnapshot().money).toBe(1200);
-
-    // --- MISSION 3 (mission-08: Security Breach right after M03) ---
-    mm.continueAfterCompletion();
-    expect(mm.getActiveMission()?.id).toBe('mission-08');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(3);
-    while (dialogue.isActive()) dialogue.advance();
-    mm.notifyCameraInspected(3);
-    mm.notifyCameraInspected(1);
-    while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getActiveObjective()?.id).toBe('m8-warehouse-breach');
-    mm.notifyInteract('m8-wh-junction');
-    while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getActiveObjective()?.id).toBe('m8-f2-trace');
-    mm.notifyInteract('m8-f2-jammer');
-    while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getActiveObjective()?.id).toBe('m8-confront-intruders');
-    mm.notifyInteract('m8-intruders-neutralized');
-    while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getActiveObjective()?.id).toBe('m8-secure-loot');
-    mm.notifyInteract('m8-stolen-duffel');
-    while (dialogue.isActive()) dialogue.advance();
-
-    expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(2200);
-    expect(collectibles.hasCollected('security-commendation')).toBe(true);
-
-    mm.continueAfterCompletion();
-    // MISSION 4 (mission-07: Lunch Break -> Stolen Wolt -> Restaurant Discovery -> Steak Emergency)
     expect(mm.getActiveMission()?.id).toBe('mission-07');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(4);
+    expect(mm.getSnapshot().campaignOrdinal).toBe(2);
     expect(mm.getStatus()).toBe('active');
     expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
     expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
@@ -224,49 +146,69 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M07 & Archiv
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getActiveObjective()?.id).toBe('m7-cook-steak');
     expect(mm.getSnapshot().title).toBe('STEAK EMERGENCY');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(4);
+    expect(mm.getSnapshot().campaignOrdinal).toBe(2);
 
     mm.notifyInteract('m7-steak-complete');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(2900);
+    expect(mm.getSnapshot().money).toBe(1550);
 
+    // --- MISSION 3 (mission-10: Code Brown / מצוקקה) ---
     mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('active');
     expect(mm.getActiveMission()?.id).toBe('mission-10');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(5);
-    expect(mm.getSnapshot().money).toBe(2900);
-    expect(mm.getSnapshot().completedMissions).toEqual([
-      'mission-00',
-      'mission-03',
-      'mission-08',
-      'mission-07',
-    ]);
+    expect(mm.getSnapshot().campaignOrdinal).toBe(3);
+    expect(mm.getSnapshot().money).toBe(1550);
+    expect(mm.getSnapshot().completedMissions).toEqual(['mission-00', 'mission-07']);
 
-    // Complete mission-10 (Urgent Call of Nature / מצוקקה) -> advances to mission-09
     bus.emit('restroom:stallExited', {});
     bus.emit('restroom:postExitFresheningComplete', {});
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(3400);
+    expect(mm.getSnapshot().money).toBe(2050);
 
+    // --- MISSION 4 (mission-08: Security Breach climax) ---
+    mm.continueAfterCompletion();
+    expect(mm.getActiveMission()?.id).toBe('mission-08');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(4);
+    while (dialogue.isActive()) dialogue.advance();
+    mm.notifyCameraInspected(3);
+    mm.notifyCameraInspected(1);
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-warehouse-breach');
+    mm.notifyInteract('m8-wh-junction');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-f2-trace');
+    mm.notifyInteract('m8-f2-jammer');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-confront-intruders');
+    mm.notifyInteract('m8-intruders-neutralized');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-secure-loot');
+    mm.notifyInteract('m8-stolen-duffel');
+    while (dialogue.isActive()) dialogue.advance();
+
+    expect(mm.getStatus()).toBe('completed_screen');
+    expect(mm.getSnapshot().money).toBe(3050);
+    expect(collectibles.hasCollected('security-commendation')).toBe(true);
+
+    // --- MISSION 5 (mission-09: The Last Shift finale) ---
     mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('active');
     expect(mm.getActiveMission()?.id).toBe('mission-09');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(6);
-    expect(mm.getSnapshot().money).toBe(3400);
+    expect(mm.getSnapshot().campaignOrdinal).toBe(5);
+    expect(mm.getSnapshot().money).toBe(3050);
     expect(mm.getSnapshot().completedMissions).toEqual([
       'mission-00',
-      'mission-03',
-      'mission-08',
       'mission-07',
       'mission-10',
+      'mission-08',
     ]);
-    // Campaign continues into Mission 6 without playing optional football
+    // Campaign continues into Mission 5 without playing optional football
     expect(collectibles.hasCollected('personal-football')).toBe(false);
   });
 
-  it('supports Mission 03 early physical clue discovery and archived M01/M02/M04 physics without teleporting', () => {
+  it('supports archived M03 early physical clue discovery and archived M01/M02/M04 physics without teleporting', () => {
     // 1. Verify archived M01 completes cleanly end-to-end when invoked standalone
     const m1Harness = setupCampaign([ARCHIVED_M01_MISSION]);
     m1Harness.mm.startCampaign(0);
@@ -316,9 +258,9 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M07 & Archiv
     m2Harness.mm.resetCampaign();
     m2Harness.props.update(0.016);
 
-    // 3. M03: verify finding watch box early after 1 clue advances cleanly & clears Danny override
-    const { dialogue, mm, danny } = setupCampaign();
-    mm.startCampaign(1);
+    // 3. Archived M03: verify finding watch box early after 1 clue advances cleanly & clears Danny override
+    const { dialogue, mm, danny, collectibles } = setupCampaign([ARCHIVED_M03_MISSION]);
+    mm.startCampaign(0);
     while (dialogue.isActive()) dialogue.advance();
     mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
       committedFloor: 2,
@@ -337,6 +279,8 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M03 -> M08 -> M07 & Archiv
     mm.notifyInteract('m3-missing-watch');
     danny.onInteract();
     while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getStatus()).toBe('completed_screen');
+    expect(collectibles.hasCollected('watch-rolex-daytona')).toBe(true);
 
     // 4. Archived M04: verify Emergency Stop decelerates forklift smoothly without teleporting
     const m4Harness = setupCampaign([ARCHIVED_M04_MISSION]);

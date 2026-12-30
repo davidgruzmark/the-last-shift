@@ -13,6 +13,7 @@ import { InteractionManager } from '../src/interaction/InteractionManager';
 import { SteakMiniGame } from '../src/minigames/SteakMiniGame';
 import {
   ARCHIVED_M01_MISSION,
+  ARCHIVED_M03_MISSION,
   ARCHIVED_M05_MISSION,
   CAMPAIGN_MISSIONS,
   formatDebugMissionLabel,
@@ -145,8 +146,8 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     i18n.setLanguage('en');
   });
 
-  it('derives consistent player-facing Mission 1–6 numbering with zero M0x leaks in EN & HE', () => {
-    const activeIds = ['mission-00', 'mission-03', 'mission-08', 'mission-07', 'mission-10', 'mission-09'];
+  it('derives consistent player-facing Mission 1–5 numbering with zero M0x leaks in EN & HE', () => {
+    const activeIds = ['mission-00', 'mission-07', 'mission-10', 'mission-08', 'mission-09'];
 
     activeIds.forEach((id, idx) => {
       const expectedOrd = idx + 1;
@@ -172,6 +173,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     i18n.setLanguage('en');
     expect(formatMissionBadgeText('mission-01', 'active')).toBe('ARCHIVE');
     expect(formatMissionBadgeText('mission-02', 'active')).toBe('ARCHIVE');
+    expect(formatMissionBadgeText('mission-03', 'active')).toBe('ARCHIVE');
     expect(formatMissionBadgeText('mission-06', 'idle')).toBe('OPTIONAL');
     expect(formatMissionBadgeText(null, 'idle')).toBe('');
     expect(formatMissionBadgeText('mission-07', 'campaign_complete')).toBe('DONE');
@@ -181,10 +183,11 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
 
     i18n.setLanguage('he');
     expect(formatMissionBadgeText('mission-01', 'active')).toBe('ארכיון');
+    expect(formatMissionBadgeText('mission-03', 'active')).toBe('ארכיון');
     expect(formatMissionBadgeText('mission-06', 'idle')).toBe('אופציונלי');
     expect(formatMissionBadgeText('mission-07', 'campaign_complete')).toBe('הושלם');
 
-    for (const id of [...activeIds, 'mission-01', 'mission-02', 'mission-06']) {
+    for (const id of [...activeIds, 'mission-01', 'mission-02', 'mission-03', 'mission-06']) {
       for (const lang of ['en', 'he'] as const) {
         i18n.setLanguage(lang);
         const playerOutputs = [
@@ -226,43 +229,44 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
       const hudContainer = (hud as unknown as { container: MockDomElement }).container;
       const uiContainer = (missionUI as unknown as { container: MockDomElement }).container;
 
-      // Verify F3 dropdown lists Mission 1..6 sequentially BEFORE archived M05/M01/M02, optional M06, removed M04
+      // Verify F3 dropdown lists Mission 1..5 sequentially BEFORE archived M05/M01/M02/M03, optional M06, removed M04
       const optionValues = [...hudContainer.innerHTML.matchAll(/<option value="([^"]+)"/g)].map(
         (m) => m[1],
       );
       expect(optionValues).toEqual([
         'mission-00',
-        'mission-03',
-        'mission-08',
         'mission-07',
         'mission-10',
+        'mission-08',
         'mission-09',
         'mission-05',
         'mission-01',
         'mission-02',
+        'mission-03',
         'mission-06',
         'mission-04',
       ]);
       expect(hudContainer.innerHTML).toContain('Mission 1 (mission-00)');
-      expect(hudContainer.innerHTML).toContain('Mission 4 (mission-07)');
-      expect(hudContainer.innerHTML).toContain('Mission 5 (mission-10)');
-      expect(hudContainer.innerHTML).toContain('Mission 6 (mission-09)');
+      expect(hudContainer.innerHTML).toContain('Mission 2 (mission-07)');
+      expect(hudContainer.innerHTML).toContain('Mission 3 (mission-10)');
+      expect(hudContainer.innerHTML).toContain('Mission 4 (mission-08)');
+      expect(hudContainer.innerHTML).toContain('Mission 5 (mission-09)');
 
-      // Start Mission 4 (index 3): banner & tracker must say Mission 4 + LUNCH BREAK (NOT Steak Emergency!)
-      mm.startCampaign(3);
+      // Start Mission 2 (index 1): banner & tracker must say Mission 2 + LUNCH BREAK (NOT Steak Emergency!)
+      mm.startCampaign(1);
       const badgeEl = uiContainer.querySelector('#mission-num-badge')!;
       const titleEl = uiContainer.querySelector('#mission-tracker-title')!;
       const bannerEl = uiContainer.querySelector('#mission-banner')!;
-      expect(badgeEl.textContent).toBe('Mission 4');
+      expect(badgeEl.textContent).toBe('Mission 2');
       expect(titleEl.textContent).toBe('LUNCH BREAK');
-      expect(bannerEl.innerHTML).toContain('MISSION 4 STARTED');
+      expect(bannerEl.innerHTML).toContain('MISSION 2 STARTED');
       expect(bannerEl.innerHTML).toContain('LUNCH BREAK');
 
       // Live switch to Hebrew re-localizes badge, tracker title, and visible start banner cleanly
       i18n.setLanguage('he');
-      expect(badgeEl.textContent).toBe('משימה 4');
+      expect(badgeEl.textContent).toBe('משימה 2');
       expect(titleEl.textContent).toBe('הפסקת צהריים');
-      expect(bannerEl.querySelector('.mission-banner-title')?.textContent).toBe('משימה 4 החלה');
+      expect(bannerEl.querySelector('.mission-banner-title')?.textContent).toBe('משימה 2 החלה');
       expect(bannerEl.querySelector('.mission-banner-sub')?.textContent).toBe('הפסקת צהריים');
 
       // Active testing label on F3 also uses formatDebugMissionLabel in both EN and HE
@@ -273,7 +277,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
       state.activeMissionTitle = mm.getSnapshot().title;
       hud.update(state);
       expect(hudContainer.querySelector('#debug-test-active-mission')?.textContent).toContain(
-        'Mission 4 (mission-07) — LUNCH BREAK',
+        'Mission 2 (mission-07) — LUNCH BREAK',
       );
 
       // Launching archived M01 & optional M06 shows ARCHIVE / OPTIONAL instead of M01/M06
@@ -351,16 +355,16 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(startedBanners).toBe(1);
     expect(saveManager.load()?.activeMissionId).toBe('mission-00');
 
-    // Legacy pre-activeMissionId save with completed M00 & M03 and stale objectiveIndex = 3
+    // Legacy pre-activeMissionId save with completed M00, M07 & M10 and stale objectiveIndex = 3
     dialogue.close();
     const mm2 = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
     const legacyNoId = mm2.restoreSaveState({
       version: 1,
-      missionIndex: 2,
+      missionIndex: 3,
       objectiveIndex: 3,
       status: 'active',
       money: 600,
-      completedMissions: ['mission-00', 'mission-03'],
+      completedMissions: ['mission-00', 'mission-07', 'mission-10'],
       completedSubTargets: ['cctv-cam01'],
       rewardItemIds: ['watch-rolex-daytona'],
       savedAt: Date.now(),
@@ -368,7 +372,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(legacyNoId).toBe(true);
     expect(mm2.getActiveMission()?.id).toBe('mission-08');
     expect(mm2.getActiveObjective()?.id).toBe('m8-cctv-sweep');
-    expect(mm2.getSnapshot().campaignOrdinal).toBe(3);
+    expect(mm2.getSnapshot().campaignOrdinal).toBe(4);
   });
 
   it('wires believable narrative handoffs across Missions 1 -> 2 -> 3 -> 4 -> 5 without obsolete cart references', () => {
@@ -377,23 +381,25 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     const phone = new PhoneManager(bus, true);
     const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
 
-    // M2 (mission-03) opens with Showroom Radio Call dialogue connecting back inside from Parking Lot
-    mm.startCampaign(1);
+    // Archived M03 (F3) opens with Showroom Radio Call dialogue connecting back inside from Parking Lot
+    expect(mm.startTestMission(ARCHIVED_M03_MISSION)).toBe(true);
     expect(dialogue.isActive()).toBe(true);
     expect(dialogue.getCurrentLine()?.textKey).toBe('m3.open.1');
     dialogue.advance();
     expect(dialogue.getCurrentLine()?.textKey).toBe('m3.open.2');
     while (dialogue.isActive()) dialogue.advance();
 
-    // M3 (mission-08) opening lines remove the obsolete "stray cart" reference
+    // M4 (mission-08) opening lines remove the obsolete "stray cart" reference and nod to hand-washing
     const m8 = getMissionById('mission-08')!;
     const m8OpenTexts = m8.openingDialogue!.lines.map((l) => l.text.toLowerCase());
     for (const line of m8OpenTexts) {
       expect(line).not.toContain('stray cart');
     }
     expect(i18n.t('m8.open.2')).not.toContain('stray cart');
+    expect(i18n.t('m8.open.3').toLowerCase()).toContain('washed my hands');
     i18n.setLanguage('he');
     expect(i18n.t('m8.open.2')).not.toContain('עגלה תועה');
+    expect(i18n.t('m8.open.3')).toContain('שטפתי ידיים');
     i18n.setLanguage('en');
 
     // Archived M05 (F3) Shift Manager briefing still arrives as a radio dialogue scene
@@ -413,7 +419,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(reportLines[reportLines.length - 1]?.textKey).toBe('m5.report.3');
   });
 
-  it('integrates Mission 4 3D Wolt prop, InteractionManager LOS, guard dialogue, and skillet smoke gating in WorldManager', () => {
+  it('integrates Mission 2 3D Wolt prop, InteractionManager LOS, guard dialogue, and skillet smoke gating in WorldManager', () => {
     const assets = new AssetManager();
     const collision = new CollisionManager();
     const bus = new EventBus<GameEvents>();
@@ -434,8 +440,8 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
       2,
     );
 
-    // Start Mission 4 (mission-07): begins as LUNCH BREAK at m7-return-control with smoke OFF
-    mm.startCampaign(3);
+    // Start Mission 2 (mission-07): begins as LUNCH BREAK at m7-return-control with smoke OFF
+    mm.startCampaign(1);
     props.update(0.016, WORLD_ANCHORS.controlRoom.eastDoorExit.position.clone());
     steak.update(0.016);
     expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
@@ -480,7 +486,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     const phone = new PhoneManager(bus, true);
     const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
 
-    mm.startCampaign(3);
+    mm.startCampaign(1);
     const ctrlPos = WORLD_ANCHORS.controlRoom.spawn.position.clone();
     mm.update(0.016, ctrlPos, {
       committedFloor: 1,
@@ -538,12 +544,12 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(dialogue.isActive()).toBe(false);
     expect(mm.getActiveObjective()?.id).toBe('m7-cook-steak');
     expect(mm.getSnapshot().title).toBe('STEAK EMERGENCY');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(4);
+    expect(mm.getSnapshot().campaignOrdinal).toBe(2);
 
     // Mid-mission QA launch starts directly at objective index without popping incoming call overlay
     const phoneQa = new PhoneManager(bus, false);
     const mmQa = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phoneQa);
-    mmQa.startCampaign(3, 3);
+    mmQa.startCampaign(1, 3);
     expect(mmQa.getActiveMission()?.id).toBe('mission-07');
     expect(mmQa.getActiveObjective()?.id).toBe('m7-cook-steak');
     expect(phoneQa.getActiveCall()).toBeNull();
@@ -557,7 +563,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
 
     const daytonaEn = watches.getEntries().find((e) => e.id === 'watch-rolex-daytona')!;
     const leMaleEn = perfumes.getEntries().find((e) => e.id === 'perfume-jpg-le-male')!;
-    expect(daytonaEn.acquisitionSource).toContain('Mission 2');
+    expect(daytonaEn.acquisitionSource).toContain('MALM');
     expect(daytonaEn.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
     expect(leMaleEn.acquisitionSource).toContain('Showroom');
     expect(leMaleEn.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
@@ -565,13 +571,13 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     i18n.setLanguage('he');
     const daytonaHe = watches.getEntries().find((e) => e.id === 'watch-rolex-daytona')!;
     const leMaleHe = perfumes.getEntries().find((e) => e.id === 'perfume-jpg-le-male')!;
-    expect(daytonaHe.acquisitionSource).toContain('משימה 2');
+    expect(daytonaHe.acquisitionSource).toContain('MALM');
     expect(daytonaHe.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
     expect(leMaleHe.acquisitionSource).toContain('אולם התצוגה');
     expect(leMaleHe.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
     i18n.setLanguage('en');
 
-    // Reloading a save captured while completed_screen modal was open transitions into Mission 2 with start hooks & persists
+    // Reloading a save captured while completed_screen modal was open transitions into Mission 2 (mission-07) & persists
     const dialogue = new DialogueManager(bus);
     const phone = new PhoneManager(bus, true);
     const storage = createMemoryStorage();
@@ -598,14 +604,14 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     ).toBe(true);
 
     expect(mm.getStatus()).toBe('active');
-    expect(mm.getActiveMission()?.id).toBe('mission-03');
+    expect(mm.getActiveMission()?.id).toBe('mission-07');
     expect(mm.getSnapshot().campaignOrdinal).toBe(2);
-    expect(dialogue.isActive()).toBe(true);
-    expect(dialogue.getCurrentLine()?.textKey).toBe('m3.open.1');
+    expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
+    expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
     expect(notifications.some((n) => n.kind === 'started' && n.title === 'MISSION 2 STARTED')).toBe(
       true,
     );
-    expect(saveManager.load()?.activeMissionId).toBe('mission-03');
+    expect(saveManager.load()?.activeMissionId).toBe('mission-07');
 
     // InputManager deduplicates synthetic/bounced non-repeat keydown events before keyup
     const prevWin = (globalThis as Record<string, unknown>).window;

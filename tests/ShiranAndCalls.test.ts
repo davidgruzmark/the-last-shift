@@ -46,27 +46,8 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     const collectibles = new CollectibleManager(bus);
     const manager = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, collectibles);
 
-    manager.startCampaign(1);
-    dialogue.close();
-
-    // Complete M03 (index 1, Mission 2) -> no extra Shiran milestone on M03
-    expect(manager.getActiveMission()?.id).toBe('mission-03');
-    manager.update(0.1, CAMPAIGN_MISSIONS[1].objectives[0].targetPos!, {
-      committedFloor: 2,
-      onTransition: false,
-      lastGroundedPos: CAMPAIGN_MISSIONS[1].objectives[0].targetPos!,
-      lastGroundedFloor: 2,
-      supportingSurfaceId: 'f2-slab-west',
-    });
-    manager.notifyInteract('m3-watch-box-clue');
-    dialogue.close();
-    manager.notifyInteract('m3-missing-watch');
-    manager.notifyNpcTalked('employee-danny');
-    expect(phone.hasMilestoneSent('m4-complete')).toBe(false);
-    expect(phone.getActiveCall()).toBeNull();
-
-    // Complete M08 right after M03 -> delivers Shiran m8-complete & opens M07 (M05 archived)
-    manager.continueAfterCompletion();
+    // Complete M08 (index 3, Mission 4) -> delivers Shiran m8-complete & opens M09 finale
+    manager.startCampaign(3);
     expect(manager.getActiveMission()?.id).toBe('mission-08');
     dialogue.close();
     manager.notifyCameraInspected(3);
@@ -81,9 +62,12 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     manager.notifyInteract('m8-stolen-duffel');
     dialogue.close();
     expect(phone.hasMilestoneSent('m8-complete')).toBe(true);
+    expect(phone.hasMilestoneSent('m7-complete')).toBe(false);
+    expect(phone.hasMilestoneSent('m9-trigger')).toBe(false);
 
     manager.continueAfterCompletion();
-    expect(manager.getActiveMission()?.id).toBe('mission-07');
+    expect(manager.getActiveMission()?.id).toBe('mission-09');
+    expect(phone.hasMilestoneSent('m9-trigger')).toBe(true);
     dialogue.close();
 
     // Archived M05 via F3 testing -> manager briefing is a radio scene, no phone call
@@ -93,7 +77,7 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     expect(dialogue.getCurrentLine()?.channel).toBe('radio');
     expect(dialogue.getCurrentLine()?.textKey).toBe('m5.call.1');
 
-    // Complete M05 -> delivers Shiran m5-complete, keeps M07/M09 hooks dormant until those missions start/complete
+    // Complete M05 -> delivers Shiran m5-complete, keeps m7-complete dormant
     while (dialogue.isActive()) dialogue.advance();
     manager.update(0.1, ARCHIVED_M05_MISSION.objectives[0].targetPos!, {
       committedFloor: 2,
@@ -114,7 +98,6 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
 
     expect(phone.hasMilestoneSent('m5-complete')).toBe(true);
     expect(phone.hasMilestoneSent('m7-complete')).toBe(false);
-    expect(phone.hasMilestoneSent('m9-trigger')).toBe(false);
     expect(phone.getMessages('shiran').some((m) => m.sender === 'SHIFT MANAGER')).toBe(false);
 
     // Verify archived M04 milestone trigger remains intact when executed standalone

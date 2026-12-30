@@ -256,7 +256,7 @@ watch.tag-carrera.desc,watch,,Racing triple-subdial TAG Heuer Carrera Chronograp
 watch.tag-carrera.source,watch,,Showroom Kitchen Showcase (Floor 2),תצוגת המטבחים (קומה 2),
 watch.tag-carrera.flavor,watch,,"""Measures aisle sprints down to the tenth of a second.""","""מודד ספרינטים במעברים בדיוק של עשירית שנייה.""",
 watch.rolex-daytona.desc,watch,,"Solid 18k yellow gold Rolex Cosmograph Daytona (Ref. 126508) with engraved tachymeter bezel, triple subdials, and gold Oyster bracelet.","Rolex Cosmograph Daytona זהב צהוב 18 קראט (רפרנס 126508) עם טכימטר חרוט, שלוש חוגות וצמיד Oyster מוזהב.",
-watch.rolex-daytona.source,watch,,Mission {num} — The Missing Watch (Centerpiece),משימה {num} — השעון האבוד (לב התעלומה),
+watch.rolex-daytona.source,watch,,F2 Showroom Bedroom Display (MALM) — Secret Watch,תצוגת חדר השינה בקומה 2 (MALM) — שעון סודי,
 watch.rolex-daytona.flavor,watch,,"""Press [Q] during gameplay to trigger 4-second Chronometric Slow-Motion.""","""לחץ [Q] במהלך המשחק להאטת הזמן למשך 4 שניות!""",
 dialogue.diorSauvage.1,dialogue,KFIR,Dior Sauvage... the undefeated classic for every arsim night out.,דיור סובאז׳... הקלאסיקה הבלתי מעורערת של כל הערסים ביציאה.,
 dialogue.jimmyChoo.1,dialogue,KFIR,Jimmy Choo Man... Lior sprays so much of this you can smell him two aisles before you see him.,ג׳ימי צ׳ו מן... ליאור משפריץ מזה כל כך הרבה שאפשר להריח אותו שני מעברים קודם.,
@@ -609,7 +609,7 @@ m8.phone,m8,MISSION,BREACH ALERT: Perimeter door forced and CCTV telemetry spike
 m8.openTitle,m8,MISSION,Priority Breach Alert,התרעת פריצה בעדיפות עליונה,
 m8.open.1,m8,MISSION,INTRUSION ALERT — Warehouse Zone 04 and Loading Perimeter Zone 02 triggered simultaneous tamper sensors.,התרעת חדירה — חיישני אבטחה הופעלו במקביל במחסן אזור 04 ובשער הפריקה אזור 02.,
 m8.open.2,m8,MISSION,"Kfir, first those guys snooping around the Parking Lot and now forced-door tamper alarms—get to the Control Room terminal and check CAM 04 and CAM 02 right now!","כפיר, קודם החשודים בחניון ועכשיו התרעות פריצה בדלת — גש מיד למסוף בחדר הבקרה ובדוק את CAM 04 ו-CAM 02!",
-m8.open.3,m8,MISSION,Heading back to the Control Room terminal right now. Sidearm is ready in case they are still inside.,חוזר למסוף בחדר הבקרה עכשיו. אקדח השירות מוכן למקרה שהם עדיין בפנים.,
+m8.open.3,m8,MISSION,And I literally just washed my hands... heading back to the Control Room terminal right now. Sidearm is ready.,ורק עכשיו שטפתי ידיים... חוזר למסוף בחדר הבקרה עכשיו. אקדח השירות מוכן.,
 m8.obj.cctv,m8,MISSION,Inspect CAM 04 (Warehouse) & CAM 02 (Parking Lot) on the security terminal,בדוק את CAM 04 (מחסן) ואת CAM 02 (חניון) במסוף האבטחה,
 m8.cctvLead.wh,m8,MISSION,CAM 04 confirmed an intruder in Warehouse Aisle 02 — check CAM 02 next!,CAM 04 זיהתה חשוד במחסן מעבר 02 — בדוק עכשיו את CAM 02!,
 m8.cctvLead.lot,m8,MISSION,CAM 02 confirmed a dark getaway van outside — check CAM 04 next!,CAM 02 זיהתה ואן מילוט כהה בחניון — בדוק עכשיו את CAM 04!,
@@ -635,12 +635,13 @@ m10.obj.wash,m10,MISSION,Wash hands at the restroom sink ([E]),שטוף ידיי
 m10.complete,m10,MISSION,Crisis averted! You survived the urgent call of nature and washed your hands.,המשבר נמנע! שרדת את המצוקקה ושטפת ידיים כמו אינטליגנט אמיתי.,
 m9.title,m9,MISSION,THE LAST SHIFT,המשמרת האחרונה,
 m9.desc,m9,MISSION,The shift is ending. Get home to Shiran.,המשמרת עומדת להסתיים. הגע הביתה לשירן.,
-m9.obj.hangup,m9,MISSION,Hear the Shift Manager on the radio — then switch it off,שמע את מנהל המשמרת בקשר — ואז כבה אותו,
+m9.obj.hangup,m9,MISSION,Finish the Shift Manager's end-of-shift radio check-in,סיים את שיחת סיום המשמרת עם מנהל המשמרת בקשר,
 m9.obj.leave,m9,MISSION,Leave the store,צא מהחנות,
 m9.obj.car,m9,MISSION,Find Kfir's car in the Parking Lot,מצא את הרכב של כפיר בחניון,
 m9.obj.home,m9,MISSION,Drive home to Shiran,סע הביתה לשירן,
-m9.call.1,m9,MISSION,"Kfir, I have one more small thing for you...","כפיר, יש לי עוד משהו קטן בשבילך...",
-m9.radio.2,m9,MISSION,Not tonight. Radio off — I am going home.,לא הלילה. מכבה את הקשר — אני הולך הביתה.,
+m9.call.1,m9,MISSION,"Kfir! Amazing job stopping that breach. Before you clock out, I have one tiny favor—","כפיר! עבודה מטורפת על הפריצה. רגע לפני שאתה מדפיס יציאה, יש לי רק עוד טובה קטנה—",
+m9.radio.2,m9,MISSION,"Boss, I tracked down Lior's stolen cologne, saved a ribeye, survived Code Brown, and stopped a store breach. Shiran is waiting—radio off, talk to me tomorrow!","בוס, החזרתי לליאור את הבושם הגנוב, הצלתי סטייק, שרדתי מצוקקה ועצרתי פריצה. שירן מחכה לי בבית — הקשר כבוי, נדבר מחר!",
+m9.radio.3,m9,SHIFT MANAGER,"Fair enough... you earned it, Kfir. Go home to Shiran—see you next shift!","צודק לגמרי... הרווחת את זה ביושר, כפיר. סע הביתה לשירן — נתראה במשמרת הבאה!",End-of-shift manager radio sign-off
 ending.shiran.1,ending,SHIRAN,Finally! I thought you lived at IKEA.,סוף סוף! חשבתי שאתה גר באיקאה.,
 ending.kfir.1,ending,,Long shift.,משמרת ארוכה.,
 ending.missionCompleted,ending,,MISSION COMPLETED,המשימה הושלמה,
@@ -741,7 +742,7 @@ npc.RussianCleaner,npc,,Cleaner,מנקה,Floor 2 restroom cleaner NPC name
 speaker.RUSSIAN CLEANER,speaker,,CLEANER,מנקה,Floor 2 restroom cleaner speaker label
 restroom.cleaner.moscow,restroom,,Oh! An intellectual from Moscow!,או! אינטליגנט ממוסקבה!,Floor 2 restroom Easter egg after exiting stall & using sink/mirror
 restroom.cleaner.ambient,restroom,,"Watch the floor, I just mopped! And don't forget to wash your hands.","זהירות על הרצפה, הרגע שטפתי! ואל תשכח לשטוף ידיים.",Floor 2 restroom cleaner ambient line
-restroom.kfir.freshenUp,restroom,,"Quick freshen up, still looking sharp.","התרעננות קצרה, עדיין נראה חד",Floor 2 restroom sink/mirror casual line when stall was not used
+restroom.kfir.freshenUp,restroom,,"Quick freshen up, still looking sharp.","התרעננות קצרה, עדיין נראה חד.",Floor 2 restroom sink/mirror casual line when stall was not used
 hud.floorTag,hud,,F{floor},ק{floor},
 hud.keycardChip,hud,,KEYCARD READY,כרטיס עובד פעיל,
 onboarding.sector,onboarding,,SECTOR 01 · RISHON,סקטור 01 · ראשון,

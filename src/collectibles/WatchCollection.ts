@@ -63,7 +63,6 @@ export const WATCH_CATALOG: readonly WatchDefinition[] = [
     nameKey: 'item.watch-rolex-daytona',
     descriptionKey: 'watch.rolex-daytona.desc',
     sourceKey: 'watch.rolex-daytona.source',
-    sourceMissionId: 'mission-03',
     flavorKey: 'watch.rolex-daytona.flavor',
     rarity: 'Legendary',
     obtainableInBuild: true,

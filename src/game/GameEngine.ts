@@ -389,6 +389,7 @@ export class GameEngine {
         beers: this.beerCollection,
         collision: this.collision,
         onJimmyChooCollected: () => this.phone.deliverFriendsMilestone('jimmy-choo-found'),
+        isMission03Active: () => this.missionManager?.getActiveMission()?.id === 'mission-03',
       },
     );
     this.scene.add(this.collectionProps.group);
@@ -737,20 +738,18 @@ export class GameEngine {
   }
 
   private resolveShiftClockText(missionId: string | null): string {
-    if (this.missionManager.getStatus() === 'campaign_complete') return '15:00';
+    if (this.missionManager.getStatus() === 'campaign_complete') return '16:15';
     switch (missionId) {
       case 'mission-00':
         return '08:05';
-      case 'mission-03':
-        return '09:20';
-      case 'mission-08':
-        return '10:45';
-      case 'mission-05':
-        return '12:15';
       case 'mission-07':
-        return '13:10';
+        return '12:15';
+      case 'mission-10':
+        return '12:55';
+      case 'mission-08':
+        return '14:15';
       case 'mission-09':
-        return '14:30';
+        return '15:45';
       default:
         return '08:05';
     }
@@ -1192,6 +1191,7 @@ export class GameEngine {
       ) {
         this.state.weaponHintUnlocked = true;
       }
+      this.collectionProps.syncWithCollectibles(this.collectibles);
       this.objectiveMarker.setTarget(this.missionManager.getCurrentMarkerPosition());
       this.syncLiorPin();
       this.syncOverlayState();
@@ -1664,7 +1664,10 @@ export class GameEngine {
       this.syncOverlayState();
     });
 
-    this.eventBus.on('restroom:stallEntered', () => this.syncOverlayState());
+    this.eventBus.on('restroom:stallEntered', () => {
+      sfx.playQuickReverbFart();
+      this.syncOverlayState();
+    });
     this.eventBus.on('restroom:stallExited', () => this.syncOverlayState());
     this.eventBus.on('restroom:postExitFresheningComplete', () => this.syncOverlayState());
 

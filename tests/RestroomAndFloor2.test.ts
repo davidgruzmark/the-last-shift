@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
+import { sfx } from '../src/audio/SoundEffects';
 import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { i18n } from '../src/i18n/LocalizationManager';
@@ -278,7 +281,7 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     interactions.update(0.25, inFrontOfSink, Math.PI, true, undefined, f2FloorState);
     expect(interactions.getActiveTarget()?.getPromptText()).toBe('שטוף ידיים / הבט במראה');
     expect(interactions.interact()).toBe(true);
-    expect(dialogue.getCurrentLine()?.text).toBe('התרעננות קצרה, עדיין נראה חד');
+    expect(dialogue.getCurrentLine()?.text).toBe('התרעננות קצרה, עדיין נראה חד.');
     dialogue.close();
 
     // 5. Re-entering & exiting the stall re-arms the Easter egg
@@ -318,5 +321,12 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     expect(standalone.getObjectByName('Floor2Restrooms')).toBeDefined();
     expect(standalone.getObjectByName('f2-rest-cashier')).toBeDefined();
     expect(standalone.getObjectByName('f2-rest-ice-cream-machine')).toBeDefined();
+  });
+
+  it('ships quick-reverb-fart.mp3 (>30KB) and plays safely in Node without throwing', () => {
+    const mp3Path = path.resolve('public/audio/quick-reverb-fart.mp3');
+    expect(fs.existsSync(mp3Path)).toBe(true);
+    expect(fs.readFileSync(mp3Path).length).toBeGreaterThan(30_000);
+    expect(() => sfx.playQuickReverbFart()).not.toThrow();
   });
 });

@@ -387,7 +387,10 @@ export class MissionManager {
         : data.status;
 
     if (this.shouldMigrateCompletedCampaignToFinale()) {
-      this.completedMissionIds.add('mission-07');
+      const currentId = this.missions[this.missionIndex]?.id;
+      if (currentId === 'mission-07' || currentId === 'mission-08') {
+        this.completedMissionIds.add(currentId);
+      }
       this.status = 'idle';
       this.activateMission(this.missions.findIndex((m) => m.id === 'mission-09'));
       return true;
@@ -432,7 +435,12 @@ export class MissionManager {
     if (finaleIdx < 0) return false;
     if (this.completedMissionIds.has('mission-09')) return false;
     if (this.status !== 'campaign_complete') return false;
-    return this.completedMissionIds.has('mission-07') || this.missions[this.missionIndex]?.id === 'mission-07';
+    return (
+      this.completedMissionIds.has('mission-07') ||
+      this.completedMissionIds.has('mission-08') ||
+      this.missions[this.missionIndex]?.id === 'mission-07' ||
+      this.missions[this.missionIndex]?.id === 'mission-08'
+    );
   }
 
   resetCampaign(): void {
@@ -635,7 +643,15 @@ export class MissionManager {
   notifyVehicleEntered(vehicleId: string): void {
     if (this.status !== 'active' || this.deferredAction) return;
     const obj = this.getActiveObjective();
-    if (obj?.id === 'm9-find-car' && vehicleId === 'car-kfir') {
+    if (vehicleId !== 'car-kfir') return;
+    if (obj?.id === 'm9-leave-store') {
+      this.completeCurrentObjective();
+      if (this.getActiveObjective()?.id === 'm9-find-car') {
+        this.completeCurrentObjective();
+      }
+      return;
+    }
+    if (obj?.id === 'm9-find-car') {
       this.completeCurrentObjective();
     }
   }
@@ -783,7 +799,9 @@ export class MissionManager {
       }
       if (obj.id === 'm9-leave-store') {
         const car = WORLD_ANCHORS.parking.kfirCar.position;
-        if (Math.hypot(playerPos.x - car.x, playerPos.z - car.z) <= 4.8) {
+        const alreadyOutsideF1 =
+          playerPos.z >= 26.5 && (!playerFloor || playerFloor.committedFloor === 1);
+        if (alreadyOutsideF1 || Math.hypot(playerPos.x - car.x, playerPos.z - car.z) <= 4.8) {
           this.completeCurrentObjective();
           return;
         }
@@ -1531,14 +1549,20 @@ export class MissionManager {
         {
           speaker: 'SHIFT MANAGER',
           speakerKey: 'speaker.SHIFT MANAGER',
-          text: 'Kfir, I have one more small thing for you...',
+          text: 'Kfir! Amazing job stopping that breach. Before you clock out, I have one tiny favor—',
           textKey: 'm9.call.1',
         },
         {
           speaker: 'KFIR',
           speakerKey: 'speaker.KFIR',
-          text: 'Not tonight. Radio off — I am going home.',
+          text: "Boss, I tracked down Lior's stolen cologne, saved a ribeye, survived Code Brown, and stopped a store breach. Shiran is waiting—radio off, talk to me tomorrow!",
           textKey: 'm9.radio.2',
+        },
+        {
+          speaker: 'SHIFT MANAGER',
+          speakerKey: 'speaker.SHIFT MANAGER',
+          text: 'Fair enough... you earned it, Kfir. Go home to Shiran—see you next shift!',
+          textKey: 'm9.radio.3',
         },
       ],
       () => {

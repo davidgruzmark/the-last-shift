@@ -13,6 +13,7 @@ import { ComputerInteraction } from '../src/interaction/ComputerInteraction';
 import {
   ARCHIVED_M01_MISSION,
   ARCHIVED_M02_MISSION,
+  ARCHIVED_M03_MISSION,
   ARCHIVED_M04_MISSION,
   CAMPAIGN_MISSIONS,
   SKIPPED_MISSION_IDS,
@@ -58,22 +59,23 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     i18n.setLanguage('en');
   });
 
-  it('starts campaign with mission-00 -> M03 -> M08 -> M07, preserves M01/M02/M04/M05 archived definitions, and migrates legacy saves', () => {
+  it('starts campaign with mission-00 -> M07 -> M10 -> M08 -> M09, preserves archived M01/M02/M03/M04/M05 definitions, and migrates legacy saves', () => {
     expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
       'mission-00',
-      'mission-03',
-      'mission-08',
       'mission-07',
       'mission-10',
+      'mission-08',
       'mission-09',
     ]);
     expect(SKIPPED_MISSION_IDS.has('mission-01')).toBe(true);
     expect(SKIPPED_MISSION_IDS.has('mission-02')).toBe(true);
+    expect(SKIPPED_MISSION_IDS.has('mission-03')).toBe(true);
     expect(SKIPPED_MISSION_IDS.has('mission-04')).toBe(true);
     expect(SKIPPED_MISSION_IDS.has('mission-05')).toBe(true);
     expect(ARCHIVED_M01_MISSION.id).toBe('mission-01');
     expect(ARCHIVED_M02_MISSION.id).toBe('mission-02');
     expect(ARCHIVED_M02_MISSION.objectives.length).toBeGreaterThan(0);
+    expect(ARCHIVED_M03_MISSION.id).toBe('mission-03');
     expect(ARCHIVED_M04_MISSION.id).toBe('mission-04');
 
     const bus = new EventBus<GameEvents>();

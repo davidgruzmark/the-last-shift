@@ -15,9 +15,11 @@ import { InteractionManager } from '../src/interaction/InteractionManager';
 import {
   ARCHIVED_M01_MISSION,
   ARCHIVED_M02_MISSION,
+  ARCHIVED_M03_MISSION,
   ARCHIVED_M04_MISSION,
   ARCHIVED_M05_MISSION,
   CAMPAIGN_MISSIONS,
+  getMissionById,
 } from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
 import { MissionPropsController } from '../src/missions/MissionPropsController';
@@ -92,7 +94,7 @@ function completeMission04(s: ReturnType<typeof buildScenario>): void {
 }
 
 function advanceToMission03Clues(s: ReturnType<typeof buildScenario>): void {
-  s.mm.startCampaign(1);
+  s.mm.startCampaign(0);
   expect(s.mm.getActiveMission()?.id).toBe('mission-03');
   while (s.dialogue.isActive()) s.dialogue.advance();
 
@@ -113,8 +115,9 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
   });
 
   it('1. M03 & M05 witness conversations work in both Maya->Danny and Danny->Maya order without premature references', () => {
+    const m3m8 = [ARCHIVED_M03_MISSION, getMissionById('mission-08')!];
     // Path A: M03 Maya -> Danny
-    const sA = buildScenario();
+    const sA = buildScenario(m3m8);
     advanceToMission03Clues(sA);
     sA.maya.onInteract();
     const mayaFirstLine = sA.dialogue.getCurrentLine()?.text ?? '';
@@ -131,7 +134,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     expect(sA.mm.getActiveObjective()?.id).toBe('m3-inspect-watch-box');
 
     // Path B: M03 Danny -> Maya -> complete M03 -> M08 -> M05 Maya -> Danny
-    const sB = buildScenario();
+    const sB = buildScenario(m3m8);
     advanceToMission03Clues(sB);
     sB.danny.onInteract();
     expect(sB.dialogue.getCurrentLine()?.text.toLowerCase()).not.toContain('maya');
@@ -180,9 +183,9 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
   });
 
   it('2. hides future mission props during early missions and persists completed world changes cleanly', () => {
-    // Starting at M03 (index 1) -> future M05 props stay hidden until M05
-    const s = buildScenario();
-    s.mm.startCampaign(1);
+    // Starting archived M03 + M08 sequence -> future M05 props stay hidden until M05
+    const s = buildScenario([ARCHIVED_M03_MISSION, getMissionById('mission-08')!]);
+    s.mm.startCampaign(0);
     while (s.dialogue.isActive()) s.dialogue.advance();
     s.props.update(0.05);
 
@@ -307,8 +310,8 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
   });
 
   it('4. updates Yossi, Danny, and Maya ambient dialogues dynamically as world missions resolve', () => {
-    const s = buildScenario();
-    s.mm.startCampaign(1);
+    const s = buildScenario([ARCHIVED_M03_MISSION, getMissionById('mission-08')!]);
+    s.mm.startCampaign(0);
     while (s.dialogue.isActive()) s.dialogue.advance();
 
     // Complete M03 -> Danny reflects on watch near Swedish meatballs

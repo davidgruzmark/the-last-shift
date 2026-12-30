@@ -8,6 +8,7 @@ import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { InteractionManager } from '../src/interaction/InteractionManager';
 import {
   ARCHIVED_M02_MISSION,
+  ARCHIVED_M03_MISSION,
   ARCHIVED_M04_MISSION,
   ARCHIVED_M05_MISSION,
   CAMPAIGN_MISSIONS,
@@ -123,8 +124,11 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     expect(dialogue.getCurrentLine()?.text).toContain('TikTok');
     dialogue.close();
 
-    // Advance campaign to index 2 (marks mission-00 and M03 completed) -> David switches to Rolex Daytona remark
-    mm.startCampaign(2);
+    // Verify David switches to Rolex Daytona remark when archived mission-03 is completed
+    const completedM3 = new Set(['mission-03']);
+    bindContextAwareNpcDialogues(handles.npcs, {
+      hasCompletedMission: (id: string) => completedM3.has(id),
+    } as unknown as MissionManager);
     david.onInteract();
     expect(dialogue.getCurrentLine()?.text).toContain('Rolex Daytona');
     dialogue.close();
@@ -381,8 +385,8 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     m2Mm.resetCampaign();
     m2Props.update(0.016);
 
-    // 2. Start campaign at M03 (index 1: mission-00 -> M03 -> M08 -> M05 -> M07) -> Check CAM 01 + Mor + David hint
-    mm.startCampaign(1);
+    // 2. Archived M03 via F3 testing -> Check CAM 01 + Mor + David hint
+    expect(mm.startTestMission(ARCHIVED_M03_MISSION)).toBe(true);
     expect(mm.getActiveMission()?.id).toBe('mission-03');
     mm.notifyCameraInspected(0); // CAM 01 Showroom & Restaurant feed!
     expect(mm.getActiveObjective()?.id).toBe('m3-gather-clues');
@@ -405,8 +409,8 @@ describe('Phase 6.4: Three Friends Cast & Modular Arcade Firearm System', () => 
     const danny = handles.npcs.find((n) => n.id === 'employee-danny')!;
     danny.onInteract();
     while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getStatus()).toBe('completed_screen');
     mm.continueAfterCompletion();
-    expect(mm.getActiveMission()?.id).toBe('mission-08');
 
     // 3. Standalone archived M04 -> Shoot North Wall red emergency fuse box from across aisle!
     const m4Mm = new MissionManager([ARCHIVED_M04_MISSION], bus, dialogue, phone, handles.collectibles);

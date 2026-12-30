@@ -98,7 +98,7 @@ describe('Phase 7 polish and finale defect repairs', () => {
     i18n.setLanguage('en');
   });
 
-  it('shows Mission 6 started on the Mission 9 / mission-09 banner', () => {
+  it('shows Mission 5 started on the mission-09 finale banner', () => {
     const prevDoc = (globalThis as Record<string, unknown>).document;
     const prevWin = (globalThis as Record<string, unknown>).window;
     const hudRoot = createMockElement('hud-root');
@@ -120,12 +120,12 @@ describe('Phase 7 polish and finale defect repairs', () => {
         new PhoneManager(bus, false),
       );
       const ui = new MissionUI(hudRoot as unknown as HTMLElement, bus, mm);
-      mm.startCampaign(5);
+      mm.startCampaign(4);
       const banner = (ui as unknown as { container: { querySelector: (s: string) => { innerHTML: string } } })
         .container.querySelector('#mission-banner');
-      expect(formatMissionBannerTitle('mission-09', 'started')).toBe('MISSION 6 STARTED');
-      expect(banner.innerHTML).toContain('MISSION 6 STARTED');
-      expect(banner.innerHTML).not.toContain('MISSION 5 STARTED');
+      expect(formatMissionBannerTitle('mission-09', 'started')).toBe('MISSION 5 STARTED');
+      expect(banner.innerHTML).toContain('MISSION 5 STARTED');
+      expect(banner.innerHTML).not.toContain('MISSION 6 STARTED');
       expect(banner.innerHTML).toContain('THE LAST SHIFT');
     } finally {
       (globalThis as Record<string, unknown>).document = prevDoc;

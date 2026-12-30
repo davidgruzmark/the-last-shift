@@ -153,18 +153,29 @@ describe('Phase 3 & 3.1 Interaction Systems', () => {
       palette,
       cm,
     );
-    expect(door.radius).toBe(3.2);
+    expect(door.radius).toBe(4.6);
 
     const im = new InteractionManager(undefined, cm);
     im.register(door);
 
-    // Player at x=-2.4, z=1.25 is within 3.2m, facing +X, but blocked by 'blocking-wall'
+    // Player at x=-2.4, z=1.25 is within 4.6m, facing +X, but blocked by 'blocking-wall'
     im.update(0.016, new THREE.Vector3(-2.4, 0, 1.25), Math.PI / 2);
     expect(im.getActiveTarget()).toBeNull();
 
-    // Player at x=2.6, z=1.25 (unobstructed side, ~2.6m away) facing -X (-PI/2) CAN target the door
-    im.update(0.016, new THREE.Vector3(2.6, 0, 1.25), -Math.PI / 2);
+    // Player at x=3.8, z=1.25 (outside the swing arc, 3.8m away) facing -X (-PI/2) CAN target, open, and close cleanly
+    const clearOutsidePos = new THREE.Vector3(3.8, 0, 1.25);
+    im.update(0.016, clearOutsidePos, -Math.PI / 2);
     expect(im.getActiveTarget()?.id).toBe('swing-door');
+    door.onInteract();
+    for (let i = 0; i < 60; i++) {
+      door.update(1 / 60, clearOutsidePos);
+    }
+    expect(door.getCurrentAngle()).toBeGreaterThan(1.5);
+    door.onInteract();
+    for (let i = 0; i < 60; i++) {
+      door.update(1 / 60, clearOutsidePos);
+    }
+    expect(door.getCurrentAngle()).toBeLessThan(0.05);
 
     // Open door while standing inside its swing arc (x=1.0, z=0.4) -> leaf stops before overlapping player
     door.onInteract();

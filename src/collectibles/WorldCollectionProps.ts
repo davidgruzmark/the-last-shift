@@ -158,18 +158,20 @@ export interface WorldCollectionHooks {
   beers?: BeerCollection;
   collision?: CollisionManager;
   onJimmyChooCollected?: () => void;
+  isMission03Active?: () => boolean;
 }
 
 /**
  * Spawns and manages the real-world exploration pickups:
  * - Perfumes: Dior Sauvage EDP (F2 Restaurant), Jimmy Choo Man EDT (Warehouse East), Armani Code Parfum (Control Room VIP Locker),
  *   JPG Le Male Le Parfum (F2 Showroom luxury fragrance display; formerly archived M05's heist centerpiece)
- * - Watches: Casio G-Shock DW-5600E (F2 Restaurant), TAG Heuer Carrera (F2 Kitchens), Omega Seamaster Diver 300M (Parking Lot East)
- *   (Gold Rolex Daytona Ref. 126508 is Mission 2's centerpiece)
+ * - Watches: Casio G-Shock DW-5600E (F2 Restaurant), TAG Heuer Carrera (F2 Kitchens), Omega Seamaster Diver 300M (Parking Lot East),
+ *   and Gold Rolex Daytona Ref. 126508 (F2 MALM Bedroom Display when archived mission-03 is not active)
  */
 export class WorldCollectionProps {
   readonly group = new THREE.Group();
   private readonly props: WorldCollectibleProp[] = [];
+  private readonly hooks?: WorldCollectionHooks;
   private vipLockerDoor?: THREE.Object3D;
   private secretBeerFridge?: SecretBeerFridge;
 
@@ -183,6 +185,7 @@ export class WorldCollectionProps {
     hooks?: WorldCollectionHooks,
   ) {
     this.group.name = 'RealWorldCollectionProps';
+    this.hooks = hooks;
 
     const showMonologue = (lines: DialogueLine[]): void => {
       if (hooks?.dialogue && !hooks.dialogue.isActive()) {
@@ -223,6 +226,7 @@ export class WorldCollectionProps {
       id: string,
       rarity: WatchVisualRarity,
       anchor: WorldAnchor,
+      isHidden?: () => boolean,
     ): void => {
       const rig = createWatchModel(rarity);
       rig.group.scale.setScalar(1.15);
@@ -234,14 +238,17 @@ export class WorldCollectionProps {
         sparkles: rig.sparkles,
         ringColor: rarity === 'Legendary' ? 0xfbbf24 : rarity === 'Epic' ? 0xc98a2c : rarity === 'Rare' ? 0x60a5fa : 0x94a3b8,
         getPrompt: () => i18n.t('prompt.collectItem', { name: i18n.t(`item.${id}`).toUpperCase() }),
-        canInteract: () => !collectibles.hasCollected(id),
+        canInteract: () => !collectibles.hasCollected(id) && !(isHidden?.() ?? false),
         onTrigger: () => {
-          if (collectibles.hasCollected(id)) return;
+          if (collectibles.hasCollected(id) || isHidden?.()) return;
           prop.state.collected = true;
           prop.state.animTimer = 0;
           watches.unlockWatch(id);
         },
       });
+      if (isHidden?.() && !collectibles.hasCollected(id)) {
+        prop.state.meshGroup.visible = false;
+      }
       this.props.push(prop);
       this.group.add(prop.state.meshGroup);
       interactions.register(prop);
@@ -359,8 +366,15 @@ export class WorldCollectionProps {
     addWatchPickup('watch-tag-carrera', 'Epic', WORLD_ANCHORS.showroom.tagCarrera);
     // 7. Omega Seamaster Diver 300M (Rare Watch) — Parking Lot East Apron
     addWatchPickup('watch-omega-seamaster', 'Rare', WORLD_ANCHORS.parking.omegaSeamaster);
+    // 8. Gold Rolex Daytona Ref. 126508 (Legendary Watch) — F2 Showroom MALM Display (hidden during archived mission-03)
+    addWatchPickup(
+      'watch-rolex-daytona',
+      'Legendary',
+      WORLD_ANCHORS.showroom.malmWatchBox,
+      () => this.hooks?.isMission03Active?.() ?? false,
+    );
 
-    // 8. Fictional Cosmetic Beer Collection (Restaurant Bar, Warehouse, Floor 3 Corridor, Break Yard)
+    // 9. Fictional Cosmetic Beer Collection (Restaurant Bar, Warehouse, Floor 3 Corridor, Break Yard)
     if (hooks?.beers) {
       const beers = hooks.beers;
       const addBeerPickup = (id: string, variant: BeerVariant, anchor: WorldAnchor): void => {
@@ -418,11 +432,13 @@ export class WorldCollectionProps {
   }
 
   syncWithCollectibles(collectibles: CollectibleManager): void {
+    const hideRolexForM03 = this.hooks?.isMission03Active?.() ?? false;
     for (const prop of this.props) {
       const collected = collectibles.hasCollected(prop.id);
+      const hidden = prop.id === 'watch-rolex-daytona' && hideRolexForM03;
       prop.state.collected = collected;
       prop.state.animTimer = -1;
-      prop.state.meshGroup.visible = !collected;
+      prop.state.meshGroup.visible = !collected && !hidden;
       prop.state.visualPivot.position.y = 0.55;
       prop.state.visualPivot.scale.setScalar(1);
     }

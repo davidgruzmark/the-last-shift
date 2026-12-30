@@ -6,6 +6,7 @@ import type { MissionDefinition } from './MissionObjectives';
 export const SKIPPED_MISSION_IDS: ReadonlySet<string> = new Set([
   'mission-01',
   'mission-02',
+  'mission-03',
   'mission-04',
   'mission-05',
 ]);
@@ -1490,6 +1491,9 @@ export const ARCHIVED_M01_MISSION: MissionDefinition = MISSION_BY_ID.get('missio
 /** Preserved skipped M02 Warehouse Incident definition (available in F3 Mission Testing). */
 export const ARCHIVED_M02_MISSION: MissionDefinition = MISSION_BY_ID.get('mission-02')!;
 
+/** Preserved archived M03 Missing Watch definition (disabled from active campaign; available in F3 Mission Testing). */
+export const ARCHIVED_M03_MISSION: MissionDefinition = MISSION_BY_ID.get('mission-03')!;
+
 /** Preserved removed M04 Forklift Chase definition for legacy save migration & unit tests (non-playable in active design). */
 export const ARCHIVED_M04_MISSION: MissionDefinition = MISSION_BY_ID.get('mission-04')!;
 
@@ -1502,18 +1506,19 @@ export function getMissionById(id: string): MissionDefinition | undefined {
 
 /**
  * Active campaign progression order:
- * mission-00 (Lior's Loss in the Parking Lot) opens the shift as Mission 1, followed by
- * mission-03 (Mission 2), mission-08 (Mission 3), mission-07 (Mission 4),
- * mission-10 (Mission 5 — Urgent Call of Nature / מצוקקה), and mission-09 (Mission 6 — The Last Shift).
- * M01 (Cart Incident), M02 (Warehouse Incident) & M05 (Perfume Heist) remain preserved/excluded;
+ * mission-00 (Mission 1 — Lior's Loss, 08:05),
+ * mission-07 (Mission 2 — Steak Emergency / Lunch Break, 12:15),
+ * mission-10 (Mission 3 — Code Brown / מצוקקה, 12:55),
+ * mission-08 (Mission 4 — Security Breach, 14:15), and
+ * mission-09 (Mission 5 — The Last Shift, 15:45).
+ * M01, M02, M03 & M05 remain preserved/excluded (playable in F3);
  * M04 remains removed; M06 remains optional.
  */
 export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
   MISSION_BY_ID.get('mission-00')!,
-  MISSION_BY_ID.get('mission-03')!,
-  MISSION_BY_ID.get('mission-08')!,
   MISSION_BY_ID.get('mission-07')!,
   MISSION_BY_ID.get('mission-10')!,
+  MISSION_BY_ID.get('mission-08')!,
   MISSION_BY_ID.get('mission-09')!,
 ] as const;
 
@@ -1575,34 +1580,6 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
     },
   },
   {
-    id: 'mission-03',
-    number: 3,
-    titleKey: 'm3.title',
-    fallbackTitle: 'THE MISSING WATCH',
-    status: 'campaign',
-    playable: true,
-    launchKind: 'story',
-    spawn: {
-      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
-      floor: 1,
-      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
-    },
-  },
-  {
-    id: 'mission-08',
-    number: 8,
-    titleKey: 'm8.title',
-    fallbackTitle: 'SECURITY BREACH',
-    status: 'campaign',
-    playable: true,
-    launchKind: 'story',
-    spawn: {
-      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
-      floor: 1,
-      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
-    },
-  },
-  {
     id: 'mission-07',
     number: 7,
     titleKey: 'm7.title',
@@ -1628,6 +1605,20 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
       position: new THREE.Vector3(33.0, 5.8, 17.0),
       floor: 2,
       facingYaw: 0,
+    },
+  },
+  {
+    id: 'mission-08',
+    number: 8,
+    titleKey: 'm8.title',
+    fallbackTitle: 'SECURITY BREACH',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
+      floor: 1,
+      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
     },
   },
   {
@@ -1684,6 +1675,20 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
       position: WORLD_ANCHORS.warehouse.entrance.position.clone(),
       floor: 1,
       facingYaw: Math.PI,
+    },
+  },
+  {
+    id: 'mission-03',
+    number: 3,
+    titleKey: 'm3.title',
+    fallbackTitle: 'THE MISSING WATCH',
+    status: 'excluded',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
+      floor: 1,
+      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
     },
   },
   {
@@ -1834,7 +1839,13 @@ export function formatDebugMissionLabel(
 export function resolveNextSkipMissionId(currentMissionId: string | null): string {
   const activeOrder = CAMPAIGN_MISSIONS.map((m) => m.id);
   if (activeOrder.length === 0) return 'mission-00';
-  if (!currentMissionId || currentMissionId === 'mission-01' || currentMissionId === 'mission-02' || currentMissionId === 'mission-05') {
+  if (
+    !currentMissionId ||
+    currentMissionId === 'mission-01' ||
+    currentMissionId === 'mission-02' ||
+    currentMissionId === 'mission-03' ||
+    currentMissionId === 'mission-05'
+  ) {
     return activeOrder[0];
   }
   if (currentMissionId === 'mission-06') {

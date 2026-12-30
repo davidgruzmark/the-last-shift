@@ -740,7 +740,7 @@ export function setupRestroomInteractions(
   const stallDoorInteractable: Interactable = {
     id: 'restroom-usable-stall-door',
     type: 'interact',
-    radius: 3.2,
+    radius: 3.8,
     floor: 2,
     colliderIds: ['f2-restroom-stall-door-2', 'f2-restroom-stall-div-1'],
     getWorldPosition: () => new THREE.Vector3(41.8, RESTROOM_FLOOR_Y + 1.0, 16.56),

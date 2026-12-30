@@ -5,7 +5,7 @@ import { i18n } from '../i18n/LocalizationManager';
 import type { CollisionManager, FloorId } from '../world/CollisionManager';
 import type { Interactable } from './Interactable';
 
-const DEFAULT_DOOR_INTERACT_RADIUS = 3.2;
+const DEFAULT_DOOR_INTERACT_RADIUS = 4.6;
 const DOOR_SWING_CLEARANCE = PLAYER_CONFIG.radius + 0.08;
 const DOORWAY_BLOCK_CLEARANCE = PLAYER_CONFIG.radius + 0.14;
 const DEFAULT_UNLOCK_DURATION_SEC = 0.85;

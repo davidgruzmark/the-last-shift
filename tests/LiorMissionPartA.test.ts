@@ -58,19 +58,24 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
     i18n.setLanguage('en');
   });
 
-  it('runs campaign 00,03,08,07,10,09 with ordinals 1-6 and archives mission-05 as excluded/playable', () => {
+  it('runs campaign 00,07,10,08,09 with ordinals 1-5 and archives mission-03 and mission-05 as excluded/playable', () => {
     expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
       'mission-00',
-      'mission-03',
-      'mission-08',
       'mission-07',
       'mission-10',
+      'mission-08',
       'mission-09',
     ]);
-    expect(CAMPAIGN_MISSIONS).toHaveLength(6);
-    expect(CAMPAIGN_MISSIONS.map((m) => getCampaignOrdinal(m.id))).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(CAMPAIGN_MISSIONS).toHaveLength(5);
+    expect(CAMPAIGN_MISSIONS.map((m) => getCampaignOrdinal(m.id))).toEqual([1, 2, 3, 4, 5]);
+    expect(getCampaignOrdinal('mission-03')).toBeNull();
     expect(getCampaignOrdinal('mission-05')).toBeNull();
+    expect(SKIPPED_MISSION_IDS.has('mission-03')).toBe(true);
     expect(SKIPPED_MISSION_IDS.has('mission-05')).toBe(true);
+
+    const m3Catalog = MISSION_TEST_CATALOG.find((e) => e.id === 'mission-03');
+    expect(m3Catalog?.status).toBe('excluded');
+    expect(m3Catalog?.playable).toBe(true);
 
     const m5Catalog = MISSION_TEST_CATALOG.find((e) => e.id === 'mission-05');
     expect(m5Catalog?.status).toBe('excluded');
@@ -121,7 +126,7 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
     expect(m0.completionMessage).toContain('Jimmy Choo');
   });
 
-  it('plays through the full Lior flow in MissionManager and advances to mission-03', () => {
+  it('plays through the full Lior flow in MissionManager and advances to mission-07', () => {
     const scriptEvents: string[] = [];
     const bus = new EventBus<GameEvents>();
     const dlg = new DialogueManager(bus);
@@ -170,7 +175,7 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
     expect(mgr.hasCompletedMission('mission-00')).toBe(true);
 
     mgr.continueAfterCompletion();
-    expect(mgr.getActiveMission()?.id).toBe('mission-03');
+    expect(mgr.getActiveMission()?.id).toBe('mission-07');
     expect(getCampaignOrdinal(mgr.getActiveMission()?.id)).toBe(2);
   });
 
@@ -212,11 +217,11 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
       expect(
         mm.restoreSaveState(
           baseSave({
-            missionIndex: 3,
+            missionIndex: 1,
             activeMissionId: 'mission-05',
             objectiveIndex: 4,
             status,
-            completedMissions: ['mission-00', 'mission-03', 'mission-08'],
+            completedMissions: ['mission-00'],
             money: 1600,
           }),
         ),

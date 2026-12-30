@@ -71,11 +71,14 @@ export class SoundEffects {
   private sirenGain: GainNode | null = null;
   private sirenLfo: OscillatorNode | null = null;
   private sirenActive = false;
+  private quickReverbFartBuffer: AudioBuffer | null = null;
+  private quickReverbFartLoading: Promise<AudioBuffer | null> | null = null;
 
   unlock(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     this.applyLoopGains();
+    this.preloadQuickReverbFart();
   }
 
   setVolume(volume: number): void {
@@ -275,6 +278,92 @@ export class SoundEffects {
   playPickup(): void {
     this.playTone(620, 980, 0.08, 'sine', 0.14);
     this.playTone(980, 1240, 0.07, 'triangle', 0.1, 0.05);
+  }
+
+  private getQuickReverbFartUrl(): string {
+    const base =
+      (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
+    const normalized = base.endsWith('/') ? base : `${base}/`;
+    return `${normalized}audio/quick-reverb-fart.mp3`;
+  }
+
+  preloadQuickReverbFart(): void {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    if (this.quickReverbFartBuffer || this.quickReverbFartLoading) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    void this.loadQuickReverbFart(ctx);
+  }
+
+  private loadQuickReverbFart(ctx: AudioContext): Promise<AudioBuffer | null> {
+    if (this.quickReverbFartBuffer) return Promise.resolve(this.quickReverbFartBuffer);
+    if (this.quickReverbFartLoading) return this.quickReverbFartLoading;
+    if (typeof fetch !== 'function') return Promise.resolve(null);
+
+    this.quickReverbFartLoading = fetch(this.getQuickReverbFartUrl())
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => (buf ? ctx.decodeAudioData(buf.slice(0)) : null))
+      .then((decoded) => {
+        if (decoded) this.quickReverbFartBuffer = decoded;
+        return decoded;
+      })
+      .catch(() => null)
+      .finally(() => {
+        this.quickReverbFartLoading = null;
+      });
+    return this.quickReverbFartLoading;
+  }
+
+  private playBufferNow(ctx: AudioContext, buffer: AudioBuffer): void {
+    if (this.muted || this.volume <= 0) return;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = Math.min(1, this.volume * 0.95);
+    source.connect(gain);
+    gain.connect(ctx.destination);
+    source.start();
+  }
+
+  /** Plays the Quick Reverb Fart MP3 (with HTMLAudio and procedural fallback) on stall entry. */
+  playQuickReverbFart(): void {
+    if (typeof window === 'undefined' || this.muted || this.volume <= 0) return;
+    const ctx = this.ensureContext();
+    if (ctx && this.quickReverbFartBuffer) {
+      this.playBufferNow(ctx, this.quickReverbFartBuffer);
+      return;
+    }
+
+    const playFallback = (): void => {
+      if (this.muted || this.volume <= 0) return;
+      if (typeof Audio !== 'undefined') {
+        try {
+          const audio = new Audio(this.getQuickReverbFartUrl());
+          audio.volume = Math.max(0, Math.min(1, this.volume * 0.95));
+          void audio.play().catch(() => {
+            this.playTone(135, 58, 0.28, 'sawtooth', 0.08);
+            this.playNoise(0.45, 0.05, 320, 'bandpass', 2.4);
+          });
+          return;
+        } catch {
+          // Fall through to procedural synthesis
+        }
+      }
+      this.playTone(135, 58, 0.28, 'sawtooth', 0.08);
+      this.playNoise(0.45, 0.05, 320, 'bandpass', 2.4);
+    };
+
+    if (ctx) {
+      void this.loadQuickReverbFart(ctx).then((decoded) => {
+        if (decoded) {
+          this.playBufferNow(ctx, decoded);
+        } else {
+          playFallback();
+        }
+      });
+      return;
+    }
+    playFallback();
   }
 
   playBallKick(): void {
