@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createNpcModel, type NpcModelResult, type NpcVisualConfig } from '../assets/characters/NpcModel';
+import { createParkedCar } from '../assets/environments/IkeaFurnitureAssets';
 import type { MaterialPalette } from '../assets/materials/Palette';
 import { sfx } from '../audio/SoundEffects';
 import { i18n } from '../i18n/LocalizationManager';
@@ -28,38 +29,49 @@ const LOOKAHEAD_ANGLES_RAD = [
   (-Math.PI * 3) / 4,
 ];
 
-const CONFRONT_LINES: DialogueLine[] = [
+/**
+ * Confrontation dialogue (EN fallback text; part A supplies translations for
+ * m0.confront.1-5 / m0.confront.outOfOrder). Story: the three thieves broke
+ * into Lior's car in Row B and stole his Jimmy Choo Man perfume.
+ */
+export const M0_CONFRONT_LINES: DialogueLine[] = [
   {
     speaker: 'KFIR',
     speakerKey: 'speaker.KFIR',
-    text: "Hey, guys—IKEA security. What are you doing hanging around customers' cars here?",
+    text: "Hey! IKEA security. Step away from my friend's car—slowly.",
     textKey: 'm0.confront.1',
   },
   {
     speaker: 'SUSPECT IN BLACK',
     speakerKey: 'speaker.SUSPECT IN BLACK',
-    text: 'Relax, officer... just admiring the paint jobs.',
+    text: 'Relax, officer... we were just admiring the paint job.',
     textKey: 'm0.confront.2',
   },
   {
     speaker: 'KFIR',
     speakerKey: 'speaker.KFIR',
-    text: 'Nobody checks four rows of bumpers in matching black jackets. Show me some ID.',
+    text: "Funny. The paint job didn't smash its own window. What's in your hand—is that Jimmy Choo?",
     textKey: 'm0.confront.3',
   },
   {
     speaker: 'SUSPECT IN BLACK',
     speakerKey: 'speaker.SUSPECT IN BLACK',
-    text: 'Yeah—catch us if you want one! Split up and run!',
+    text: "Uh... it's mine! I always smell this good!",
     textKey: 'm0.confront.4',
+  },
+  {
+    speaker: 'SUSPECT IN BLACK',
+    speakerKey: 'speaker.SUSPECT IN BLACK',
+    text: 'Forget it—split up and run!',
+    textKey: 'm0.confront.5',
   },
 ];
 
-const CONFRONT_LINES_OUT_OF_ORDER: DialogueLine[] = [
+export const M0_CONFRONT_LINES_OUT_OF_ORDER: DialogueLine[] = [
   {
     speaker: 'KFIR',
     speakerKey: 'speaker.KFIR',
-    text: "Hey, guys—IKEA security. What are you doing hanging around customers' cars here?",
+    text: "Hey! IKEA security. Step away from my friend's car—slowly.",
     textKey: 'm0.confront.1',
   },
   {
@@ -71,16 +83,46 @@ const CONFRONT_LINES_OUT_OF_ORDER: DialogueLine[] = [
   {
     speaker: 'KFIR',
     speakerKey: 'speaker.KFIR',
-    text: 'Nobody checks four rows of bumpers in matching black jackets. Show me some ID.',
+    text: "Funny. The paint job didn't smash its own window. What's in your hand—is that Jimmy Choo?",
     textKey: 'm0.confront.3',
   },
   {
     speaker: 'SUSPECT IN BLACK',
     speakerKey: 'speaker.SUSPECT IN BLACK',
-    text: 'Yeah—catch us if you want one! Split up and run!',
+    text: "Uh... it's mine! I always smell this good!",
     textKey: 'm0.confront.4',
   },
+  {
+    speaker: 'SUSPECT IN BLACK',
+    speakerKey: 'speaker.SUSPECT IN BLACK',
+    text: 'Forget it—split up and run!',
+    textKey: 'm0.confront.5',
+  },
 ];
+
+/** Objectives in which the thieves can be questioned (head-outside is the
+ *  out-of-order shortcut; talk/CCTV stages only show them, e.g. on CAM 02). */
+export const M0_QUESTIONABLE_OBJECTIVES: ReadonlySet<string> = new Set([
+  'm0-head-outside',
+  'm0-question-suspects',
+]);
+
+/** All objectives before the chase; rewinding into any resets the huddle. */
+const M0_PRE_CHASE_OBJECTIVES: ReadonlySet<string> = new Set([
+  'm0-talk-lior',
+  'm0-check-cctv',
+  'm0-head-outside',
+  'm0-question-suspects',
+]);
+
+/**
+ * Lior's broken-into car, Row B. East side faces CAM 02 (44.5, 9.2, 62 ->
+ * lookAt 20, 1.4, 34), so the thieves huddle on the camera side of the car
+ * and stay visible on the CCTV feed from mission start.
+ */
+export const M0_LIOR_CAR_POSITION = new THREE.Vector3(24.0, 0, 43.0);
+export const M0_LIOR_CAR_YAW = 0;
+export const M0_LIOR_CAR_COLLIDER_ID = 'm0-lior-car';
 
 export type SuspectIntroPhase = 'huddle' | 'fleeing' | 'stopped';
 
@@ -240,6 +282,7 @@ export class ParkingLotSuspectActor implements Interactable, ShootableTarget {
     this.facingYaw = this.huddleYaw;
     this.meshGroup.position.copy(this.position);
     this.rig.root.rotation.y = this.facingYaw;
+    this.rig.headGroup.rotation.y = 0;
     this.rig.hips.position.y = 0.78 * this.rig.heightScale;
     this.rig.leftArm.rotation.x = 0;
     this.rig.rightArm.rotation.x = 0;
@@ -253,6 +296,61 @@ export class ParkingLotSuspectActor implements Interactable, ShootableTarget {
   setVisible(visible: boolean): void {
     this.visible = visible;
     this.meshGroup.visible = visible;
+  }
+
+  isVisible(): boolean {
+    return this.visible;
+  }
+
+  /** Instant reposition (police-sequence watchdog / boarding snap). */
+  teleportTo(pos: THREE.Vector3, facingYaw?: number): void {
+    this.position.set(pos.x, 0, pos.z);
+    this.meshGroup.position.copy(this.position);
+    if (facingYaw !== undefined) {
+      this.facingYaw = facingYaw;
+      this.rig.root.rotation.y = facingYaw;
+    }
+    this.lastProgressAnchor.copy(this.position);
+  }
+
+  /**
+   * Custody walk used by PolicePickupSystem: shuffles toward `target` with
+   * hands raised. Direct steering (no collision) — the authored route crosses
+   * the open promenade, and the sequence watchdog teleports on timeout.
+   * Returns true once within boarding distance of the target.
+   */
+  walkHandsUpStep(dt: number, target: THREE.Vector3, speed = 1.55): boolean {
+    const dx = target.x - this.position.x;
+    const dz = target.z - this.position.z;
+    const dist = Math.hypot(dx, dz);
+    const k = 1 - Math.exp(-12 * dt);
+    this.rig.leftArm.rotation.x += (-2.85 - this.rig.leftArm.rotation.x) * k;
+    this.rig.rightArm.rotation.x += (-2.85 - this.rig.rightArm.rotation.x) * k;
+    this.rig.headGroup.rotation.y = 0;
+    if (dist <= 0.38) {
+      this.rig.leftLeg.rotation.x += (0 - this.rig.leftLeg.rotation.x) * k;
+      this.rig.rightLeg.rotation.x += (0 - this.rig.rightLeg.rotation.x) * k;
+      this.rig.hips.position.y += (0.72 * this.rig.heightScale - this.rig.hips.position.y) * k;
+      return true;
+    }
+    const step = Math.min(dist, speed * dt);
+    this.position.x += (dx / dist) * step;
+    this.position.z += (dz / dist) * step;
+    this.position.y = 0;
+    this.meshGroup.position.copy(this.position);
+    const desiredYaw = Math.atan2(dx, dz);
+    let yawDiff = desiredYaw - this.facingYaw;
+    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+    this.facingYaw += yawDiff * Math.min(1, 8 * dt);
+    this.rig.root.rotation.y = this.facingYaw;
+    this.walkCycle += speed * dt * 3.4;
+    const swing = Math.sin(this.walkCycle) * 0.42;
+    this.rig.hips.position.y =
+      0.74 * this.rig.heightScale + Math.abs(Math.cos(this.walkCycle)) * 0.025;
+    this.rig.leftLeg.rotation.x = swing;
+    this.rig.rightLeg.rotation.x = -swing;
+    return dist - step <= 0.38;
   }
 
   isStopped(): boolean {
@@ -613,12 +711,21 @@ export class ParkingLotIntroSystem {
   private readonly shootables: readonly ShootableTarget[];
   private readonly onNotice?: (msg: string) => void;
   private readonly onSuspectStateChange?: () => void;
+  private readonly collision: CollisionManager;
+  private readonly liorCarGroup: THREE.Group;
+  private readonly alarmLightMat: THREE.MeshStandardMaterial;
+  private readonly alarmBlinkMat: THREE.MeshStandardMaterial;
 
   private phase: SuspectIntroPhase = 'huddle';
   private fleeGraceTimer = 0;
   private fleeBurstTimer = 0;
   private sessionToken = 0;
   private lastPlayerPos: THREE.Vector3 | null = null;
+  /** PolicePickupSystem drives the suspects; update() must not override them. */
+  private custodyMode = false;
+  /** Thieves have boarded the police car and left the lot. */
+  private takenAway = false;
+  private alarmTimer = 0;
 
   constructor(options: {
     missions: MissionManager;
@@ -631,6 +738,7 @@ export class ParkingLotIntroSystem {
     onSuspectStateChange?: () => void;
   }) {
     this.group.name = 'ParkingLotIntroSystemRoot';
+    this.collision = options.collision;
     this.missions = options.missions;
     this.dialogue = options.dialogue;
     this.dynamicProps = options.dynamicProps;
@@ -647,7 +755,8 @@ export class ParkingLotIntroSystem {
       const objId = this.missions.getActiveObjective()?.id;
       if (this.phase === 'huddle') {
         return (
-          (objId === 'm0-head-outside' || objId === 'm0-question-suspects') &&
+          objId !== undefined &&
+          M0_QUESTIONABLE_OBJECTIVES.has(objId) &&
           !this.dialogue.isActive()
         );
       }
@@ -681,9 +790,10 @@ export class ParkingLotIntroSystem {
     const configs: SuspectActorConfig[] = [
       {
         id: 'm0-suspect-alpha',
-        huddlePos: new THREE.Vector3(20.6, 0, 39.2),
-        huddleYaw: 0.7,
+        huddlePos: new THREE.Vector3(25.9, 0, 41.4),
+        huddleYaw: -1.25,
         fleeWaypoints: [
+          new THREE.Vector3(20.5, 0, 37.5),
           new THREE.Vector3(14.5, 0, 46.5),
           new THREE.Vector3(4.5, 0, 46.5),
           new THREE.Vector3(-7.5, 0, 44.0),
@@ -706,8 +816,8 @@ export class ParkingLotIntroSystem {
       },
       {
         id: 'm0-suspect-bravo',
-        huddlePos: new THREE.Vector3(22.4, 0, 38.9),
-        huddleYaw: -0.85,
+        huddlePos: new THREE.Vector3(26.2, 0, 43.6),
+        huddleYaw: -1.85,
         fleeWaypoints: [
           new THREE.Vector3(27.5, 0, 40.5),
           new THREE.Vector3(43.5, 0, 41.2),
@@ -733,8 +843,8 @@ export class ParkingLotIntroSystem {
       },
       {
         id: 'm0-suspect-charlie',
-        huddlePos: new THREE.Vector3(21.4, 0, 40.5),
-        huddleYaw: Math.PI - 0.1,
+        huddlePos: new THREE.Vector3(25.6, 0, 45.4),
+        huddleYaw: -2.45,
         fleeWaypoints: [
           new THREE.Vector3(20.5, 0, 48.5),
           new THREE.Vector3(9.5, 0, 53.5),
@@ -775,6 +885,123 @@ export class ParkingLotIntroSystem {
       this.group.add(suspect.meshGroup);
       options.interactions.register(suspect);
     }
+
+    const car = this.buildLiorCar(options.palette);
+    this.liorCarGroup = car.group;
+    this.alarmLightMat = car.alarmLightMat;
+    this.alarmBlinkMat = car.alarmBlinkMat;
+    this.group.add(this.liorCarGroup);
+    // Toggleable collider: only solid while mission-00 is active, so the
+    // mission-scoped car can never softlock the lot in later missions.
+    this.collision.addOrientedBox(
+      M0_LIOR_CAR_COLLIDER_ID,
+      new THREE.Vector3(M0_LIOR_CAR_POSITION.x, 0.75, M0_LIOR_CAR_POSITION.z),
+      new THREE.Vector3(0.98, 0.75, 2.1),
+      M0_LIOR_CAR_YAW,
+      true,
+    );
+    this.collision.setColliderEnabled(M0_LIOR_CAR_COLLIDER_ID, false);
+    this.liorCarGroup.visible = false;
+  }
+
+  /**
+   * Lior's car with break-in dressing: open driver door on the CAM 02 side,
+   * smashed-window glass shards on the asphalt, and a blinking alarm beacon.
+   */
+  private buildLiorCar(palette: MaterialPalette): {
+    group: THREE.Group;
+    alarmLightMat: THREE.MeshStandardMaterial;
+    alarmBlinkMat: THREE.MeshStandardMaterial;
+  } {
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x7c2d12,
+      roughness: 0.32,
+      metalness: 0.45,
+      flatShading: true,
+    });
+    const built = createParkedCar(palette, bodyMat);
+    const group = built.group;
+    group.name = 'M0LiorCar';
+    group.position.copy(M0_LIOR_CAR_POSITION);
+    group.rotation.y = M0_LIOR_CAR_YAW;
+
+    // Open front door, swung out on the east (camera) side.
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(0.96, 0, 0.95);
+    doorPivot.rotation.y = -1.05;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.95, 1.05), bodyMat);
+    door.position.set(0, 0.78, -0.52);
+    door.castShadow = true;
+    const doorGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.34, 0.9),
+      new THREE.MeshStandardMaterial({
+        color: 0xbfe3f5,
+        roughness: 0.12,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.45,
+        flatShading: true,
+      }),
+    );
+    doorGlass.position.set(0, 1.28, -0.52);
+    doorPivot.add(door, doorGlass);
+    group.add(doorPivot);
+
+    // Smashed side window: dark opening + glass shards scattered beside the car.
+    const smashedWindow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, 0.42, 0.85),
+      new THREE.MeshStandardMaterial({ color: 0x0a0f16, roughness: 0.9, flatShading: true }),
+    );
+    smashedWindow.position.set(0.85, 1.18, 0.35);
+    group.add(smashedWindow);
+    const shardMat = new THREE.MeshStandardMaterial({
+      color: 0xcfe9f7,
+      roughness: 0.1,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.8,
+      emissive: 0x9fd4ef,
+      emissiveIntensity: 0.25,
+      flatShading: true,
+    });
+    const shardOffsets: Array<[number, number, number]> = [
+      [1.35, 0.5, 0.4], [1.6, 0.1, 1.2], [1.25, 0.9, 2.1], [1.8, 0.75, 0.9],
+      [1.45, -0.25, 1.7], [1.15, 0.25, 2.8], [1.7, 1.15, 2.4], [1.3, 1.35, 0.2],
+    ];
+    for (const [sx, sz, rot] of shardOffsets) {
+      const shard = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.03, 3), shardMat);
+      shard.position.set(sx, 0.025, sz);
+      shard.rotation.y = rot;
+      group.add(shard);
+    }
+
+    // Alarm beacon on the dash + blinking indicator lamps.
+    const alarmLightMat = new THREE.MeshStandardMaterial({
+      color: 0x7f1d1d,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.15,
+      roughness: 0.3,
+      flatShading: true,
+    });
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), alarmLightMat);
+    beacon.position.set(0, 1.56, 0.55);
+    group.add(beacon);
+    const alarmBlinkMat = new THREE.MeshStandardMaterial({
+      color: 0x92400e,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.1,
+      roughness: 0.3,
+      flatShading: true,
+    });
+    for (const bx of [-0.8, 0.8]) {
+      const blinker = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.06), alarmBlinkMat);
+      blinker.position.set(bx, 0.62, 2.08);
+      group.add(blinker);
+      const blinkerRear = blinker.clone();
+      blinkerRear.position.z = -2.08;
+      group.add(blinkerRear);
+    }
+    return { group, alarmLightMat, alarmBlinkMat };
   }
 
   private startQuestionDialogue(): void {
@@ -810,12 +1037,12 @@ export class ParkingLotIntroSystem {
       this.dialogue.registerSpeaker(localizedSpeaker, suspectPos, suspectYaw, 1.58, false);
     }
 
-    const lines = outOfOrder ? CONFRONT_LINES_OUT_OF_ORDER : CONFRONT_LINES;
+    const lines = outOfOrder ? M0_CONFRONT_LINES_OUT_OF_ORDER : M0_CONFRONT_LINES;
     this.dialogue.start(localizedSpeaker, lines, () => {
       if (token !== this.sessionToken) return;
       if (this.missions.getActiveMission()?.id !== 'mission-00') return;
       const objId = this.missions.getActiveObjective()?.id;
-      if (objId === 'm0-head-outside' || objId === 'm0-question-suspects') {
+      if (objId !== undefined && M0_QUESTIONABLE_OBJECTIVES.has(objId)) {
         this.triggerFlee(true);
         this.missions.notifyInteract('m0-suspects-question');
       }
@@ -854,6 +1081,7 @@ export class ParkingLotIntroSystem {
   }
 
   restoreStoppedIds(ids: readonly string[]): void {
+    this.custodyMode = false;
     for (const suspect of this.suspects) {
       suspect.resetToHuddle();
       if (ids.includes(suspect.id)) {
@@ -861,9 +1089,25 @@ export class ParkingLotIntroSystem {
       }
     }
     const objId = this.missions.getActiveObjective()?.id;
-    if (this.missions.getActiveMission()?.id === 'mission-00' && objId === 'm0-stop-suspects') {
+    const isM0 = this.missions.getActiveMission()?.id === 'mission-00';
+    if (isM0 && objId === 'm0-stop-suspects') {
+      this.takenAway = false;
       this.phase = this.suspects.every((s) => s.isStopped()) ? 'stopped' : 'fleeing';
+    } else if (isM0 && objId === 'm0-police-pickup') {
+      // Mid-police reload: thieves wait hands-up; PolicePickupSystem restarts
+      // via the refired onStartEvent (or GameEngine's restore check).
+      this.takenAway = false;
+      this.phase = 'stopped';
+      for (const suspect of this.suspects) suspect.forceStopped();
+    } else if (isM0 && (objId === 'm0-recover-perfume' || objId === 'm0-return-lior')) {
+      this.takenAway = true;
+      this.phase = 'stopped';
+      for (const suspect of this.suspects) {
+        suspect.forceStopped();
+        suspect.setVisible(false);
+      }
     } else {
+      this.takenAway = false;
       this.phase = 'huddle';
     }
   }
@@ -873,10 +1117,54 @@ export class ParkingLotIntroSystem {
     this.phase = 'huddle';
     this.fleeGraceTimer = 0;
     this.fleeBurstTimer = 0;
+    this.custodyMode = false;
+    this.takenAway = false;
+    this.liorCarGroup.visible = false;
+    this.collision.setColliderEnabled(M0_LIOR_CAR_COLLIDER_ID, false);
     for (const suspect of this.suspects) {
       suspect.setVisible(false);
       suspect.resetToHuddle();
     }
+  }
+
+  isCustodyMode(): boolean {
+    return this.custodyMode;
+  }
+
+  isTakenAway(): boolean {
+    return this.takenAway;
+  }
+
+  isLiorCarVisible(): boolean {
+    return this.liorCarGroup.visible;
+  }
+
+  /**
+   * Hands the stopped thieves to PolicePickupSystem: hands-up, visible, and
+   * exempt from this system's per-frame stepping until releaseCustody().
+   * Safe to call again on sequence restart (idempotent).
+   */
+  prepareForPolicePickup(): void {
+    this.custodyMode = true;
+    this.takenAway = false;
+    this.phase = 'stopped';
+    for (const suspect of this.suspects) {
+      suspect.forceStopped();
+      suspect.setVisible(true);
+    }
+  }
+
+  /** Thieves boarded and left; keep them hidden for the rest of mission-00. */
+  markTakenAway(): void {
+    this.takenAway = true;
+    this.phase = 'stopped';
+    for (const suspect of this.suspects) {
+      suspect.setVisible(false);
+    }
+  }
+
+  releaseCustody(): void {
+    this.custodyMode = false;
   }
 
   getActiveTargetPosition(dynamicKey: string, referencePos?: THREE.Vector3): THREE.Vector3 | null {
@@ -920,19 +1208,46 @@ export class ParkingLotIntroSystem {
       for (const s of this.suspects) {
         s.setVisible(false);
       }
+      this.liorCarGroup.visible = false;
+      this.collision.setColliderEnabled(M0_LIOR_CAR_COLLIDER_ID, false);
       return;
     }
 
+    // Lior's car + thieves are present from mission start, so they are
+    // visible on CAM 02 during the CCTV stage. The car stays for the whole
+    // mission; its collider is only solid while the mission is active.
+    this.liorCarGroup.visible = true;
+    this.collision.setColliderEnabled(M0_LIOR_CAR_COLLIDER_ID, true);
+    this.alarmTimer += dt;
+    const alarmOn = Math.sin(this.alarmTimer * 7.0) > 0;
+    this.alarmLightMat.emissiveIntensity = alarmOn ? 2.4 : 0.15;
+    this.alarmBlinkMat.emissiveIntensity = alarmOn ? 0.1 : 2.0;
+
     const objId = this.missions.getActiveObjective()?.id;
+
+    // Police sequence owns the thieves (walk-to-car, boarding, hiding).
+    if (this.custodyMode) return;
+
     if (objId === 'm0-stop-suspects' && this.phase === 'huddle') {
       this.phase = 'fleeing';
       this.fleeBurstTimer = 1.0;
     } else if (
-      (objId === 'm0-head-outside' || objId === 'm0-question-suspects') &&
+      objId !== undefined &&
+      M0_PRE_CHASE_OBJECTIVES.has(objId) &&
       this.phase !== 'huddle'
     ) {
+      // Rewind (test launch / restore / out-of-order confront that the
+      // mission did not skip ahead from): back to the huddle by the car.
       this.phase = 'huddle';
+      this.takenAway = false;
       for (const s of this.suspects) s.resetToHuddle();
+    } else if (
+      objId === 'm0-police-pickup' ||
+      objId === 'm0-recover-perfume' ||
+      objId === 'm0-return-lior'
+    ) {
+      this.phase = 'stopped';
+      if (objId !== 'm0-police-pickup') this.takenAway = true;
     }
 
     if (this.fleeGraceTimer > 0) {
@@ -944,7 +1259,8 @@ export class ParkingLotIntroSystem {
 
     const runSpeed = this.fleeBurstTimer > 0 ? 5.85 : 4.65;
     for (const suspect of this.suspects) {
-      suspect.setVisible(true);
+      suspect.setVisible(!this.takenAway);
+      if (this.takenAway) continue;
       suspect.stepActor(dt, {
         phase: this.phase,
         playerPos,

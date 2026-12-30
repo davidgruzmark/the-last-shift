@@ -16,6 +16,7 @@ import {
   ARCHIVED_M01_MISSION,
   ARCHIVED_M02_MISSION,
   ARCHIVED_M04_MISSION,
+  ARCHIVED_M05_MISSION,
   CAMPAIGN_MISSIONS,
 } from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
@@ -140,7 +141,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     while (sB.dialogue.isActive()) sB.dialogue.advance();
     expect(sB.mm.getActiveObjective()?.id).toBe('m3-inspect-watch-box');
 
-    // Finish M03 -> M08 to reach M05 witness interviews
+    // Finish M03 -> M08, then launch archived M05 (F3) for witness interviews
     sB.mm.notifyInteract('m3-watch-box-clue');
     while (sB.dialogue.isActive()) sB.dialogue.advance();
     sB.mm.notifyInteract('m3-missing-watch');
@@ -149,6 +150,8 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     sB.mm.continueAfterCompletion();
 
     completeMission08(sB);
+    sB.mm.startTestMission(ARCHIVED_M05_MISSION);
+    while (sB.dialogue.isActive()) sB.dialogue.advance();
 
     sB.phone.declineCall();
     sB.mm.update(0.016, WORLD_ANCHORS.showroom.m5Reach.position.clone(), {
@@ -190,7 +193,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     expect(byName('MissionProp_m5-jpg-le-male-bottle').visible).toBe(false);
     expect(byName('MissionProp_m4-emergency-switch').visible).toBe(false);
 
-    // Complete M03 & M08 -> M05 activates cleanly
+    // Complete M03 & M08 -> archived M05 (F3) activates cleanly
     s.mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
       committedFloor: 2,
       onTransition: false,
@@ -210,6 +213,8 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     s.mm.continueAfterCompletion();
 
     completeMission08(s);
+    s.mm.startTestMission(ARCHIVED_M05_MISSION);
+    while (s.dialogue.isActive()) s.dialogue.advance();
     s.props.update(0.05);
 
     expect(byName('MissionProp_m5-empty-display').visible).toBe(true);

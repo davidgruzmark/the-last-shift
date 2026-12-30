@@ -82,7 +82,8 @@ describe('Dialogue Camera, Kfir Reply Framing & Danny Hijack Regression Suite', 
         localInteractions.register(dannyNpc);
         const phone = new PhoneManager(bus, true);
         const missions = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
-        missions.startCampaign(0, 1);
+        // Objective 3 = m0-question-suspects (after talk-lior/check-cctv/head-outside)
+        missions.startCampaign(0, 3);
         dialogue.close();
 
         const parkingIntro = new ParkingLotIntroSystem({

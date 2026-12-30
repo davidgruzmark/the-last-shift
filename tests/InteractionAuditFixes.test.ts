@@ -240,7 +240,7 @@ describe('Interaction, Dialogue, Camera & Mission Audit Regression Suite', () =>
     );
     const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
     mm.registerNpcs([omer]);
-    mm.startCampaign(4); // mission-07
+    mm.startCampaign(3); // mission-07
 
     omer.onInteract();
     expect(dialogue.getState().total).toBe(2);

@@ -508,24 +508,43 @@ export function bindContextAwareNpcDialogues(
       );
     } else if (npc.id === 'friend-lior') {
       const baseLines = FRIEND_NPCS.find((f) => f.id === 'friend-lior')?.lines ?? [];
-      npc.setAmbientDialogueResolver(() =>
-        missions.hasCompletedMission('mission-05')
-          ? [
-              {
-                speaker: 'LIOR',
-                speakerKey: 'speaker.LIOR',
-                text: 'Wait, someone boosted Le Male Le Parfum right off the display?! Good thing my Jimmy Choo bottle is safe in my pocket.',
-                textKey: 'ambient.lior.m5.1',
-              },
-              {
-                speaker: 'KFIR',
-                speakerKey: 'speaker.KFIR',
-                text: 'Please keep your cologne budget away from my crime scenes, Lior.',
-                textKey: 'ambient.lior.m5.2',
-              },
-            ]
-          : baseLines,
-      );
+      npc.setAmbientDialogueResolver(() => {
+        // Campaign: after Lior's Loss (mission-00) his Jimmy Choo is back home safe.
+        if (missions.hasCompletedMission('mission-00')) {
+          return [
+            {
+              speaker: 'LIOR',
+              speakerKey: 'speaker.LIOR',
+              text: 'Brother, I still check the glovebox every hour. My Jimmy Choo sleeps there now—locked, blessed, and far from row B.',
+              textKey: 'ambient.lior.m0.1',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Good. Next thief who wants it can file a request with Security first.',
+              textKey: 'ambient.lior.m0.2',
+            },
+          ];
+        }
+        // Archived Perfume Heist (F3 testing) keeps its original ambient beat.
+        if (missions.hasCompletedMission('mission-05')) {
+          return [
+            {
+              speaker: 'LIOR',
+              speakerKey: 'speaker.LIOR',
+              text: 'Wait, someone boosted Le Male Le Parfum right off the display?! Good thing my Jimmy Choo bottle is safe in my pocket.',
+              textKey: 'ambient.lior.m5.1',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Please keep your cologne budget away from my crime scenes, Lior.',
+              textKey: 'ambient.lior.m5.2',
+            },
+          ];
+        }
+        return baseLines;
+      });
     }
   }
 }

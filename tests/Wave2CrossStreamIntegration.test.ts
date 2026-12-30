@@ -138,7 +138,7 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
       );
 
       // Start campaign at Mission 10 ("מצוקקה", ordinal 6)
-      mm.startCampaign(5);
+      mm.startCampaign(4);
       expect(mm.getActiveMission()?.id).toBe('mission-10');
       expect(mm.getActiveObjective()?.id).toBe('m10-use-stall');
       while (dialogue.isActive()) dialogue.advance();
@@ -281,7 +281,7 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
         }
       });
 
-      mm.startCampaign(4);
+      mm.startCampaign(3);
       expect(mm.getActiveMission()?.id).toBe('mission-07');
       expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
 
@@ -357,7 +357,7 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
       // Advance to M07 using fresh MissionManager
       const mmM07 = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
       const steakGameM07 = new SteakMiniGame(interactions, mmM07, bus, collision);
-      mmM07.startCampaign(4);
+      mmM07.startCampaign(3);
       expect(mmM07.getActiveMission()?.id).toBe('mission-07');
       expect(mmM07.getActiveObjective()?.id).toBe('m7-return-control');
       expect(steakGameM07.canInteract()).toBe(false);

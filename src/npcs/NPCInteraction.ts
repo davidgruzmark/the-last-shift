@@ -89,6 +89,7 @@ export class NPCInteraction implements Interactable {
   private readonly patrolSpeed: number;
   private patrolIdx = 1;
   private patrolPause = 0;
+  private patrolEnabled = true;
   private midStrollPauseTimer = 8 + Math.random() * 10;
   private idleTime = Math.random() * Math.PI * 2;
   private walkCycle = 0;
@@ -163,6 +164,25 @@ export class NPCInteraction implements Interactable {
 
   setNavigationDoors(doors: readonly DoorInteraction[]): void {
     this.navDoors = doors;
+  }
+
+  /**
+   * Suppresses ambient patrol (e.g. pinning Lior at Checkout for the
+   * mission-00 talk/return objectives). Disabling also drops any scripted
+   * path/walk route so the NPC idles in place; re-enabling resumes patrol
+   * from wherever the NPC currently stands.
+   */
+  setPatrolEnabled(enabled: boolean): void {
+    this.patrolEnabled = enabled;
+    if (!enabled) {
+      this.clearPath();
+      this.patrolPause = 0;
+      this.patrolStallTimer = 0;
+    }
+  }
+
+  isPatrolEnabled(): boolean {
+    return this.patrolEnabled;
   }
 
   addIgnoredColliderId(colliderId: string): void {
@@ -522,7 +542,7 @@ export class NPCInteraction implements Interactable {
       return;
     }
 
-    if (this.patrolPoints && !this.dialogue.isActive() && !playerNearby) {
+    if (this.patrolEnabled && this.patrolPoints && !this.dialogue.isActive() && !playerNearby) {
       if (this.patrolPause > 0) {
         this.patrolPause = Math.max(0, this.patrolPause - dt);
         this.meshGroup.position.copy(this.worldPos);

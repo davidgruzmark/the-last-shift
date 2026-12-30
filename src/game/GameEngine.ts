@@ -21,7 +21,7 @@ import { bindContextAwareNpcDialogues } from '../config/worldInteractions';
 import { AchievementManager } from '../core/AchievementManager';
 import { EventBus, type GameEvents } from '../core/EventBus';
 import { InputManager, type InputState } from '../core/InputManager';
-import { SaveManager } from '../core/SaveManager';
+import { CAMPAIGN_REVISION, SaveManager } from '../core/SaveManager';
 import { i18n } from '../i18n/LocalizationManager';
 import type { ComputerInteraction } from '../interaction/ComputerInteraction';
 import type { DoorInteraction } from '../interaction/DoorInteraction';
@@ -45,6 +45,7 @@ import { MissionManager } from '../missions/MissionManager';
 import { MissionPropsController } from '../missions/MissionPropsController';
 import { ObjectiveMarker } from '../missions/ObjectiveMarker';
 import { ParkingLotIntroSystem } from '../missions/ParkingLotIntroSystem';
+import { PolicePickupSystem } from '../missions/PolicePickupSystem';
 import { ControlRoomStaffingSystem } from '../npcs/ControlRoomStaffingSystem';
 import { CustomerAISystem } from '../npcs/CustomerAI';
 import { FootballMiniGame, FOOTBALL_PITCH_BOUNDS } from '../minigames/FootballMiniGame';
@@ -179,6 +180,9 @@ export class GameEngine {
   private readonly missionProps: MissionPropsController;
   private readonly breachSystem: BreachIntruderSystem;
   private readonly parkingIntroSystem: ParkingLotIntroSystem;
+  private readonly policePickupSystem: PolicePickupSystem;
+  private readonly liorNpc: NPCInteraction | null;
+  private liorPinned = false;
   private readonly objectiveMarker = new ObjectiveMarker();
   private readonly surveillance = new SurveillanceCameraSystem();
   private readonly staffingSystem: ControlRoomStaffingSystem;
@@ -340,6 +344,7 @@ export class GameEngine {
     this.computer = handles.computer;
     this.controlRoomDoor = handles.doors[0];
     this.npcs = handles.npcs;
+    this.liorNpc = handles.npcs.find((npc) => npc.id === 'friend-lior') ?? null;
     const stallDoor = this.worldManager.root.getObjectByName('restroom-usable-stall-door') as THREE.Group | undefined;
     this.restroomEasterEgg = setupRestroomInteractions(
       this.interactions,
@@ -427,12 +432,26 @@ export class GameEngine {
       onNotice: (msg) => this.hud.showVehicleNotice(msg),
       onSuspectStateChange: () => this.persistCampaignState(),
     });
+    this.policePickupSystem = new PolicePickupSystem({
+      missions: this.missionManager,
+      dialogue: this.dialogue,
+      palette: this.worldManager.palette,
+      interactions: this.interactions,
+      collision: this.collision,
+      getSuspects: () => this.parkingIntroSystem.getSuspects(),
+      prepareCustody: () => this.parkingIntroSystem.prepareForPolicePickup(),
+      markTakenAway: () => this.parkingIntroSystem.markTakenAway(),
+      releaseCustody: () => this.parkingIntroSystem.releaseCustody(),
+      onStateChange: () => this.syncOverlayState(),
+      onNotice: (msg) => this.hud.showVehicleNotice(msg),
+    });
     this.missionManager.setDynamicMarkerResolver(
       (obj) =>
         this.parkingIntroSystem.getActiveTargetPosition(
           obj.dynamicTargetKey ?? '',
           this.playerController?.position,
         ) ??
+        this.policePickupSystem.getActiveTargetPosition(obj.dynamicTargetKey ?? '') ??
         this.breachSystem.getActiveTargetPosition(obj.dynamicTargetKey ?? '') ??
         this.missionProps.getDynamicMarkerPosition(obj),
     );
@@ -449,6 +468,7 @@ export class GameEngine {
     this.scene.add(this.missionProps.group);
     this.scene.add(this.breachSystem.group);
     this.scene.add(this.parkingIntroSystem.group);
+    this.scene.add(this.policePickupSystem.group);
     this.scene.add(this.objectiveMarker.group);
 
     this.footballMiniGame = new FootballMiniGame(
@@ -840,7 +860,11 @@ export class GameEngine {
       this.sessionActive = false;
       const saved = this.saveManager.load();
       if (saved && this.missionManager.restoreSaveState(saved)) {
-        this.parkingIntroSystem.restoreStoppedIds(saved.m0StoppedSuspects ?? []);
+        this.parkingIntroSystem.restoreStoppedIds(
+          (saved.campaignRevision ?? 1) < CAMPAIGN_REVISION && saved.activeMissionId === 'mission-00'
+            ? []
+            : (saved.m0StoppedSuspects ?? []),
+        );
         this.breachSystem.restoreNeutralizedIds(saved.m8NeutralizedIntruders ?? []);
         const snap = this.missionManager.getSnapshot();
         this.state.shiftClockText = this.resolveShiftClockText(snap.missionId);
@@ -1014,6 +1038,7 @@ export class GameEngine {
       }
 
       this.saveManager.clear();
+      this.policePickupSystem.reset();
       this.parkingIntroSystem.reset();
       this.breachSystem.reset();
       this.controlRoomUnlockedOutsideTimer = 0;
@@ -1128,6 +1153,7 @@ export class GameEngine {
     this.eventBus.on('mission:scriptEvent', ({ eventId }) => {
       this.missionProps.handleScriptEvent(eventId);
       this.parkingIntroSystem.handleScriptEvent(eventId);
+      this.policePickupSystem.handleScriptEvent(eventId);
       if (eventId === 'm7_wolt_bag_cutscene') {
         this.cinematicController.startLunchDiscoveryCutscene(
           {
@@ -1167,6 +1193,7 @@ export class GameEngine {
         this.state.weaponHintUnlocked = true;
       }
       this.objectiveMarker.setTarget(this.missionManager.getCurrentMarkerPosition());
+      this.syncLiorPin();
       this.syncOverlayState();
       this.updateContextualTutorialHint();
       this.evaluateAchievements();
@@ -1258,6 +1285,10 @@ export class GameEngine {
       }
       if (this.cinematicController.isCutsceneActive()) {
         this.cinematicController.skipOrAdvance();
+        return;
+      }
+      if (this.policePickupSystem.isActive() && !this.dialogue.isActive()) {
+        this.policePickupSystem.skip();
         return;
       }
       if (this.dialogue.isActive()) {
@@ -1506,6 +1537,10 @@ export class GameEngine {
         this.cinematicController.skipOrAdvance();
         return;
       }
+      if (this.policePickupSystem.isActive() && !this.dialogue.isActive()) {
+        this.policePickupSystem.skip();
+        return;
+      }
       if (this.homeEnding.isActive()) {
         if (
           this.homeEnding.isHoldingTheEnd() &&
@@ -1662,6 +1697,7 @@ export class GameEngine {
       this.dialogue.isActive() ||
       this.computer.isOpen() ||
       this.cinematicController.isCutsceneActive() ||
+      this.policePickupSystem.isActive() ||
       this.steakMiniGame.isActive() ||
       this.restroomEasterEgg.isStallCameraActive() ||
       this.restroomEasterEgg.isPostExitSequenceActive() ||
@@ -1774,7 +1810,8 @@ export class GameEngine {
                       ? 'pause'
                       : this.missionManager.getStatus() === 'completed_screen'
                         ? 'mission_complete'
-                        : this.cinematicController.isCutsceneActive()
+                        : this.cinematicController.isCutsceneActive() ||
+                            this.policePickupSystem.isActive()
                           ? 'cutscene'
                           : this.steakMiniGame.isActive()
                             ? 'steak'
@@ -1881,6 +1918,9 @@ export class GameEngine {
       this.missionProps.update(worldDt, this.playerController.position);
       this.breachSystem.update(worldDt, this.playerController.position);
       this.parkingIntroSystem.update(worldDt, this.playerController.position);
+      if (this.sessionActive && !this.mainMenu.isVisible()) {
+        this.policePickupSystem.update(worldDt);
+      }
       this.roadTraffic.update(
         worldDt,
         this.vehicleManager.getActiveVehicle()?.position ?? this.playerController.position,
@@ -2081,6 +2121,7 @@ export class GameEngine {
     const onFootInteractActive = controlsActive && !this.vehicleManager.isInVehicle();
 
     const npcDt = worldFrozen ? 0 : rawDt * worldScale;
+    this.syncLiorPin();
     const dialogueClearance = this.getActiveDialogueClearance();
     for (const npc of this.npcs) {
       npc.update(npcDt, this.playerController.position, this.npcs, dialogueClearance);
@@ -2360,6 +2401,7 @@ export class GameEngine {
     }
 
     this.controlRoomUnlockedOutsideTimer = 0;
+    this.policePickupSystem.reset();
     this.parkingIntroSystem.reset();
     this.breachSystem.reset();
     this.missionProps.resetRuntimeState();
@@ -2488,6 +2530,7 @@ export class GameEngine {
     }
 
     this.controlRoomUnlockedOutsideTimer = 0;
+    this.policePickupSystem.reset();
     this.parkingIntroSystem.reset();
     this.breachSystem.reset();
     this.missionProps.resetRuntimeState();
@@ -2505,6 +2548,9 @@ export class GameEngine {
     if (snap) {
       this.parkingIntroSystem.restoreStoppedIds(snap.m0StoppedSuspects);
       this.breachSystem.restoreNeutralizedIds(snap.m8NeutralizedIntruders);
+      if (this.missionManager.getActiveObjective()?.id === 'm0-police-pickup') {
+        this.policePickupSystem.start();
+      }
       this.playerController.position.copy(snap.playerPosition);
       this.playerController.velocity.set(0, 0, 0);
       this.playerController.facingYaw = snap.playerFacingYaw;
@@ -2528,6 +2574,38 @@ export class GameEngine {
     this.syncVisuals(0);
   }
 
+  /**
+   * Pins Lior by Checkout during the mission-00 talk/return objectives so he
+   * cannot patrol away (or upstairs) while the player needs him; patrol
+   * resumes for the middle objectives and after the mission.
+   */
+  private syncLiorPin(): void {
+    const lior = this.liorNpc;
+    if (!lior) return;
+    const objId =
+      this.missionManager.getActiveMission()?.id === 'mission-00'
+        ? this.missionManager.getActiveObjective()?.id
+        : undefined;
+    const shouldPin = objId === 'm0-talk-lior' || objId === 'm0-return-lior';
+    if (shouldPin) {
+      if (!this.liorPinned) {
+        this.liorPinned = true;
+        lior.setPatrolEnabled(false);
+      }
+      const pin = WORLD_ANCHORS.friends.lior.position;
+      const driftSq = lior.getWorldPosition().distanceToSquared(pin);
+      if (driftSq > 0.09 || (driftSq > 0.0009 && !this.dialogue.isActive())) {
+        lior.setPositionImmediate(
+          pin.clone(),
+          WORLD_ANCHORS.friends.lior.facingYaw ?? Math.PI * 0.85,
+        );
+      }
+    } else if (this.liorPinned) {
+      this.liorPinned = false;
+      lior.setPatrolEnabled(true);
+    }
+  }
+
   private updateContextualTutorialHint(): void {
     const mission = this.missionManager.getActiveMission();
     const status = this.missionManager.getStatus();
@@ -2543,7 +2621,7 @@ export class GameEngine {
           stepIndex: 3,
           stepTotal: 3,
         });
-      } else if (objId === 'm0-question-suspects' || this.playerController.position.x >= 8.2) {
+      } else if (objId === 'm0-question-suspects') {
         this.missionUI.setTutorialHint(i18n.t(touch ? 'm0.tut.sprintTouch' : 'm0.tut.sprint'), {
           stepIndex: 2,
           stepTotal: 3,
@@ -2682,7 +2760,11 @@ export class GameEngine {
     this.sessionActive = true;
     if (saved && this.missionManager.getStatus() === 'idle') {
       if (this.missionManager.restoreSaveState(saved)) {
-        this.parkingIntroSystem.restoreStoppedIds(saved.m0StoppedSuspects ?? []);
+        this.parkingIntroSystem.restoreStoppedIds(
+          (saved.campaignRevision ?? 1) < CAMPAIGN_REVISION && saved.activeMissionId === 'mission-00'
+            ? []
+            : (saved.m0StoppedSuspects ?? []),
+        );
         this.breachSystem.restoreNeutralizedIds(saved.m8NeutralizedIntruders ?? []);
       } else {
         this.missionManager.startCampaign(0);
@@ -2693,6 +2775,13 @@ export class GameEngine {
     this.mainMenu.hide();
     this.worldManager.setTimeOfDay(this.settingsUI.getTimeOfDay());
     this.phone.deliverFriendsMilestone('shift-start');
+    if (
+      this.missionManager.getActiveObjective()?.id === 'm0-police-pickup' &&
+      !this.policePickupSystem.isActive()
+    ) {
+      this.policePickupSystem.start();
+    }
+    this.syncLiorPin();
     if (this.missionManager.getStatus() === 'ending') {
       this.beginHomeSweetHomeEnding();
     } else if (!this.restoreSavedPose(saved)) {

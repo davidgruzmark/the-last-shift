@@ -13,6 +13,7 @@ export type ObjectiveType =
 
 export type DynamicTargetKey =
   | 'm0_suspects'
+  | 'm0_perfume'
   | 'm2_cart'
   | 'm2_clipboard'
   | 'm4_forklift'

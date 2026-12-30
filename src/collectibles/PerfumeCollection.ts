@@ -35,7 +35,6 @@ export const PERFUME_CATALOG: readonly PerfumeDefinition[] = [
     nameKey: 'item.perfume-jpg-le-male',
     descriptionKey: 'perfume.jpg-le-male.desc',
     sourceKey: 'perfume.jpg-le-male.source',
-    sourceMissionId: 'mission-05',
     flavorKey: 'perfume.jpg-le-male.flavor',
     rarity: 'Signature Rare',
     obtainableInBuild: true,

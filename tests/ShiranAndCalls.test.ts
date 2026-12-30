@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CollectibleManager } from '../src/collectibles/CollectibleManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { i18n } from '../src/i18n/LocalizationManager';
-import { ARCHIVED_M04_MISSION, CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
+import { ARCHIVED_M04_MISSION, ARCHIVED_M05_MISSION, CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
 import { DialogueManager } from '../src/npcs/DialogueManager';
 import { CALL_SCENARIOS, PhoneManager } from '../src/ui/PhoneManager';
@@ -65,7 +65,7 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     expect(phone.hasMilestoneSent('m4-complete')).toBe(false);
     expect(phone.getActiveCall()).toBeNull();
 
-    // Complete M08 right after M03 -> delivers Shiran m8-complete & opens M05
+    // Complete M08 right after M03 -> delivers Shiran m8-complete & opens M07 (M05 archived)
     manager.continueAfterCompletion();
     expect(manager.getActiveMission()?.id).toBe('mission-08');
     dialogue.close();
@@ -82,8 +82,12 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     dialogue.close();
     expect(phone.hasMilestoneSent('m8-complete')).toBe(true);
 
-    // Start M05 (index 3, Mission 4) -> manager briefing is a radio scene, no phone call
     manager.continueAfterCompletion();
+    expect(manager.getActiveMission()?.id).toBe('mission-07');
+    dialogue.close();
+
+    // Archived M05 via F3 testing -> manager briefing is a radio scene, no phone call
+    manager.startTestMission(ARCHIVED_M05_MISSION);
     expect(manager.getActiveMission()?.id).toBe('mission-05');
     expect(phone.getActiveCall()).toBeNull();
     expect(dialogue.getCurrentLine()?.channel).toBe('radio');
@@ -91,10 +95,10 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
 
     // Complete M05 -> delivers Shiran m5-complete, keeps M07/M09 hooks dormant until those missions start/complete
     while (dialogue.isActive()) dialogue.advance();
-    manager.update(0.1, CAMPAIGN_MISSIONS[3].objectives[0].targetPos!, {
+    manager.update(0.1, ARCHIVED_M05_MISSION.objectives[0].targetPos!, {
       committedFloor: 2,
       onTransition: false,
-      lastGroundedPos: CAMPAIGN_MISSIONS[3].objectives[0].targetPos!,
+      lastGroundedPos: ARCHIVED_M05_MISSION.objectives[0].targetPos!,
       lastGroundedFloor: 2,
       supportingSurfaceId: 'f2-slab-west',
     });
