@@ -8,6 +8,8 @@ export interface DialogueLine {
   speakerKey?: string;
   textKey?: string;
   speakerPrefix?: string;
+  /** 'radio' = remote voice over Kfir's walkie-talkie, not face-to-face. */
+  channel?: 'radio';
 }
 
 export interface SpeakerTarget {
@@ -277,6 +279,7 @@ export class DialogueManager {
       text: current?.text ?? '',
       index: this.index,
       total: this.lines.length,
+      channel: current?.channel,
     });
   }
 

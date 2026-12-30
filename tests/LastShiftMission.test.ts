@@ -32,7 +32,7 @@ const M9_KEYS = [
   'm9.obj.car',
   'm9.obj.home',
   'm9.call.1',
-  'call.shiftManager.m9subtitle',
+  'm9.radio.2',
   'shiran.msg.m9',
   'speaker.SHIRAN',
   'ending.shiran.1',
@@ -135,36 +135,36 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     expect(mm.getSnapshot().campaignOrdinal).toBe(7);
   });
 
-  it('delivers Shiran m9-trigger and the Shift Manager call when mission-09 starts', () => {
-    const { mm, phone } = makeHarness();
+  it('delivers Shiran m9-trigger and the Shift Manager radio scene when mission-09 starts', () => {
+    const { mm, phone, dialogue } = makeHarness();
     mm.startCampaign(6);
     expect(mm.getActiveMission()?.id).toBe('mission-09');
     expect(phone.hasMilestoneSent('m9-trigger')).toBe(true);
     expect(phone.getMessages('shiran').some((m) => m.textKey === 'shiran.msg.m9')).toBe(true);
     expect(phone.getMessages('shiran').some((m) => m.text === 'When are you coming home?')).toBe(true);
-    expect(phone.getActiveCall()?.id).toBe('call-shift-manager');
-    expect(phone.getActiveCall()?.status).toBe('ringing');
+    expect(phone.getActiveCall()).toBeNull();
+    expect(dialogue.isActive()).toBe(true);
+    expect(dialogue.getCurrentLine()?.channel).toBe('radio');
+    expect(dialogue.getCurrentLine()?.textKey).toBe('m9.call.1');
     expect(mm.getActiveObjective()?.id).toBe('m9-hang-up');
   });
 
-  it('advances the mission when the Shift Manager call is declined or hung up', () => {
-    const declined = makeHarness();
-    declined.mm.startCampaign(6);
-    declined.phone.declineCall();
-    expect(declined.mm.getActiveObjective()?.id).toBe('m9-leave-store');
-    expect(declined.phone.getActiveCall()).toBeNull();
+  it('advances the mission when Kfir finishes the radio scene and switches it off', () => {
+    const listened = makeHarness();
+    listened.mm.startCampaign(6);
+    expect(listened.dialogue.isActive()).toBe(true);
+    while (listened.dialogue.isActive()) listened.dialogue.advance();
+    expect(listened.mm.getActiveObjective()?.id).toBe('m9-leave-store');
+    expect(listened.phone.getActiveCall()).toBeNull();
 
-    const hungUp = makeHarness();
-    hungUp.mm.startCampaign(6);
-    hungUp.phone.answerCall();
-    expect(hungUp.dialogue.isActive()).toBe(true);
-    hungUp.phone.endCall();
-    expect(hungUp.mm.getActiveObjective()?.id).toBe('m9-leave-store');
-    expect(hungUp.phone.getActiveCall()).toBeNull();
+    const cutShort = makeHarness();
+    cutShort.mm.startCampaign(6);
+    cutShort.dialogue.close();
+    expect(cutShort.mm.getActiveObjective()?.id).toBe('m9-leave-store');
   });
 
   it('enters the HOME SWEET HOME ending on home arrival instead of campaign_complete', () => {
-    const { mm, phone, bus } = makeHarness();
+    const { mm, bus, dialogue } = makeHarness();
     const events: string[] = [];
     bus.on('mission:scriptEvent', ({ eventId }) => events.push(eventId));
 
@@ -173,7 +173,7 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     expect(mm.getStatus()).toBe('active');
     expect(mm.getActiveObjective()?.id).toBe('m9-hang-up');
 
-    phone.declineCall();
+    while (dialogue.isActive()) dialogue.advance();
     mm.notifyVehicleEntered('car-kfir');
     mm.update(0.016, WORLD_ANCHORS.home.frontDoor.position.clone());
     expect(mm.getStatus()).toBe('ending');
@@ -199,14 +199,16 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
       collision.isPositionClear(entry.spawn!.position, PLAYER_CONFIG.radius, PLAYER_CONFIG.height),
     ).toBe(true);
 
-    const { mm, phone } = makeHarness();
+    const { mm, phone, dialogue } = makeHarness();
     mm.startCampaign(0);
+    while (dialogue.isActive()) dialogue.advance();
     expect(mm.startTestMission(getMissionById('mission-09')!)).toBe(true);
     expect(mm.isTestingMode()).toBe(true);
     expect(mm.getActiveMission()?.id).toBe('mission-09');
     expect(mm.getActiveObjective()?.id).toBe('m9-hang-up');
     expect(phone.hasMilestoneSent('m9-trigger')).toBe(true);
-    expect(phone.getActiveCall()?.id).toBe('call-shift-manager');
+    expect(phone.getActiveCall()).toBeNull();
+    expect(dialogue.getCurrentLine()?.channel).toBe('radio');
   });
 
   it('migrates a post-mission-07 campaign_complete save onto mission-09 and leaves earlier missions in place', () => {

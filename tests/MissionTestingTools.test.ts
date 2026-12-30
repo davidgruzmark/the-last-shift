@@ -178,7 +178,10 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     expect(snap.testingMode).toBe(false);
     expect(mm.getActiveObjective()?.id).toBe('m0-head-outside');
     expect(mm.getControlRoomLockState()).toBe('none');
-    expect(phone.getMessages('work').some((m) => m.textKey === 'm0.phone')).toBe(true);
+    // Manager briefing is a radio dialogue scene now, not a phone text
+    expect(phone.getMessages('work').some((m) => m.textKey === 'm0.phone')).toBe(false);
+    expect(dialogue.isActive()).toBe(true);
+    expect(dialogue.getCurrentLine()?.channel).toBe('radio');
   });
 
   it('migrates partial/completed M01, M02, and M04 legacy saves cleanly without soft-locking Control Room lock', () => {

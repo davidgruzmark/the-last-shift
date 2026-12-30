@@ -395,13 +395,12 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(i18n.t('m8.open.2')).not.toContain('עגלה תועה');
     i18n.setLanguage('en');
 
-    // M4 (mission-05) Shift Manager call onAnswer launches contextual follow-up dialogue
+    // M4 (mission-05) Shift Manager briefing arrives as a radio dialogue scene
     const mmM4 = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
     mmM4.startCampaign(3);
-    const call = phone.getActiveCall();
-    expect(call).not.toBeNull();
-    phone.answerCall();
+    expect(phone.getActiveCall()).toBeNull();
     expect(dialogue.isActive()).toBe(true);
+    expect(dialogue.getCurrentLine()?.channel).toBe('radio');
     expect(dialogue.getCurrentLine()?.textKey).toBe('m5.call.1');
     dialogue.advance();
     expect(dialogue.getCurrentLine()?.textKey).toBe('m5.call.2');
