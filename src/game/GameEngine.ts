@@ -1187,7 +1187,7 @@ export class GameEngine {
       this.syncOverlayState();
     });
 
-    this.eventBus.on('dialogue:changed', ({ active, index, speaker }) => {
+    this.eventBus.on('dialogue:changed', ({ active, index, speaker, channel }) => {
       if (active && index === 0) {
         this.lastDialogueKeyAdvanceMs = performance.now();
         this.playerController.velocity.set(0, 0, 0);
@@ -1206,6 +1206,7 @@ export class GameEngine {
       if (active && !this.onboardingUI.isOpen()) {
         const upper = speaker.toUpperCase();
         const isRadio =
+          channel === 'radio' ||
           upper.includes('SHIFT') ||
           upper.includes('AVI') ||
           upper.includes('OMER') ||

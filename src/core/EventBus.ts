@@ -80,6 +80,7 @@ export interface GameEvents {
     text: string;
     index: number;
     total: number;
+    channel?: 'radio';
   };
   'dialogue:progress': {
     progress: number;

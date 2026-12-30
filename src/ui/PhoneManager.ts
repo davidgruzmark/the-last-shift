@@ -36,11 +36,6 @@ export interface ActiveCallState {
 }
 
 export const CALL_SCENARIOS = {
-  shift_manager: {
-    id: 'call-shift-manager',
-    callerKey: 'call.shiftManager.caller',
-    subtitleKey: 'call.shiftManager.subtitle',
-  },
   ikea_security: {
     id: 'call-ikea-security',
     callerKey: 'call.ikeaSecurity.caller',

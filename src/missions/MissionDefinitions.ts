@@ -20,7 +20,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     description:
       'Start your shift and investigate a group dressed in black loitering around parked cars in the Parking Lot.',
     descriptionKey: 'm0.desc',
-    openingPhoneMessage: {
+    openingRadioMessage: {
       sender: 'SHIFT MANAGER',
       senderKey: 'speaker.SHIFT MANAGER',
       text: 'Exterior cameras spotted three guys in black circling parked cars in the Parking Lot. Head out through the Main Entrance and check it out.',
@@ -209,7 +209,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     titleKey: 'm2.title',
     description: 'A giant loaded furniture cart is tearing through the Warehouse!',
     descriptionKey: 'm2.desc',
-    openingPhoneMessage: {
+    openingRadioMessage: {
       sender: 'SHIFT MANAGER',
       senderKey: 'speaker.SHIFT MANAGER',
       text: 'Kfir! A massive furniture cart just broke loose in the Warehouse! Stop it before it flattens Aisle 03!',
@@ -287,7 +287,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     description:
       'An 18k gold Rolex Daytona disappeared from the Showroom. Question staff and inspect clues to track it down.',
     descriptionKey: 'm3.desc',
-    openingPhoneMessage: {
+    openingRadioMessage: {
       sender: 'SHIFT MANAGER',
       senderKey: 'speaker.SHIFT MANAGER',
       text: 'Showroom desk call: a customer says an 18k gold Rolex Daytona vanished near the MALM beds. Head upstairs and check in with Danny.',
@@ -616,7 +616,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     description:
       'A bottle of Jean Paul Gaultier Le Male Le Parfum vanished from the Showroom luxury display. Track down the clues and recover it.',
     descriptionKey: 'm5.desc',
-    openingPhoneMessage: {
+    openingRadioMessage: {
       sender: 'SHIFT MANAGER',
       senderKey: 'speaker.SHIFT MANAGER',
       text: 'Wild catch at the gate, Kfir—while you wrapped up outside, Showroom reported a Jean Paul Gaultier Le Male Le Parfum bottle missing! Head up to the display.',
@@ -1227,7 +1227,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm9-hang-up',
         type: 'interact',
-        title: 'Hang up or decline the Shift Manager call',
+        title: 'Hear the Shift Manager on the radio — then switch it off',
         titleKey: 'm9.obj.hangup',
         hideMarker: true,
         targetId: 'm9-manager-call',

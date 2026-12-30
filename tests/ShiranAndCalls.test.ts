@@ -39,7 +39,7 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     expect(phone.getMessages('shiran').some((m) => m.sender === 'SHIFT MANAGER')).toBe(false);
   });
 
-  it('triggers M08/M05 Shiran milestones, archived M04 milestone, and M05 Incoming Call via MissionManager while keeping M07/M09 dormant until those missions', () => {
+  it('triggers M08/M05 Shiran milestones, archived M04 milestone, and M05 radio briefing via MissionManager while keeping M07/M09 dormant until those missions', () => {
     const bus = new EventBus<GameEvents>();
     const dialogue = new DialogueManager(bus);
     const phone = new PhoneManager(bus, true);
@@ -82,14 +82,15 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     dialogue.close();
     expect(phone.hasMilestoneSent('m8-complete')).toBe(true);
 
-    // Start M05 (index 3, Mission 4) -> triggers Incoming Call from Shift Manager
+    // Start M05 (index 3, Mission 4) -> manager briefing is a radio scene, no phone call
     manager.continueAfterCompletion();
     expect(manager.getActiveMission()?.id).toBe('mission-05');
-    expect(phone.getActiveCall()?.status).toBe('ringing');
-    expect(phone.getActiveCall()?.callerName).toBe('Shift Manager');
+    expect(phone.getActiveCall()).toBeNull();
+    expect(dialogue.getCurrentLine()?.channel).toBe('radio');
+    expect(dialogue.getCurrentLine()?.textKey).toBe('m5.call.1');
 
     // Complete M05 -> delivers Shiran m5-complete, keeps M07/M09 hooks dormant until those missions start/complete
-    phone.declineCall();
+    while (dialogue.isActive()) dialogue.advance();
     manager.update(0.1, CAMPAIGN_MISSIONS[3].objectives[0].targetPos!, {
       committedFloor: 2,
       onTransition: false,
@@ -131,7 +132,7 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     const onAnswer = vi.fn();
     const onDecline = vi.fn();
 
-    phone.triggerIncomingCall({ ...CALL_SCENARIOS.shift_manager, onAnswer });
+    phone.triggerIncomingCall({ ...CALL_SCENARIOS.ikea_security, onAnswer });
     expect(phone.isOpen()).toBe(true);
     expect(phone.getActiveCall()?.status).toBe('ringing');
 

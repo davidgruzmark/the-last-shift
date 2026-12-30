@@ -389,7 +389,11 @@ export class InteractionUI {
         this.syncCinematicLetterboxes(payload.active || this.cinematicActive);
         if (payload.active) {
           this.dialogueEl.setAttribute('data-speaker-role', this.resolveSpeakerRole(payload.speaker));
-          this.dialogueSpeakerEl.textContent = payload.speaker;
+          const isRadio = payload.channel === 'radio';
+          this.dialogueEl.classList.toggle('dialogue-radio', isRadio);
+          this.dialogueSpeakerEl.textContent = isRadio
+            ? `📻 ${payload.speaker} · ${i18n.t('dialogue.radioTag')}`
+            : payload.speaker;
           this.dialogueTextEl.textContent = payload.text;
           this.dialogueProgressEl.textContent = `${payload.index + 1} / ${payload.total}`;
           const nextRaw =

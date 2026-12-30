@@ -1489,6 +1489,27 @@ body.onboarding-active #minimap-layer {
   border-top-color: var(--signal-amber);
 }
 
+/* Walkie-talkie dialogue: remote voice, scanline static, dashed radio frame */
+.dialogue-panel.dialogue-radio {
+  border-style: dashed;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.025) 0 1px,
+      transparent 1px 3px
+    ),
+    rgba(13, 17, 20, 0.97);
+}
+
+.dialogue-panel.dialogue-radio .dialogue-speaker {
+  letter-spacing: 0.14em;
+}
+
+.dialogue-panel.dialogue-radio .dialogue-text {
+  font-family: var(--font-mono, monospace);
+  font-size: 14.5px;
+}
+
 .dialogue-panel.phone-open-shift {
   left: calc((100vw - 324px) / 2);
   transform: translateX(-50%);

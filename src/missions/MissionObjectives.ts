@@ -72,6 +72,8 @@ export interface MissionDefinition {
   descriptionKey?: string;
   openingDialogue?: { title: string; titleKey?: string; lines: DialogueLine[] };
   openingPhoneMessage?: { sender: string; senderKey?: string; text: string; textKey?: string };
+  /** Manager briefing delivered as a walkie-talkie dialogue scene, never as a phone text. */
+  openingRadioMessage?: { sender: string; senderKey?: string; text: string; textKey?: string };
   objectives: MissionObjectiveDef[];
   reward: MissionReward;
   completionMessage: string;

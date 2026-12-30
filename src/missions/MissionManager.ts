@@ -4,7 +4,7 @@ import type { CollectibleManager } from '../collectibles/CollectibleManager';
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { SAVE_VERSION, type CampaignSaveData } from '../core/SaveManager';
 import { i18n } from '../i18n/LocalizationManager';
-import type { DialogueManager } from '../npcs/DialogueManager';
+import type { DialogueLine, DialogueManager } from '../npcs/DialogueManager';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
 import type { FloorState } from '../player/PlayerController';
 import { CALL_SCENARIOS, type PhoneManager } from '../ui/PhoneManager';
@@ -77,6 +77,12 @@ export class MissionManager {
   private m0ConfrontedOutOfOrder = false;
   private m8ConfrontedOutOfOrder = false;
   private m7CutsceneDialogueDelivered = false;
+  private m9RadioDelivered = false;
+  private readonly pendingDialogueScenes: Array<{
+    title: string;
+    lines: DialogueLine[];
+    onClose?: () => void;
+  }> = [];
 
   constructor(
     missions: readonly MissionDefinition[],
@@ -91,6 +97,12 @@ export class MissionManager {
     this.phone = phone;
     this.collectibles = collectibles;
     this.eventBus.on('language:changed', () => this.emitState());
+    this.eventBus.on('dialogue:changed', ({ active }) => {
+      if (!active && this.pendingDialogueScenes.length > 0) {
+        const next = this.pendingDialogueScenes.shift()!;
+        this.startDialogueScene(next.title, next.lines, next.onClose);
+      }
+    });
     this.eventBus.on('restroom:stallExited', () => {
       if (
         this.status === 'active' &&
@@ -114,6 +126,35 @@ export class MissionManager {
 
   private localize(key: string | undefined, fallback: string): string {
     return key ? i18n.t(key) : fallback;
+  }
+
+  /** Manager lines are always heard over Kfir's walkie-talkie, never face-to-face or by phone. */
+  private markRadioLines(lines: readonly DialogueLine[]): DialogueLine[] {
+    return lines.map((line) =>
+      line.speakerKey === 'speaker.SHIFT MANAGER' || line.speaker === 'SHIFT MANAGER'
+        ? { ...line, channel: 'radio' as const }
+        : line,
+    );
+  }
+
+  /**
+   * Starts a dialogue scene, queueing it behind any active conversation instead
+   * of overwriting it (which used to drop manager messages). Radio scenes open
+   * with a squelch so Kfir visibly/audibly keys his walkie-talkie.
+   */
+  private startDialogueScene(title: string, lines: DialogueLine[], onClose?: () => void): void {
+    if (this.dialogue.isActive()) {
+      this.pendingDialogueScenes.push({ title, lines, onClose });
+      return;
+    }
+    if (lines.some((line) => line.channel === 'radio')) {
+      sfx.playRadio();
+    }
+    this.dialogue.start(title, lines, onClose);
+  }
+
+  private startManagerRadioScene(lines: DialogueLine[], onClose?: () => void): void {
+    this.startDialogueScene(i18n.t('speaker.SHIFT MANAGER'), this.markRadioLines(lines), onClose);
   }
 
   registerNpcs(npcs: readonly NPCInteraction[]): void {
@@ -160,37 +201,20 @@ export class MissionManager {
     if (!activeMission || activeMission.id !== 'mission-01') return false;
 
     this.controlRoomLockState = 'required';
-    this.phone.receiveMessage(
-      i18n.t('speaker.SHIFT MANAGER'),
-      i18n.t('m1.lockDoor.phone'),
-      undefined,
-      true,
-      'work',
-      'm1.lockDoor.phone',
-      'speaker.SHIFT MANAGER',
-    );
-    this.phone.triggerIncomingCall({
-      ...CALL_SCENARIOS.shift_manager,
-      onAnswer: () => {
-        this.phone.setActiveThread('work');
+    this.startManagerRadioScene([
+      {
+        speaker: i18n.t('speaker.SHIFT MANAGER'),
+        speakerKey: 'speaker.SHIFT MANAGER',
+        text: 'Kfir, the panel just pinged—you left the Control Room door unlocked! Head back and lock it behind you before checking the aisle.',
+        textKey: 'm1.lockDoor.call.1',
       },
-    });
-    if (!this.dialogue.isActive()) {
-      this.dialogue.start(i18n.t('speaker.SHIFT MANAGER'), [
-        {
-          speaker: i18n.t('speaker.SHIFT MANAGER'),
-          speakerKey: 'speaker.SHIFT MANAGER',
-          text: 'Kfir, the panel just pinged—you left the Control Room door unlocked! Head back and lock it behind you before checking the aisle.',
-          textKey: 'm1.lockDoor.call.1',
-        },
-        {
-          speaker: i18n.t('speaker.KFIR'),
-          speakerKey: 'speaker.KFIR',
-          text: 'Good catch—heading right back to close and lock it.',
-          textKey: 'm1.lockDoor.call.2',
-        },
-      ]);
-    }
+      {
+        speaker: i18n.t('speaker.KFIR'),
+        speakerKey: 'speaker.KFIR',
+        text: 'Good catch—heading right back to close and lock it.',
+        textKey: 'm1.lockDoor.call.2',
+      },
+    ]);
     this.emitState();
     return true;
   }
@@ -399,6 +423,7 @@ export class MissionManager {
   }
 
   resetCampaign(): void {
+    this.pendingDialogueScenes.length = 0;
     this.deferredAction = null;
     this.testingMode = false;
     this.testingMission = null;
@@ -452,6 +477,7 @@ export class MissionManager {
     if (REMOVED_MISSION_IDS.has(mission.id)) return false;
 
     this.captureCampaignSnapshotForTest();
+    this.pendingDialogueScenes.length = 0;
     this.dialogue.close();
     this.dismissCompletionModal();
     this.deferredAction = null;
@@ -482,6 +508,7 @@ export class MissionManager {
   /** Launches a non-campaign optional activity (such as M06 Football) inside isolated Testing Mode. */
   startTestActivity(activityId: string): boolean {
     this.captureCampaignSnapshotForTest();
+    this.pendingDialogueScenes.length = 0;
     this.dialogue.close();
     this.dismissCompletionModal();
     this.deferredAction = null;
@@ -513,6 +540,7 @@ export class MissionManager {
   exitTestingMode(): CampaignSaveData | null {
     if (!this.testingMode) return null;
 
+    this.pendingDialogueScenes.length = 0;
     this.dialogue.close();
     this.dismissCompletionModal();
     this.deferredAction = null;
@@ -590,13 +618,6 @@ export class MissionManager {
     return this.status === 'ending';
   }
 
-  notifyPhoneCallEnded(callId?: string): void {
-    if (this.status !== 'active' || this.deferredAction) return;
-    const obj = this.getActiveObjective();
-    if (!obj || obj.id !== 'm9-hang-up') return;
-    if (callId && callId !== 'call-shift-manager') return;
-    this.completeCurrentObjective();
-  }
 
   notifyVehicleEntered(vehicleId: string): void {
     if (this.status !== 'active' || this.deferredAction) return;
@@ -1121,6 +1142,7 @@ export class MissionManager {
     const maxObj = Math.max(0, mission.objectives.length - 1);
     const clampedObj = Math.max(0, Math.min(startObjectiveIndex, maxObj));
 
+    if (mission.id === 'mission-09') this.m9RadioDelivered = false;
     this.missionIndex = index;
     this.objectiveIndex = clampedObj;
     this.status = 'active';
@@ -1135,6 +1157,9 @@ export class MissionManager {
   }
 
   private runMissionStartHooks(mission: MissionDefinition): void {
+    // A ringing phone from the previous mission must not leak into this one.
+    if (this.phone.getActiveCall()) this.phone.endCall();
+    // Non-manager work alerts (Yossi, Avi, security system, Kfir himself) stay on the phone.
     if (mission.openingPhoneMessage) {
       this.phone.receiveMessage(
         this.localize(mission.openingPhoneMessage.senderKey, mission.openingPhoneMessage.sender),
@@ -1149,33 +1174,10 @@ export class MissionManager {
 
     if (mission.id === 'mission-09') {
       this.phone.deliverShiranMilestone('m9-trigger');
-      this.triggerLastShiftManagerCall();
+      this.triggerLastShiftManagerRadio();
     }
 
-    if (mission.id === 'mission-05') {
-      this.phone.triggerIncomingCall({
-        ...CALL_SCENARIOS.shift_manager,
-        onAnswer: () => {
-          this.phone.setActiveThread('work');
-          if (!this.dialogue.isActive()) {
-            this.dialogue.start(i18n.t('speaker.SHIFT MANAGER'), [
-              {
-                speaker: 'SHIFT MANAGER',
-                speakerKey: 'speaker.SHIFT MANAGER',
-                text: 'Kfir, police just logged the van outside. Breathe for ten seconds, because Danny says a Le Male Le Parfum bottle vanished upstairs in Showroom.',
-                textKey: 'm5.call.1',
-              },
-              {
-                speaker: 'KFIR',
-                speakerKey: 'speaker.KFIR',
-                text: 'Of course it did—back to Floor 2. Tell Danny I will inspect the fragrance display right away.',
-                textKey: 'm5.call.2',
-              },
-            ]);
-          }
-        },
-      });
-    } else if (mission.id === 'mission-08') {
+    if (mission.id === 'mission-08') {
       sfx.playSecurityAlert();
       sfx.playRadio();
       this.phone.triggerIncomingCall({
@@ -1186,11 +1188,47 @@ export class MissionManager {
       });
     }
 
-    if (mission.openingDialogue && !this.dialogue.isActive()) {
-      this.dialogue.start(
+    // Manager briefings arrive once, as a walkie-talkie dialogue scene. When a
+    // mission already has an opening dialogue with the manager, that dialogue
+    // IS the radio scene — the old duplicate phone text is gone.
+    if (mission.openingDialogue) {
+      this.startDialogueScene(
         this.localize(mission.openingDialogue.titleKey, mission.openingDialogue.title),
-        mission.openingDialogue.lines,
+        this.markRadioLines(mission.openingDialogue.lines),
       );
+    } else if (mission.openingRadioMessage) {
+      const radio = mission.openingRadioMessage;
+      if (mission.id === 'mission-05') {
+        this.startManagerRadioScene([
+          {
+            speaker: 'SHIFT MANAGER',
+            speakerKey: 'speaker.SHIFT MANAGER',
+            text: 'Kfir, police just logged the van outside. Breathe for ten seconds, because Danny says a Le Male Le Parfum bottle vanished upstairs in Showroom.',
+            textKey: 'm5.call.1',
+          },
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: 'Of course it did—back to Floor 2. Tell Danny I will inspect the fragrance display right away.',
+            textKey: 'm5.call.2',
+          },
+        ]);
+      } else {
+        this.startManagerRadioScene([
+          {
+            speaker: radio.sender,
+            speakerKey: radio.senderKey,
+            text: radio.text,
+            textKey: radio.textKey,
+          },
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: 'Copy that — on it.',
+            textKey: 'radio.ack',
+          },
+        ]);
+      }
     }
 
     const ordinal = this.resolveCampaignOrdinal(mission.id);
@@ -1222,8 +1260,8 @@ export class MissionManager {
       this.eventBus.emit('mission:scriptEvent', { eventId: 'm7_wolt_bag_cutscene' });
     }
 
-    if (obj.id === 'm9-hang-up' && !this.phone.getActiveCall()) {
-      this.triggerLastShiftManagerCall();
+    if (obj.id === 'm9-hang-up' && !this.m9RadioDelivered) {
+      this.triggerLastShiftManagerRadio();
     }
 
     if (obj.type === 'talk_npc' && obj.targetIds) {
@@ -1417,9 +1455,9 @@ export class MissionManager {
           },
         ];
       }
-      this.dialogue.start(
+      this.startDialogueScene(
         speaker,
-        lines,
+        this.markRadioLines(lines),
         () => {
           const action = this.deferredAction;
           this.deferredAction = null;
@@ -1471,28 +1509,31 @@ export class MissionManager {
     this.emitState();
   }
 
-  private triggerLastShiftManagerCall(): void {
-    this.phone.triggerIncomingCall({
-      ...CALL_SCENARIOS.shift_manager,
-      subtitleKey: 'call.shiftManager.m9subtitle',
-      onAnswer: () => {
-        this.phone.setActiveThread('work');
-        if (!this.dialogue.isActive()) {
-          this.dialogue.start(i18n.t('speaker.SHIFT MANAGER'), [
-            {
-              speaker: 'SHIFT MANAGER',
-              speakerKey: 'speaker.SHIFT MANAGER',
-              text: 'Kfir, I have one more small thing for you...',
-              textKey: 'm9.call.1',
-            },
-          ]);
+  private triggerLastShiftManagerRadio(): void {
+    if (this.m9RadioDelivered) return;
+    this.m9RadioDelivered = true;
+    this.startManagerRadioScene(
+      [
+        {
+          speaker: 'SHIFT MANAGER',
+          speakerKey: 'speaker.SHIFT MANAGER',
+          text: 'Kfir, I have one more small thing for you...',
+          textKey: 'm9.call.1',
+        },
+        {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          text: 'Not tonight. Radio off — I am going home.',
+          textKey: 'm9.radio.2',
+        },
+      ],
+      () => {
+        // Switching the radio off is the new "hang up": same objective, same flow.
+        if (this.getActiveObjective()?.id === 'm9-hang-up') {
+          this.completeCurrentObjective();
         }
       },
-      onEnd: () => {
-        this.notifyPhoneCallEnded('call-shift-manager');
-        this.phone.closePhone();
-      },
-    });
+    );
   }
 
   private completeActiveMission(skipModal = false): void {

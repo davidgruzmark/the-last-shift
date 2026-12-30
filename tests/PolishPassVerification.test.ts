@@ -102,11 +102,14 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     mm.notifyInteract('m1-radio');
     expect(mm.getActiveObjective()?.id).toBe('m1-leave-control');
 
-    // Leaving Control Room unlocked triggers mandatory reminder call & blocks mission progression
+    // Leaving Control Room unlocked triggers one mandatory radio scene & blocks progression
     expect(mm.triggerControlRoomLockReminder()).toBe(true);
     expect(mm.getControlRoomLockState()).toBe('required');
-    expect(phone.getActiveCall()?.id).toBe('call-shift-manager');
-    expect(phone.getMessages('work').some((m) => m.textKey === 'm1.lockDoor.phone')).toBe(true);
+    expect(phone.getActiveCall()).toBeNull();
+    expect(phone.getMessages('work').some((m) => m.senderKey === 'speaker.SHIFT MANAGER')).toBe(false);
+    expect(dialogue.isActive()).toBe(true);
+    expect(dialogue.getCurrentLine()?.channel).toBe('radio');
+    expect(dialogue.getCurrentLine()?.textKey).toBe('m1.lockDoor.call.1');
     expect(mm.getSnapshot().objectiveTitle).toBe(i18n.t('m1.lockDoor.obj'));
     const marker = mm.getCurrentMarkerPosition();
     expect(marker?.distanceTo(WORLD_ANCHORS.controlRoom.eastDoor.position)).toBeLessThan(0.01);
