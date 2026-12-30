@@ -7,6 +7,12 @@ export interface GraphicsPreset {
   shadowMapSize: number;
   shadowsEnabled: boolean;
   antialias: boolean;
+  /** Dust-mote atmosphere particles around the player (0 = off). */
+  atmosphereParticles: number;
+  /** Image-based ambient light strength (RoomEnvironment PMREM); 0 = off. */
+  environmentIntensity: number;
+  /** CSS vignette overlay opacity for a subtle color-grade finish; 0 = off. */
+  vignetteOpacity: number;
 }
 
 export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
@@ -17,6 +23,9 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     shadowMapSize: 512,
     shadowsEnabled: false,
     antialias: false,
+    atmosphereParticles: 0,
+    environmentIntensity: 0,
+    vignetteOpacity: 0,
   },
   medium: {
     quality: 'medium',
@@ -25,6 +34,9 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     shadowMapSize: 1024,
     shadowsEnabled: true,
     antialias: true,
+    atmosphereParticles: 350,
+    environmentIntensity: 0.22,
+    vignetteOpacity: 0.16,
   },
   high: {
     quality: 'high',
@@ -33,5 +45,8 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     shadowMapSize: 2048,
     shadowsEnabled: true,
     antialias: true,
+    atmosphereParticles: 700,
+    environmentIntensity: 0.32,
+    vignetteOpacity: 0.2,
   },
 };

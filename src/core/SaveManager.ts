@@ -13,6 +13,8 @@ export interface CampaignSaveData {
   completedMissions: string[];
   completedSubTargets: string[];
   rewardItemIds: string[];
+  /** All collected item ids (world pickups + rewards). Optional for old saves. */
+  collectedIds?: string[];
   m0StoppedSuspects?: string[];
   m8NeutralizedIntruders?: string[];
   controlRoomLockState?: ControlRoomLockState;
@@ -112,6 +114,9 @@ export class SaveManager {
           (v): v is string => typeof v === 'string',
         ),
         rewardItemIds: parsed.rewardItemIds.filter((v): v is string => typeof v === 'string'),
+        collectedIds: Array.isArray(parsed.collectedIds)
+          ? parsed.collectedIds.filter((v): v is string => typeof v === 'string')
+          : undefined,
         m0StoppedSuspects: Array.isArray(parsed.m0StoppedSuspects)
           ? parsed.m0StoppedSuspects.filter((v): v is string => typeof v === 'string')
           : [],

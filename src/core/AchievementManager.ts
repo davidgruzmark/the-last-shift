@@ -100,8 +100,15 @@ export class AchievementManager {
 
   noteDriveDistance(deltaM: number): void {
     if (deltaM <= 0) return;
+    const before = this.driveDistanceM;
     this.driveDistanceM += deltaM;
-    if (this.driveDistanceM >= FULL_TANK_DISTANCE_M) this.unlock('full_tank');
+    if (this.driveDistanceM >= FULL_TANK_DISTANCE_M) {
+      this.unlock('full_tank');
+    } else if (Math.floor(this.driveDistanceM / 10) > Math.floor(before / 10)) {
+      // Persist progress every 10 m so quitting mid-way doesn't reset it;
+      // unlock() alone was the only persist trigger.
+      this.persist();
+    }
   }
 
   noteReachedShiran(): void {

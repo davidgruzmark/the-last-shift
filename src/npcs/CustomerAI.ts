@@ -1133,9 +1133,31 @@ export class CustomerAISystem {
 
     if (actor.checkoutPhase === 'approach_lane' || actor.checkoutPhase === 'queuing') {
       const slotIdx = Math.min(actor.checkoutSlot, lane.slots.length - 1);
-      const [slotX, slotZ] = lane.slots[slotIdx];
+      const [rawSlotX, slotZ] = lane.slots[slotIdx];
+      // Queue inversion guard: if a queued shopper reached her slot before
+      // slot 0 got past her, she steps aside (west, into the aisle) until
+      // slot 0 passes — otherwise she blocks the lane and it deadlocks.
+      const frontShopper = lane.queue[0];
+      // Only intervene on a real inversion: this shopper already settled
+      // at her slot while slot 0 is close behind her and still approaching.
+      // Normal queue order/timing is untouched. Once aside, she stays aside
+      // until slot 0 is paying — stepping back early re-blocks the lane.
+      const stepAside =
+        actor.checkoutSlot > 0 &&
+        actor.checkoutPhase === 'queuing' &&
+        frontShopper !== undefined &&
+        frontShopper !== actor &&
+        frontShopper.checkoutPhase === 'approach_lane' &&
+        frontShopper.position.z < slotZ + 0.2 &&
+        Math.hypot(
+          frontShopper.position.x - actor.position.x,
+          frontShopper.position.z - actor.position.z,
+        ) < 2.4;
+      const slotX = stepAside ? rawSlotX - 0.95 : rawSlotX;
       const dist = Math.hypot(slotX - actor.position.x, slotZ - actor.position.z);
-      const arrivalRadius = 0.85;
+      // A shopper returning from the step-aside spot is already 'queuing';
+      // snap her straight back to the exact slot instead of drifting in.
+      const arrivalRadius = actor.checkoutPhase === 'queuing' ? 1.0 : 0.85;
       if (dist < arrivalRadius) {
         actor.position.x = slotX;
         actor.position.z = slotZ;
@@ -1480,7 +1502,17 @@ export class CustomerAISystem {
         steerX += (pDx / pDist) * weight;
         steerZ += (pDz / pDist) * weight;
         const aheadDot = (-pDx * dirX - pDz * dirZ) / pDist;
-        if (!sameCheckoutQueue && aheadDot > 0.15) {
+        // Queue inversion: slots are assigned before arrival, so a later-slot
+        // shopper can reach her slot first and stand in slot 0's path. Without
+        // a lateral detour, forward steering and same-queue repulsion cancel
+        // out and the lane deadlocks for the rest of the session. Let slot 0
+        // (only) step around a queued higher-slot peer.
+        const mustPassQueuedPeer =
+          sameCheckoutQueue &&
+          actor.checkoutSlot === 0 &&
+          other.checkoutSlot > 0 &&
+          other.checkoutPhase === 'queuing';
+        if ((!sameCheckoutQueue || mustPassQueuedPeer) && aheadDot > 0.15) {
           let side = actor.peerAvoidanceSides.get(other.def.id);
           if (side === undefined) {
             const cross = dirX * pDz - dirZ * pDx;
