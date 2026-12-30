@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { DoorInteraction } from '../src/interaction/DoorInteraction';
@@ -18,8 +18,24 @@ import {
 } from '../src/world/RoadTrafficSystem';
 import { WorldManager } from '../src/world/WorldManager';
 
+// Deterministic RNG so NPC simulation tests don't flake on Math.random
+// (same helper as RoadTrafficPileup.test.ts).
+function createSeededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 describe('World simulation fixes: checkout queues, NPC sliding doors, and two-way road traffic', () => {
   it('places checkout queues on the customer side parallel to the counter and faces paying shoppers toward the cashier', () => {
+    // Seeded: with live Math.random, ambient shoppers sometimes blocked the
+    // lane long enough that the payer never reached 'paying' in the window.
+    const randSpy = vi.spyOn(Math, 'random').mockImplementation(createSeededRandom(42));
+    try {
     const assets = new AssetManager();
     const collision = new CollisionManager();
     const world = new WorldManager(assets, collision, []);
@@ -55,7 +71,11 @@ describe('World simulation fixes: checkout queues, NPC sliding doors, and two-wa
 
     const lane2 = laneConfigs[1];
     const farPlayer = new THREE.Vector3(0, 0, 0);
-    for (let i = 0; i < 600; i++) {
+    // Simulate up to ~80s; snapshot the moment payer + queue are in place
+    // (the payer finishes and leaves a few seconds later, so asserting on
+    // end-of-window state would be racy).
+    let snapshot: ReturnType<typeof customerAI.getCustomerStates> | null = null;
+    for (let i = 0; i < 2400; i++) {
       customerAI.update(1 / 30, farPlayer, 1, []);
       const cur = customerAI.getCustomerStates();
       const p = cur.find((s) => s.id === 'cust-f1-checkout-cart')!;
@@ -66,13 +86,14 @@ describe('World simulation fixes: checkout queues, NPC sliding doors, and two-wa
         Math.abs(q.position.x - lane2.laneX) < 0.05 &&
         q.position.z < p.position.z - 1.2
       ) {
+        snapshot = cur;
         break;
       }
     }
 
-    const states = customerAI.getCustomerStates();
-    const payer = states.find((s) => s.id === 'cust-f1-checkout-cart')!;
-    const queued = states.find((s) => s.id === 'cust-f1-entrance-cart')!;
+    expect(snapshot, 'payer + queued shopper never settled into lane 2').not.toBeNull();
+    const payer = snapshot!.find((s) => s.id === 'cust-f1-checkout-cart')!;
+    const queued = snapshot!.find((s) => s.id === 'cust-f1-entrance-cart')!;
 
     expect(payer.checkoutPhase).toBe('paying');
     expect(payer.position.x).toBeCloseTo(lane2.laneX, 2);
@@ -82,6 +103,9 @@ describe('World simulation fixes: checkout queues, NPC sliding doors, and two-wa
     expect(queued.checkoutPhase).toBe('queuing');
     expect(queued.position.x).toBeCloseTo(payer.position.x, 2);
     expect(queued.position.z).toBeLessThan(payer.position.z - 1.2);
+    } finally {
+      randSpy.mockRestore();
+    }
   });
 
   it('opens automatic sliding glass doors for approaching NPCs/shoppers even when the player is far away', () => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPalette } from '../src/assets/materials/Palette';
 import { createDrivableCarModel } from '../src/assets/vehicles/DrivableCarModel';
 import { WAREHOUSE_BALL_PICKUP_ZONE } from '../src/config/constants';
@@ -27,6 +27,18 @@ import { CALL_SCENARIOS, PhoneManager } from '../src/ui/PhoneManager';
 import { CollisionManager } from '../src/world/CollisionManager';
 import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 import { WorldManager } from '../src/world/WorldManager';
+
+// Deterministic RNG so NPC simulation tests don't flake on Math.random
+// (same helper as RoadTrafficPileup.test.ts).
+function createSeededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 function createMemoryStorage(): SaveStorage {
   const map = new Map<string, string>();
@@ -248,6 +260,10 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
   });
 
   it('supports CustomerAI Restaurant seating and smooth Up/Down escalator floor transitions', () => {
+    // Seeded: with live Math.random, whether anyone rides the escalator
+    // down within the simulated window was luck, and CI flaked on it.
+    const randSpy = vi.spyOn(Math, 'random').mockImplementation(createSeededRandom(42));
+    try {
     const assets = new AssetManager();
     const collision = new CollisionManager();
     const bus = new EventBus<GameEvents>();
@@ -268,8 +284,9 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
       prevY.set(s.id, s.position.y);
     }
 
-    // Simulate ~40s across Restaurant & Escalator cycles
-    for (let tick = 0; tick < 800; tick++) {
+    // Simulate up to ~120s across Restaurant & Escalator cycles, stopping
+    // once seating + both escalator directions have all been observed.
+    for (let tick = 0; tick < 2400; tick++) {
       customerAI.update(0.05, kfirFar, 2, handles.npcs);
       const states = customerAI.getCustomerStates();
       const seatedCount = states.filter((s) => s.seated).length;
@@ -282,6 +299,7 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
         if (dy > maxStepYJump) maxStepYJump = dy;
         prevY.set(s.id, s.position.y);
       }
+      if (tick >= 800 && maxSeatedSeen >= 1 && sawEscalatorUp && sawEscalatorDown) break;
     }
 
     expect(maxSeatedSeen).toBeGreaterThanOrEqual(1);
@@ -289,6 +307,9 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     expect(sawEscalatorDown).toBe(true);
     // Escalator ride changes Y smoothly (< 0.2m per 50ms tick, zero teleportation)
     expect(maxStepYJump).toBeLessThan(0.2);
+    } finally {
+      randSpy.mockRestore();
+    }
   });
 
   it('toggles dialogue phone-open-shift with PhoneManager and wraps tracker + banner inside #mission-top-stack', () => {

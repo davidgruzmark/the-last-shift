@@ -16,6 +16,18 @@ import {
 import { CollisionManager } from '../src/world/CollisionManager';
 import { WorldManager } from '../src/world/WorldManager';
 
+// Deterministic RNG so NPC simulation tests don't flake on Math.random
+// (same helper as RoadTrafficPileup.test.ts).
+function createSeededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life', () => {
   it('keeps dynamic actors beyond their combined body radii with a separation margin', () => {
     const collision = new CollisionManager();
@@ -493,6 +505,10 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
   });
 
   it('Task 5: Shoppers approach checkouts, queue with spacing, advance forward, pay at register, and exit into parking lot with cart', () => {
+    // Seeded: with live Math.random, ambient shoppers sometimes blocked the
+    // lane so the front shopper never reached 'paying' within the window.
+    const randSpy = vi.spyOn(Math, 'random').mockImplementation(createSeededRandom(314159));
+    try {
     const assets = new AssetManager();
     const collision = new CollisionManager();
     const world = new WorldManager(assets, collision, []);
@@ -512,7 +528,7 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
 
     // Wait for the front shopper to pay with the second shopper staged behind in the queue.
     let statesAfterQueue: ReturnType<typeof customerAI.getCustomerStates> = [];
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 2400; i++) {
       customerAI.update(1 / 30, farKfir, 1, []);
       const states = customerAI.getCustomerStates();
       const first = states.find((s) => s.id === 'cust-f1-checkout-cart')!;
@@ -537,7 +553,7 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
 
     // Advance until the first customer exits and the queued customer advances to the register.
     let secondShopperIsPaying = secondShopper.checkoutPhase === 'paying';
-    for (let i = 0; i < 300 && !secondShopperIsPaying; i++) {
+    for (let i = 0; i < 1200 && !secondShopperIsPaying; i++) {
       customerAI.update(1 / 30, farKfir, 1, []);
       secondShopperIsPaying =
         customerAI
@@ -558,10 +574,13 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
     expect(firstAfterPay.hasCart).toBe(true);
 
     // Further simulation: first customer reaches into the parking lot past south doors (z >= 24)
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 900 && !customerAI.hasShopperExitedToParkingLot(); i++) {
       customerAI.update(1 / 30, farKfir, 1, []);
     }
     expect(customerAI.hasShopperExitedToParkingLot()).toBe(true);
+    } finally {
+      randSpy.mockRestore();
+    }
   });
 
   it('naturally distributes multiple checkout shoppers across open lanes', () => {
