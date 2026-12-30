@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createNpcModel, type NpcVisualConfig } from '../assets/characters/NpcModel';
 import {
   createAlexDrawerUnit,
   createBestaTvBench,
@@ -16,6 +17,7 @@ import {
   createLowPolyTree,
   createNightstand,
   createOfficeDesk,
+  createOrderPickupKiosk,
   createParkedCar,
   createPoangChair,
   createPottedPlant,
@@ -28,7 +30,7 @@ import {
   createWarehouseAisleSign,
 } from '../assets/environments/IkeaFurnitureAssets';
 import type { MaterialPalette } from '../assets/materials/Palette';
-import { WORLD_ZONES } from '../config/constants';
+import { IKEA_COLORS, PARKING_ROAD_EXIT, WORLD_ZONES } from '../config/constants';
 import type { CollisionManager } from './CollisionManager';
 import { buildExteriorEmergencyStairwell } from './EmergencyStairwellBuilder';
 import { addBox, addWallSegment, createCanvasSignMaterial, placeProp } from './WorldGeometryHelpers';
@@ -286,6 +288,8 @@ function buildMarketHallAndAtrium(
   placeProp(group, collision, 'sr-living-plant', createPottedPlant(palette), 15.0, 11.4, 0);
   placeProp(group, collision, 'sr-living-lack', createLackSideTable(palette), 13.8, 6.9, 0);
   placeProp(group, collision, 'sr-living-besta', createBestaTvBench(palette), 12.0, 12.1, Math.PI);
+  placeProp(group, collision, 'sr-living-billy-w', createBillyBookcase(palette), 8.1, 11.4, Math.PI / 2);
+  placeProp(group, collision, 'sr-living-hemnes-s', createHemnesDresser(palette), 9.5, 13.2, Math.PI);
   const poangTag = createProductPlacard(palette, 'POÄNG');
   poangTag.position.set(14.9, 0, 9.8);
   const kallaxTag = createProductPlacard(palette, 'KALLAX');
@@ -306,6 +310,10 @@ function buildMarketHallAndAtrium(
   placeProp(group, collision, 'sr-market-nightstand', createNightstand(palette), 9.0, -5.2, Math.PI / 2);
   placeProp(group, collision, 'sr-market-hemnes', createHemnesDresser(palette), 13.8, -12.2, 0);
   placeProp(group, collision, 'sr-market-nw-lamp', createFloorLamp(palette), 8.6, -12.0, 0);
+  placeProp(group, collision, 'sr-market-wardrobe-n', createWardrobe(palette), 11.2, -13.1, 0);
+  placeProp(group, collision, 'sr-market-hemnes-mid', createHemnesDresser(palette), 11.6, -4.6, Math.PI);
+  placeProp(group, collision, 'sr-market-center-kallax', createKallaxUnit(palette), 26.8, -5.8, Math.PI / 2);
+  placeProp(group, collision, 'sr-market-center-hemnes', createHemnesDresser(palette), 26.8, -8.2, -Math.PI / 2);
   const nwKallaxTag = createProductPlacard(palette, 'KALLAX');
   nwKallaxTag.position.set(14.6, 0, -7.2);
   const billyTag = createProductPlacard(palette, 'BILLY');
@@ -327,6 +335,13 @@ function buildMarketHallAndAtrium(
   placeProp(group, collision, 'sr-east-kallax-1', createKallaxUnit(palette), 35.5, -5.5, 0);
   placeProp(group, collision, 'sr-east-kallax-2', createKallaxUnit(palette), 41.0, -5.5, Math.PI);
   placeProp(group, collision, 'sr-east-billy', createBillyBookcase(palette), 42.8, -1.5, -Math.PI / 2);
+  placeProp(group, collision, 'sr-east-wardrobe-n', createWardrobe(palette), 40.5, -13.0, 0);
+  placeProp(group, collision, 'sr-east-billy-n', createBillyBookcase(palette), 42.6, -13.1, 0);
+  placeProp(group, collision, 'sr-east-hemnes-e', createHemnesDresser(palette), 43.8, -8.5, -Math.PI / 2);
+  placeProp(group, collision, 'sr-east-wardrobe-e', createWardrobe(palette), 43.8, 3.8, -Math.PI / 2);
+  placeProp(group, collision, 'sr-east-kallax-s', createKallaxUnit(palette), 35.6, 13.0, Math.PI);
+  placeProp(group, collision, 'sr-east-besta-s', createBestaTvBench(palette), 38.5, 13.0, Math.PI);
+  placeProp(group, collision, 'sr-east-billy-s', createBillyBookcase(palette), 41.2, 13.0, Math.PI);
   placeProp(group, collision, 'sr-east-plant-1', createPottedPlant(palette), 31.8, -11.2, 0);
   placeProp(group, collision, 'sr-east-plant-2', createPottedPlant(palette), 42.6, 11.4, 0);
   const f1AlexTag = createProductPlacard(palette, 'ALEX');
@@ -609,7 +624,8 @@ function buildWarehouse(
     castShadow: false,
     surfaceMeta: { floor: 1, zoneId: 'Warehouse' },
   });
-  addBox(group, collision, 'wh-ceiling', cx, height + 0.5, cz, w, 1.0, d, palette.ceiling, {
+  // Inset south edge by 0.06m (z = -14.06) so warehouse ceiling never z-fights through the Floor 2 north / Restaurant wall
+  addBox(group, collision, 'wh-ceiling', cx, height + 0.5, cz - 0.03, w, 1.0, d - 0.06, palette.ceiling, {
     castShadow: false,
     receiveShadow: false,
   });
@@ -708,38 +724,126 @@ function buildWarehouse(
   instancedBeams.instanceMatrix.needsUpdate = true;
   group.add(instancedBeams);
 
-  // 3) Instanced Pallets & Cardboard Boxes (9 racks x 4 tiers x 3 slots = 108 instances each)
-  const slotCount = rackSpots.length * tiers.length * 3;
-  const palletGeo = new THREE.BoxGeometry(1.15, 0.12, 1.5);
+  // 3) Instanced Pallets & Varied Flat-Pack / Medium / Small IKEA Boxes (ground tier + 4 elevated tiers)
+  const palletTiers = [0, ...tiers];
+  const slotCount = rackSpots.length * palletTiers.length * 3;
+  const palletGeo = new THREE.BoxGeometry(1.15, 0.12, 1.56);
   const instancedPallets = new THREE.InstancedMesh(palletGeo, palette.wood, slotCount);
   instancedPallets.castShadow = true;
   instancedPallets.receiveShadow = true;
 
-  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const instancedBoxes = new THREE.InstancedMesh(boxGeo, palette.boxLabel, slotCount);
-  instancedBoxes.castShadow = true;
-  instancedBoxes.receiveShadow = true;
+  interface BoxPlacement {
+    x: number;
+    y: number;
+    z: number;
+    sx: number;
+    sy: number;
+    sz: number;
+    ry?: number;
+  }
+  const labeledBoxes: BoxPlacement[] = [];
+  const kraftBoxes: BoxPlacement[] = [];
+  const whiteFlatPacks: BoxPlacement[] = [];
+  const blueCartons: BoxPlacement[] = [];
 
-  let sIdx = 0;
-  rackSpots.forEach((r) => {
-    tiers.forEach((tierY) => {
+  let pIdx = 0;
+  rackSpots.forEach((r, rackIdx) => {
+    palletTiers.forEach((tierY, tierIdx) => {
       [-1.9, 0, 1.9].forEach((dz, slotIdx) => {
+        const palletTop = tierY + 0.12;
         dummy.position.set(r.x, tierY + 0.06, r.z + dz);
         dummy.scale.set(1, 1, 1);
+        dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
-        instancedPallets.setMatrixAt(sIdx, dummy.matrix);
+        instancedPallets.setMatrixAt(pIdx++, dummy.matrix);
 
-        dummy.position.set(r.x, tierY + 0.5, r.z + dz);
-        dummy.scale.set(0.92 + (slotIdx % 2) * 0.14, 0.74 + ((slotIdx + 1) % 2) * 0.16, 1.35);
-        dummy.updateMatrix();
-        instancedBoxes.setMatrixAt(sIdx, dummy.matrix);
-        sIdx++;
+        const pattern = (rackIdx * 7 + tierIdx * 3 + slotIdx * 5) % 5;
+        const czSlot = r.z + dz;
+
+        if (pattern === 0) {
+          // Stacked large IKEA flat-pack furniture boxes (e.g. BILLY / PAX)
+          labeledBoxes.push({ x: r.x, y: palletTop + 0.16, z: czSlot, sx: 1.06, sy: 0.32, sz: 1.48 });
+          whiteFlatPacks.push({ x: r.x, y: palletTop + 0.44, z: czSlot, sx: 1.02, sy: 0.24, sz: 1.44 });
+          kraftBoxes.push({ x: r.x, y: palletTop + 0.72, z: czSlot - 0.18, sx: 0.94, sy: 0.32, sz: 1.02 });
+          blueCartons.push({ x: r.x, y: palletTop + 0.68, z: czSlot + 0.52, sx: 0.64, sy: 0.24, sz: 0.36 });
+        } else if (pattern === 1) {
+          // Side-by-side medium cardboard boxes + small top cartons
+          kraftBoxes.push({ x: r.x, y: palletTop + 0.34, z: czSlot - 0.38, sx: 0.96, sy: 0.68, sz: 0.72 });
+          labeledBoxes.push({ x: r.x, y: palletTop + 0.28, z: czSlot + 0.38, sx: 0.92, sy: 0.56, sz: 0.68 });
+          whiteFlatPacks.push({ x: r.x - 0.04, y: palletTop + 0.8, z: czSlot - 0.36, sx: 0.72, sy: 0.24, sz: 0.58 });
+          blueCartons.push({ x: r.x + 0.06, y: palletTop + 0.69, z: czSlot + 0.36, sx: 0.56, sy: 0.26, sz: 0.48 });
+        } else if (pattern === 2) {
+          // Tall white appliance/wardrobe flat-pack + small stacked accessories
+          whiteFlatPacks.push({ x: r.x, y: palletTop + 0.48, z: czSlot - 0.22, sx: 1.04, sy: 0.96, sz: 0.96 });
+          kraftBoxes.push({ x: r.x, y: palletTop + 0.22, z: czSlot + 0.52, sx: 0.82, sy: 0.44, sz: 0.44 });
+          labeledBoxes.push({ x: r.x, y: palletTop + 0.6, z: czSlot + 0.52, sx: 0.74, sy: 0.32, sz: 0.42 });
+        } else if (pattern === 3) {
+          // Classic wide IKEA labeled crate + blue & kraft smaller boxes on top
+          labeledBoxes.push({ x: r.x, y: palletTop + 0.32, z: czSlot, sx: 1.04, sy: 0.64, sz: 1.42 });
+          blueCartons.push({ x: r.x, y: palletTop + 0.8, z: czSlot - 0.36, sx: 0.78, sy: 0.32, sz: 0.56 });
+          kraftBoxes.push({ x: r.x, y: palletTop + 0.78, z: czSlot + 0.34, sx: 0.74, sy: 0.28, sz: 0.58 });
+        } else {
+          // Low flat-pack mattress/tabletop stack (4 thin layers)
+          kraftBoxes.push({ x: r.x, y: palletTop + 0.11, z: czSlot, sx: 1.08, sy: 0.22, sz: 1.5 });
+          whiteFlatPacks.push({ x: r.x, y: palletTop + 0.32, z: czSlot, sx: 1.04, sy: 0.2, sz: 1.46 });
+          labeledBoxes.push({ x: r.x, y: palletTop + 0.54, z: czSlot, sx: 0.98, sy: 0.24, sz: 1.4 });
+          blueCartons.push({ x: r.x, y: palletTop + 0.78, z: czSlot - 0.1, sx: 0.72, sy: 0.24, sz: 0.72 });
+        }
       });
     });
   });
   instancedPallets.instanceMatrix.needsUpdate = true;
-  instancedBoxes.instanceMatrix.needsUpdate = true;
-  group.add(instancedPallets, instancedBoxes);
+
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const blueCartonMat = new THREE.MeshStandardMaterial({
+    color: 0x3b6fa0,
+    roughness: 0.84,
+    metalness: 0.04,
+    flatShading: true,
+  });
+  const whiteCartonMat = new THREE.MeshStandardMaterial({
+    color: 0xe6e8ec,
+    roughness: 0.82,
+    metalness: 0.04,
+    flatShading: true,
+  });
+
+  const buildBoxBatch = (
+    items: BoxPlacement[],
+    mat: THREE.MeshStandardMaterial,
+    name: string,
+  ): THREE.InstancedMesh => {
+    const mesh = new THREE.InstancedMesh(boxGeo, mat, items.length);
+    mesh.name = name;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    items.forEach((b, i) => {
+      dummy.position.set(b.x, b.y, b.z);
+      dummy.scale.set(b.sx, b.sy, b.sz);
+      dummy.rotation.set(0, b.ry ?? 0, 0);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    return mesh;
+  };
+
+  group.add(
+    instancedPallets,
+    buildBoxBatch(labeledBoxes, palette.boxLabel, 'WarehouseBoxes_Labeled'),
+    buildBoxBatch(kraftBoxes, palette.cardboard, 'WarehouseBoxes_Kraft'),
+    buildBoxBatch(whiteFlatPacks, whiteCartonMat, 'WarehouseBoxes_WhiteFlatPack'),
+    buildBoxBatch(blueCartons, blueCartonMat, 'WarehouseBoxes_IkeaBlue'),
+  );
+
+  // Automatic self-service Order Pickup Kiosks (clearly outside M01/M02/M04 forklift & football lanes)
+  const kiosk1 = createOrderPickupKiosk(palette);
+  kiosk1.group.name = 'OrderPickupKiosk_1';
+  placeProp(group, collision, 'wh-pickup-kiosk-1', kiosk1, 26.8, -14.8, Math.PI);
+
+  const kiosk2 = createOrderPickupKiosk(palette);
+  kiosk2.group.name = 'OrderPickupKiosk_2';
+  placeProp(group, collision, 'wh-pickup-kiosk-2', kiosk2, 28.4, -14.8, Math.PI);
 
   // Overhead Warehouse aisle identification signs (BILLY / PAX / KALLAX / BESTÅ / MALM / HEMNES)
   [
@@ -771,9 +875,12 @@ function buildCheckoutHall(
   group.name = 'CheckoutHall';
   const { minX, maxX, minZ, maxZ } = WORLD_ZONES.checkout;
   const w = maxX - minX; // 38 (x [7..45])
-  const d = maxZ - minZ; // 10 (z [14..24])
+  // Offset slab edges by 0.02m so it abuts showroom-floor (z=14) and parking-asphalt (z=24) without coplanar z-fighting
+  const floorZMin = minZ + 0.02;
+  const floorZMax = maxZ - 0.02;
+  const d = floorZMax - floorZMin; // 9.96
   const cx = (minX + maxX) / 2; // 26
-  const cz = (minZ + maxZ) / 2; // 19
+  const cz = (floorZMin + floorZMax) / 2; // 19
 
   addBox(group, collision, 'chk-floor', cx, -0.5, cz, w, 1.0, d, palette.floor, {
     castShadow: false,
@@ -812,8 +919,35 @@ function buildCheckoutHall(
   );
 
   // 6 Checkout lanes spanning Checkout Hall with wide central entrance promenade [16.5, 24.5]
-  [10.2, 14.2, 26.8, 31.2, 35.8, 40.2].forEach((x, idx) => {
+  const checkoutLaneXs = [10.2, 14.2, 26.8, 31.2, 35.8, 40.2];
+  const cashierVisuals: NpcVisualConfig[] = [
+    { variant: 'female', hairStyle: 'ponytail', skinColor: 0xf0c9b2, hairColor: 0x4a2c1a, shirtColor: IKEA_COLORS.yellow, pantsColor: 0x162436, casual: false },
+    { variant: 'default', hairStyle: 'short', skinColor: 0xdfb18c, hairColor: 0x1e1a18, shirtColor: IKEA_COLORS.yellow, pantsColor: 0x162436, casual: false },
+    { variant: 'female', hairStyle: 'curly', skinColor: 0xd6a17c, hairColor: 0x221712, shirtColor: IKEA_COLORS.yellow, pantsColor: 0x162436, casual: false },
+    { variant: 'default', hairStyle: 'highFade', skinColor: 0xedc6a4, hairColor: 0x3b281c, shirtColor: IKEA_COLORS.yellow, pantsColor: 0x162436, casual: false },
+    { variant: 'female', hairStyle: 'short', skinColor: 0xe6be9c, hairColor: 0x8b5a2b, shirtColor: IKEA_COLORS.yellow, pantsColor: 0x162436, casual: false },
+    { variant: 'default', hairStyle: 'short', skinColor: 0xcf9b74, hairColor: 0x1b191d, shirtColor: IKEA_COLORS.yellow, pantsColor: 0x162436, casual: false },
+  ];
+
+  checkoutLaneXs.forEach((x, idx) => {
     placeProp(group, collision, `chk-lane-${idx + 1}`, createCheckoutLane(palette, idx + 1), x, 19.0, 0);
+
+    // IKEA staff cashier standing behind the register facing customers (-X)
+    const cashier = createNpcModel(palette, cashierVisuals[idx % cashierVisuals.length]);
+    cashier.root.name = `CheckoutCashier_${idx + 1}`;
+    cashier.root.userData.isCheckoutCashier = true;
+    cashier.root.position.set(x + 0.86, 0, 18.45);
+    cashier.root.rotation.y = -Math.PI / 2;
+    cashier.leftArm.rotation.x = -0.28;
+    cashier.rightArm.rotation.x = -0.38;
+    group.add(cashier.root);
+
+    collision.addBox(
+      `chk-cashier-${idx + 1}`,
+      new THREE.Vector3(x + 0.58, 0, 18.18),
+      new THREE.Vector3(x + 1.14, 1.75, 18.72),
+      false,
+    );
   });
 
   placeProp(group, collision, 'chk-cart-1', createShoppingCart(palette), 8.8, 21.5, 0.2);
@@ -857,20 +991,51 @@ function buildParkingLot(
   facadeTop.castShadow = true;
   group.add(facadeTop);
 
-  // Upper floor architectural curtain glass spans flanking entrance canopy
+  // Upper floor architectural curtain glass spans flanking entrance canopy.
+  // Front wall outer face is at z = minZ + 0.30 (24.30); mount glass panes and hollow 4-bar frames
+  // strictly proud of the wall with zero overlapping backing plate to eliminate z-fighting.
+  const facadeWindowMat = new THREE.MeshStandardMaterial({
+    color: 0x8fb8db,
+    roughness: 0.2,
+    metalness: 0.15,
+    emissive: new THREE.Color(0xfff0c8),
+    emissiveIntensity: 0.08,
+  });
   [
-    { x: 12.5, w: 7.4 },
-    { x: 34.5, w: 15.0 },
+    { x: 12.5, w: 7.4, mullions: 1 },
+    { x: 34.5, w: 15.0, mullions: 3 },
   ].forEach((win) => {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(win.w + 0.3, 3.4, 0.12), palette.metalDark);
-    frame.position.set(win.x, 7.8, minZ + 0.24);
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(win.w, 3.1, 0.08), palette.glass);
-    pane.position.set(win.x, 7.8, minZ + 0.29);
-    group.add(frame, pane);
+    const winH = 3.1;
+    const winY = 7.8;
+    const barT = 0.18;
+    const barD = 0.1;
+    const frameZ = minZ + 0.4; // [24.35, 24.45] — clear of wall face (24.30)
+
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(win.w, winH, 0.04), facadeWindowMat);
+    pane.position.set(win.x, winY, minZ + 0.36); // [24.34, 24.38] — clear of wall face (24.30)
+    pane.userData.isInteriorLitWindow = true;
+    group.add(pane);
+
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(win.w + barT * 2, barT, barD), palette.metalDark);
+    topBar.position.set(win.x, winY + winH / 2 + barT / 2, frameZ);
+    const bottomBar = new THREE.Mesh(new THREE.BoxGeometry(win.w + barT * 2, barT, barD), palette.metalDark);
+    bottomBar.position.set(win.x, winY - winH / 2 - barT / 2, frameZ);
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(barT, winH, barD), palette.metalDark);
+    leftBar.position.set(win.x - win.w / 2 - barT / 2, winY, frameZ);
+    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(barT, winH, barD), palette.metalDark);
+    rightBar.position.set(win.x + win.w / 2 + barT / 2, winY, frameZ);
+    group.add(topBar, bottomBar, leftBar, rightBar);
+
+    for (let m = 1; m <= win.mullions; m++) {
+      const mx = win.x - win.w / 2 + (win.w * m) / (win.mullions + 1);
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, winH, 0.08), palette.metalDark);
+      mullion.position.set(mx, winY, minZ + 0.42);
+      group.add(mullion);
+    }
   });
 
   const logoSign = new THREE.Mesh(new THREE.BoxGeometry(10.4, 2.5, 0.18), palette.ikeaFacadeLogo);
-  logoSign.position.set(21, 12.4, minZ + 0.43);
+  logoSign.position.set(21, 12.4, minZ + 0.46);
   group.add(logoSign);
 
   // Main Entrance canopy (entrance open cleanly to both pedestrians and vehicles — no blocking entrance bollards)
@@ -903,10 +1068,10 @@ function buildParkingLot(
   lineMesh.instanceMatrix.needsUpdate = true;
   group.add(lineMesh);
 
-  // Connected 2-Lane Access Road Loop (South boulevard z [62..72], West lane x [-16..-9], East lane x [47..54])
+  // Connected 2-Lane Access Road Loop (South boulevard z [62..72] extending cleanly past lot ends x [-34..94] into horizon, West lane x [-16..-9], East lane x [47..54])
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.88, flatShading: true });
-  const southRoad = new THREE.Mesh(new THREE.BoxGeometry(70, 0.014, 10), roadMat);
-  southRoad.position.set(19, 0.008, 67.0);
+  const southRoad = new THREE.Mesh(new THREE.BoxGeometry(128, 0.014, 10), roadMat);
+  southRoad.position.set(30, 0.008, 67.0);
   southRoad.receiveShadow = true;
   const westRoad = new THREE.Mesh(new THREE.BoxGeometry(7, 0.014, 42), roadMat);
   westRoad.position.set(-12.5, 0.008, 45.0);
@@ -918,9 +1083,9 @@ function buildParkingLot(
 
   // Dashed yellow centerline markings along 2-lane loop (InstancedMesh)
   const dashGeoX = new THREE.BoxGeometry(2.6, 0.02, 0.18);
-  const southDashes = new THREE.InstancedMesh(dashGeoX, palette.ikeaYellow, 11);
-  for (let i = 0; i < 11; i++) {
-    dummy.position.set(-11 + i * 6.0, 0.02, 67.0);
+  const southDashes = new THREE.InstancedMesh(dashGeoX, palette.ikeaYellow, 22);
+  for (let i = 0; i < 22; i++) {
+    dummy.position.set(-31 + i * 6.0, 0.02, 67.0);
     dummy.scale.set(1, 1, 1);
     dummy.rotation.set(0, 0, 0);
     dummy.updateMatrix();
@@ -1034,16 +1199,72 @@ function buildParkingLot(
   // Back customer lot parked car in restored bays away from pitch
   placeProp(group, collision, 'car-8', createParkedCar(palette, palette.carColors[2]), 34.0, 43.0, Math.PI);
 
-  const grassStrip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 1.8), palette.grass);
-  grassStrip.position.set(cx, 0.03, maxZ - 0.9);
-  grassStrip.receiveShadow = true;
-  group.add(grassStrip);
+  const exitMinX = PARKING_ROAD_EXIT.minX;
+  const exitMaxX = PARKING_ROAD_EXIT.maxX;
+  const grassWestW = exitMinX - minX;
+  const grassEastW = maxX - exitMaxX;
+  const grassWest = new THREE.Mesh(new THREE.BoxGeometry(grassWestW, 0.06, 1.8), palette.grass);
+  grassWest.position.set(minX + grassWestW / 2, 0.03, maxZ - 0.9);
+  grassWest.receiveShadow = true;
+  const grassEast = new THREE.Mesh(new THREE.BoxGeometry(grassEastW, 0.06, 1.8), palette.grass);
+  grassEast.position.set(exitMaxX + grassEastW / 2, 0.03, maxZ - 0.9);
+  grassEast.receiveShadow = true;
+  group.add(grassWest, grassEast);
 
-  addBox(group, collision, 'parking-bound-s', cx, 1.5, maxZ + 0.25, w, 3, 0.5, palette.metalDark);
-  addBox(group, collision, 'parking-bound-w', minX - 0.25, 1.5, cz, 0.5, 3, d, palette.metalDark);
-  addBox(group, collision, 'parking-bound-e', maxX + 0.25, 1.5, cz, 0.5, 3, d, palette.metalDark);
-  // North boundary wings outside store building (keep x [45.0..51.4] open for Exterior Emergency Stairwell apron)
-  addBox(group, collision, 'parking-bound-nw', -5.5, 1.5, minZ - 0.25, 25, 3, 0.5, palette.grass);
+  const southWallZ = maxZ + 0.25;
+  const southWestW = exitMinX - minX;
+  const southEastW = maxX - exitMaxX;
+  addBox(
+    group,
+    collision,
+    'parking-bound-s',
+    minX + southWestW / 2,
+    1.5,
+    southWallZ,
+    southWestW,
+    3,
+    0.5,
+    palette.metalDark,
+  );
+  addBox(
+    group,
+    collision,
+    'parking-bound-s-e',
+    exitMaxX + southEastW / 2,
+    1.5,
+    southWallZ,
+    southEastW,
+    3,
+    0.5,
+    palette.metalDark,
+  );
+  // Keep full player/vehicle collision walls on West/East edges while leaving visual boulevard opening (z in [61.8..72.2])
+  // so passing boulevard traffic drives smoothly into the horizon instead of emerging out of solid black walls.
+  const lotWallNorthLen = 61.8 - minZ; // 37.8m (z [24..61.8])
+  const lotWallNorthCz = minZ + lotWallNorthLen / 2;
+  const lotWallSouthLen = maxZ - 72.2; // 1.8m (z [72.2..74])
+  const lotWallSouthCz = 72.2 + lotWallSouthLen / 2;
+  [
+    { id: 'parking-bound-w', x: minX - 0.25 },
+    { id: 'parking-bound-e', x: maxX + 0.25 },
+  ].forEach((edge) => {
+    const northVis = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3, lotWallNorthLen), palette.metalDark);
+    northVis.position.set(edge.x, 1.5, lotWallNorthCz);
+    northVis.castShadow = true;
+    northVis.receiveShadow = true;
+    const southVis = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3, lotWallSouthLen), palette.metalDark);
+    southVis.position.set(edge.x, 1.5, lotWallSouthCz);
+    southVis.receiveShadow = true;
+    group.add(northVis, southVis);
+    collision.addBox(
+      edge.id,
+      new THREE.Vector3(edge.x - 0.25, 0, minZ),
+      new THREE.Vector3(edge.x + 0.25, 3, maxZ),
+      true,
+    );
+  });
+  // North boundary wings outside store building (stop west wing at x=6.68 so it never z-fights with chk-wall-west; keep x [45.0..51.4] open for Exterior Emergency Stairwell apron)
+  addBox(group, collision, 'parking-bound-nw', -5.66, 1.5, minZ - 0.25, 24.68, 3, 0.5, palette.grass);
   addBox(group, collision, 'parking-bound-ne', 64.7, 1.5, minZ - 0.25, 26.6, 3, 0.5, palette.grass);
 
   root.add(group);

@@ -36,6 +36,7 @@ export const CONTROL_REFERENCE_ROWS: readonly ControlReferenceRow[] = [
   { keys: 'Q', labelKey: 'controls.ref.slowmo', category: 'actions' },
   { keys: 'H', labelKey: 'controls.ref.lights', category: 'actions' },
   { keys: '1-4', labelKey: 'controls.ref.cameras', category: 'tools' },
+  { keys: 'M', labelKey: 'controls.ref.map', category: 'tools' },
   { keys: 'P', labelKey: 'controls.ref.phone', category: 'tools' },
   { keys: 'C', labelKey: 'controls.ref.collection', category: 'tools' },
   { keys: 'Esc', labelKey: 'controls.ref.settings', category: 'tools' },

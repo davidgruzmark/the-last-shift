@@ -11,7 +11,7 @@
    git status -sb
    git log -n 5 --oneline
    ```
-   Confirm `main` is synchronized with `origin/main` and contains the Polish Pass (`b0825ff`) and this handoff commit.
+   Confirm `main` is synchronized with `origin/main` and contains the Mission 6 finale, Phase 7 polish (`f6f514b`), and the latest QA polish fixes.
 2. **Install & Validate Baseline:**
    ```bash
    npm install
@@ -24,10 +24,12 @@
    ```bash
    npx vite --port 5174
    ```
-   QA query helpers supported in `src/game/GameEngine.ts`: `?qa=1&qaMission=1` (or `1..8`).
-4. **Decide Immediate Priority with User / Roadmap:**
-   - **Option A (Recommended first):** Fix the 3 outstanding Polish Pass UX/interaction items (Mazda 3 `E` entry prompt reachability, Phone vs. Dialogue UI overlap, M08 banner vs. F3 Debug Overlay overlap) and verify David's Hebrew dialogue + Mazda 3 driving live in-browser.
-   - **Option B (Next Story Milestone):** Proceed to **M09: The Last Shift** (the finale specified in `GAME_SPEC copy.md`, since **Phase 6.6 — M08: Security Breach** is already implemented at `9e5d628`).
+   QA query helpers supported in `src/game/GameEngine.ts`: `?qa=1&qaCampaign=6` (or `1..6`) and `?qa=1&qaMission=N`.
+   Always stop any dev server or headless browser immediately after verification so laptop battery is not drained.
+4. **Current Status:**
+   - **Active 6-mission campaign (`mission-00 → mission-03 → mission-08 → mission-05 → mission-07 → mission-09`)** is implemented and complete.
+   - **Phase 7 — Polish** (Main Menu, Pause Menu, Minimap & World Map, Achievements, Music & SFX, Touch Controls, Settings, Day/Night lighting) is implemented and verified.
+   - **Phase 8 — QA** automated checks pass (`dialogue:validate` 699 keys, `tsc --noEmit` 0 errors, `145/145` Vitest tests across 30 files). Next focus is final manual/user playthrough feedback or additional polish as requested.
 
 ---
 
@@ -35,31 +37,29 @@
 
 - **Branch:** `main`
 - **Codebase State:**
-  - `b0825ff` (`origin/main` before this handoff): **Polish Pass** (reordered campaign `M01 → M08 → M03 → M04 → M05 → M07`, skipped `mission-02` while preserving `ARCHIVED_M02_MISSION`, added `DistantHorizonBuilder`, Mazda 3 styling, escalator clearance & green/red signage, M01 yellow cart collision fix, Warehouse football relocation, Control Room mandatory door lock on M01, 12 casual customers / 6 carts with Restaurant seating & escalator riding, authentic IKEA placards, David's Hebrew dialogue, and Mor's updated build/outfit).
-  - `9e5d628`: **Phase 6.6 — M08: Security Breach** (`BreachIntruderSystem`, CAM 04 + CAM 02 sweep, Warehouse junction box & F2 jammer, Parking Lot intruder confrontation, duffel recovery, `SaveManager` v1).
-- **Important Discrepancy Note:**
-  - Historical handoff notes sometimes referred to **Phase 6.6 (M08: Security Breach)** as "not started / next stage". **The repository wins:** M08 is already implemented (`9e5d628`) and moved to immediately follow M01 (`b0825ff`). The next unimplemented story mission in `GAME_SPEC copy.md` is **Mission 9 — The Last Shift**.
+  - Latest QA polish pass (committed with this update): pooled and better-spaced road traffic (`RoadTrafficSystem`), character skin tone & hair/z-fighting fixes (`KfirModel`, `NpcModel` — Shiran medium-brown skin & curly hair, Giant light skin), Floor 2 staff lunch table, expanded world interactions, emergency stairwell & residential district polish, dialogue/i18n updates (`699` keys), and Phone/Interaction UI & HUD fixes.
+  - `f6f514b`: **Mission 6 finale & Phase 7 polish** (`HomeSweetHomeEnding`, `ResidentialDistrictBuilder`, `RoadTrafficSystem`, `MainMenuUI`, `PauseMenuUI`, `MinimapUI`, `WorldMapUI`, `AchievementManager`, `AchievementToastUI`, `MusicSystem`, `SettingsUI`, `TouchControlsUI`, `EndingUI`).
+  - `faea3fa` / `5e452d6` / `c78b7c1`: Unified sequential mission numbering (`Mission 1`..`Mission 6`), parking lot opening (`mission-00`), lunch-break Wolt intro for `mission-07`, hardened dialogue input & save transitions.
+  - `c2a7b8d` / `a1eacf1` / `b0825ff` / `9e5d628`: Removed M01 & M04 from active campaign, added F3 Mission Testing tools, fixed Mazda 3 entry / Phone-Dialogue / Banner-Debug overlaps, Phase 6.6 M08 Security Breach, and earlier polish pass.
 
 ### Implementation Status Matrix
-- **Implemented & Automated-Test Verified (`95/95` Vitest tests across 24 files, `tsc --noEmit` 0 errors, `dialogue:validate` 535 keys, `vite build` clean):**
-  - Core engine, 3D low-poly world, multi-floor navigation (F1, F2, F3 Service Corridor, Parking Lot, Employee Yard).
-  - Control Room, CCTV (`SurveillanceCameraSystem`, CAM 01–04), Door lock/unlock & M01 mandatory door-lock reminder (`MissionManager` + `SaveManager`).
-  - Missions: **M01**, **M03**, **M04**, **M05**, **M07** (Steak Emergency), **M08** (Security Breach), plus **M02** preserved in `ARCHIVED_M02_MISSION` (skipped in active progression via `SKIPPED_MISSION_IDS`).
-  - Optional **M06 Football** (`FootballMiniGame`) in Employee Yard, relocated Warehouse pickup `(12.2, 0, -15.6)`.
+- **Implemented & Automated-Test Verified (`145/145` Vitest tests across 30 files, `tsc --noEmit` 0 errors, `dialogue:validate` 699 keys):**
+  - Core engine, 3D low-poly world, multi-floor navigation (F1, F2, F3 Service Corridor, Parking Lot, Employee Yard, Residential District & Shiran's house).
+  - Control Room, CCTV (`SurveillanceCameraSystem`, CAM 01–04), Door lock/unlock & door-lock reminder (`MissionManager` + `SaveManager`).
+  - Active 6-mission campaign:
+    1. **Mission 1 (`mission-00`)** — Suspicious Activity (Parking Lot opening)
+    2. **Mission 2 (`mission-03`)** — The Missing Watch
+    3. **Mission 3 (`mission-08`)** — Security Breach
+    4. **Mission 4 (`mission-05`)** — The Perfume Heist
+    5. **Mission 5 (`mission-07`)** — Steak Emergency / Lunch Break
+    6. **Mission 6 (`mission-09`)** — The Last Shift (`HOME SWEET HOME` finale)
+  - Archived/removed/optional missions preserved in code and accessible via F3 Mission Testing (`mission-01`, `mission-02`, optional `mission-06` Football; `mission-04` disabled).
   - Collectibles: Perfumes, Watches, 4 Real-World Beers, and Secret Beer Fridge (`Frostvault Reserve`) in F3 Service Corridor.
   - Modular arcade firearm (`WeaponController`, `HitscanSystem`, `WeaponModel`, `WeaponHUD`).
-  - Bilingual EN/HE RTL/LTR localization & CSV pipeline (`535` keys).
+  - Bilingual EN/HE RTL/LTR localization & CSV pipeline (`699` keys).
   - 12 casual civilian customers (`CustomerAISystem`), 6 with carts, Restaurant seating, and smooth Up/Down escalator riding.
-  - Distant urban horizon (`DistantHorizonBuilder`), authentic IKEA product placards (`HEMNES`, `BESTÅ`, `LACK`, `ALEX`, `PAX`, `MARKUS`, `BILLY`, `KALLAX`, `POÄNG`, `MALM`).
-- **Implemented & Partially Browser-Verified (QA timed out at Step 288 in `eef8e4e5-8a22-4feb-b95d-75fdeeb48e22`):**
-  - **Dark Blue Mazda 3 (`car-kfir`):** Visually verified in Parking Lot; entering/driving/exiting was **not** verified (no `E` prompt appeared from east/north/rear sides; west-side check hit Step 288 timeout).
-  - **David's 3-line Hebrew dialogue:** Verified in `tests/PolishPassVerification.test.ts` (`ambient.david.1/2/3`), **not** verified live in-browser due to Step 288 timeout.
-- **Known Outstanding Issues:**
-  1. **Mazda 3 Entry Prompt:** No `E` enter-vehicle prompt triggered from east/north/rear sides of `car-kfir` near `(10, 35)`.
-  2. **Phone vs. Dialogue UI Overlap:** Active incoming Smartphone call panel on the right occludes the Dialogue box `Next`/`Close` buttons.
-  3. **Objective Banner vs. F3 Debug Overlay:** M08 objective banner overlaps the top of the F3 Debug Overlay.
-- **Planned / Not Implemented:**
-  - **Mission 9 — The Last Shift** (final story mission in `GAME_SPEC copy.md`).
+  - Distant urban horizon (`DistantHorizonBuilder`), residential road & pooled traffic (`RoadTrafficSystem`), authentic IKEA product placards.
+  - Phase 7 polish: Main Menu, Pause Menu, Minimap & World Map, Achievements & Toasts, Music & SFX, Settings, Touch Controls, Ending UI.
 
 ---
 

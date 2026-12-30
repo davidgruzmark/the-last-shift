@@ -124,6 +124,21 @@ export class VehicleController implements Interactable {
     return this.speed;
   }
 
+  /** Places the vehicle at a parked pose and updates its collider. */
+  teleport(position: THREE.Vector3, yaw: number): void {
+    this.position.copy(position);
+    this.yaw = yaw;
+    this.speed = 0;
+    this.steerAngle = 0;
+    this.collision.updateOrientedBox(
+      this.colliderId,
+      new THREE.Vector3(this.position.x, this.rig.halfExtents.y, this.position.z),
+      this.rig.halfExtents,
+      this.yaw,
+    );
+    this.syncVisuals();
+  }
+
   /** Applies gentle momentum loss after bumping a lightweight dynamic world prop. */
   applyCollisionDrag(speedRetention: number): void {
     const retention = THREE.MathUtils.clamp(speedRetention, 0.25, 1.0);

@@ -7,12 +7,18 @@ export type ActiveOverlay =
   | 'none'
   | 'onboarding'
   | 'dialogue'
+  | 'cutscene'
   | 'computer'
   | 'phone'
   | 'collection'
   | 'settings'
   | 'steak'
-  | 'mission_complete';
+  | 'mission_complete'
+  | 'ending'
+  | 'menu'
+  | 'pause'
+  | 'map'
+  | 'missions';
 
 export interface GameState {
   graphicsQuality: GraphicsQuality;

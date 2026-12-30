@@ -15,6 +15,7 @@ export interface DoorKeySecurityConfig {
   unlockDurationSec?: number;
   keycardReader?: boolean;
   canUnlock?: () => boolean;
+  canExitWithoutKeycard?: (playerPos: THREE.Vector3) => boolean;
   lockedNoKeyPromptKey?: string;
   onDenied?: () => void;
   onUnlockStart?: () => void;
@@ -721,6 +722,9 @@ export class DoorInteraction implements Interactable {
       );
     }
     if (this.isLocked) {
+      if (this.security?.canExitWithoutKeycard?.(this.lastPlayerPos)) {
+        return i18n.t('prompt.doorOpen');
+      }
       if (this.security?.canUnlock && !this.security.canUnlock()) {
         return i18n.t(this.security.lockedNoKeyPromptKey ?? 'prompt.doorLockedKeycard');
       }
@@ -748,17 +752,25 @@ export class DoorInteraction implements Interactable {
     if (this.mode !== 'manual' || this.isUnlocking()) return;
 
     if (this.isLocked) {
-      if (this.security?.canUnlock && !this.security.canUnlock()) {
-        this.security.onDenied?.();
+      if (this.security?.canExitWithoutKeycard?.(this.lastPlayerPos)) {
+        this.isLocked = false;
+        if (this.lockLedMat) {
+          this.lockLedMat.color.setHex(0x22c55e);
+          this.lockLedMat.emissive.setHex(0x22c55e);
+        }
+      } else {
+        if (this.security?.canUnlock && !this.security.canUnlock()) {
+          this.security.onDenied?.();
+          return;
+        }
+        this.unlockTimer = 0;
+        this.unlockTurnNotified = false;
+        if (this.keyPropGroup && !this.security?.keycardReader) {
+          this.keyPropGroup.visible = true;
+        }
+        this.security?.onUnlockStart?.();
         return;
       }
-      this.unlockTimer = 0;
-      this.unlockTurnNotified = false;
-      if (this.keyPropGroup && !this.security?.keycardReader) {
-        this.keyPropGroup.visible = true;
-      }
-      this.security?.onUnlockStart?.();
-      return;
     }
 
     if (this.isOpen && this.isPlayerInDoorway(this.lastPlayerPos)) {
@@ -885,8 +897,33 @@ export class DoorInteraction implements Interactable {
     }
 
     if (this.mode === 'auto' && this.leftLeaf && this.rightLeaf) {
-      const dist = Math.hypot(playerPos.x - this.worldCenter.x, playerPos.z - this.worldCenter.z);
-      this.isOpen = dist <= this.autoTriggerRadius;
+      const playerDist = Math.hypot(
+        playerPos.x - this.worldCenter.x,
+        playerPos.z - this.worldCenter.z,
+      );
+      const playerNear =
+        playerDist <= this.autoTriggerRadius &&
+        Math.abs(playerPos.y - this.worldCenter.y) < 2.2;
+
+      // Also trigger for approaching NPCs / shoppers & carts on the same floor
+      const npcTriggerRadius = Math.min(this.autoTriggerRadius, 4.8);
+      const dynamicActors = this.collision.getDynamicActors();
+      let npcNear = false;
+      for (const actor of dynamicActors) {
+        if (!actor.enabled) continue;
+        if ((actor.floor ?? 1) !== this.floor) continue;
+        if (Math.abs(actor.position.y - this.worldCenter.y) > 2.2) continue;
+        const d = Math.hypot(
+          actor.position.x - this.worldCenter.x,
+          actor.position.z - this.worldCenter.z,
+        );
+        if (d <= npcTriggerRadius) {
+          npcNear = true;
+          break;
+        }
+      }
+
+      this.isOpen = playerNear || npcNear;
 
       const targetSlide = this.isOpen ? this.maxSlide : 0;
       let candidateSlide = this.slideOffset + (targetSlide - this.slideOffset) * smooth;
@@ -898,23 +935,58 @@ export class DoorInteraction implements Interactable {
       const halfT = this.doorThickness / 2;
       const candLeftX = this.worldCenter.x - halfPanel - candidateSlide;
       const candRightX = this.worldCenter.x + halfPanel + candidateSlide;
+      const leftMin = new THREE.Vector3(candLeftX - halfPanel, 0, this.worldCenter.z - halfT);
+      const leftMax = new THREE.Vector3(candLeftX + halfPanel, this.doorHeight, this.worldCenter.z + halfT);
+      const rightMin = new THREE.Vector3(candRightX - halfPanel, 0, this.worldCenter.z - halfT);
+      const rightMax = new THREE.Vector3(candRightX + halfPanel, this.doorHeight, this.worldCenter.z + halfT);
 
-      const overlapsLeft = this.collision.isCircleOverlappingAABB(
-        playerPos.x,
-        playerPos.z,
-        DOOR_SWING_CLEARANCE,
-        new THREE.Vector3(candLeftX - halfPanel, 0, this.worldCenter.z - halfT),
-        new THREE.Vector3(candLeftX + halfPanel, this.doorHeight, this.worldCenter.z + halfT),
-      );
-      const overlapsRight = this.collision.isCircleOverlappingAABB(
-        playerPos.x,
-        playerPos.z,
-        DOOR_SWING_CLEARANCE,
-        new THREE.Vector3(candRightX - halfPanel, 0, this.worldCenter.z - halfT),
-        new THREE.Vector3(candRightX + halfPanel, this.doorHeight, this.worldCenter.z + halfT),
-      );
+      const isClosing = candidateSlide < this.slideOffset;
+      let blockedByBody =
+        this.collision.isCircleOverlappingAABB(
+          playerPos.x,
+          playerPos.z,
+          DOOR_SWING_CLEARANCE,
+          leftMin,
+          leftMax,
+        ) ||
+        this.collision.isCircleOverlappingAABB(
+          playerPos.x,
+          playerPos.z,
+          DOOR_SWING_CLEARANCE,
+          rightMin,
+          rightMax,
+        );
 
-      if (!overlapsLeft && !overlapsRight) {
+      if (!blockedByBody && isClosing) {
+        for (const actor of dynamicActors) {
+          if (!actor.enabled) continue;
+          if ((actor.floor ?? 1) !== this.floor) continue;
+          if (Math.abs(actor.position.y - this.worldCenter.y) > 2.2) continue;
+          const clearance = actor.radius + 0.08;
+          if (
+            this.collision.isCircleOverlappingAABB(
+              actor.position.x,
+              actor.position.z,
+              clearance,
+              leftMin,
+              leftMax,
+            ) ||
+            this.collision.isCircleOverlappingAABB(
+              actor.position.x,
+              actor.position.z,
+              clearance,
+              rightMin,
+              rightMax,
+            )
+          ) {
+            blockedByBody = true;
+            break;
+          }
+        }
+      }
+
+      // Always allow doors to slide further open; only hold when closing onto a body
+      if (!blockedByBody || !isClosing) {
         this.slideOffset = candidateSlide;
       }
 

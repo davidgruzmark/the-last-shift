@@ -6,7 +6,12 @@ import { i18n } from '../i18n/LocalizationManager';
 import type { Interactable } from '../interaction/Interactable';
 import type { DoorInteraction } from '../interaction/DoorInteraction';
 import type { CollisionManager, FloorId } from '../world/CollisionManager';
-import type { DialogueLine, DialogueManager } from './DialogueManager';
+import {
+  computeDialogueClearancePush,
+  type DialogueClearanceZone,
+  type DialogueLine,
+  type DialogueManager,
+} from './DialogueManager';
 
 export interface NpcDefinition {
   id: string;
@@ -20,9 +25,28 @@ export interface NpcDefinition {
   patrolPoints?: THREE.Vector3[];
   patrolSpeed?: number;
   allowControlRoomEntry?: boolean;
+  seated?: boolean;
+  extraColliderIds?: readonly string[];
 }
 
 export type DialogueLinesOrResolver = DialogueLine[] | (() => DialogueLine[]);
+
+export function randomNaturalPause(): number {
+  return 3.5 + Math.random() * 5.5;
+}
+
+export function pickRandomPatrolIndex(
+  pointCount: number,
+  currentIndex: number,
+  random: () => number = Math.random,
+): number {
+  if (pointCount <= 1) return 0;
+  const candidates: number[] = [];
+  for (let i = 0; i < pointCount; i++) {
+    if (i !== currentIndex) candidates.push(i);
+  }
+  return candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
+}
 
 const CONTROL_ROOM_MIN_CLEAR_X =
   CONTROL_ROOM_BOUNDS.width / 2 + CONTROL_ROOM_BOUNDS.wallThickness + 0.55;
@@ -36,9 +60,18 @@ export class NPCInteraction implements Interactable {
   readonly id: string;
   readonly type = 'npc' as const;
   readonly radius = 2.6;
-  readonly floor: FloorId;
-  readonly colliderIds: readonly string[];
+  private readonly _colliderIds: string[];
   readonly meshGroup: THREE.Group;
+
+  get floor(): FloorId {
+    if (this.worldPos.y >= 10.8) return 3;
+    if (this.worldPos.y >= 5.3) return 2;
+    return 1;
+  }
+
+  get colliderIds(): readonly string[] {
+    return this._colliderIds;
+  }
 
   private readonly rig: NpcModelResult;
   private readonly npcName: string;
@@ -56,6 +89,7 @@ export class NPCInteraction implements Interactable {
   private readonly patrolSpeed: number;
   private patrolIdx = 1;
   private patrolPause = 0;
+  private midStrollPauseTimer = 8 + Math.random() * 10;
   private idleTime = Math.random() * Math.PI * 2;
   private walkCycle = 0;
   private seated = false;
@@ -63,10 +97,15 @@ export class NPCInteraction implements Interactable {
   private activePath: THREE.Vector3[] = [];
   private pathIdx = 0;
   private pathSpeed = 2.15;
+  private walkRouteGoal: THREE.Vector3 | null = null;
+  private walkRoute: THREE.Vector3[] = [];
+  private walkRouteIdx = 0;
   private onPathArrive: (() => void) | null = null;
   private navDoors: readonly DoorInteraction[] = [];
   private stallTimer = 0;
+  private patrolStallTimer = 0;
   private startleTimer = 0;
+  private lastPlayerPos: THREE.Vector3 | null = null;
 
   constructor(
     def: NpcDefinition,
@@ -75,7 +114,6 @@ export class NPCInteraction implements Interactable {
     dialogue: DialogueManager,
   ) {
     this.id = def.id;
-    this.floor = def.floor ?? (def.position.y >= 5.3 ? 2 : 1);
     this.npcName = def.name;
     this.npcNameKey = def.nameKey;
     this.defaultLines = def.lines;
@@ -89,7 +127,11 @@ export class NPCInteraction implements Interactable {
         : null;
     this.patrolSpeed = def.patrolSpeed ?? 1.5;
 
-    this.rig = createNpcModel(palette, def.visual);
+    const visualConfig: NpcVisualConfig = {
+      ...(def.id === 'npc-giant' ? { badgeLabel: 'GIANT', badgeText: 'GIANT' } : {}),
+      ...def.visual,
+    };
+    this.rig = createNpcModel(palette, visualConfig);
     this.meshGroup = this.rig.root;
     this.highlightRing = this.rig.highlightRing;
     this.meshGroup.name = `NPC_${def.id}`;
@@ -97,7 +139,7 @@ export class NPCInteraction implements Interactable {
     this.meshGroup.rotation.y = def.facingYaw;
 
     const colliderId = `npc-col-${def.id}`;
-    this.colliderIds = [colliderId];
+    this._colliderIds = [colliderId, ...(def.extraColliderIds ?? [])];
 
     collision.addBox(
       colliderId,
@@ -105,16 +147,35 @@ export class NPCInteraction implements Interactable {
       new THREE.Vector3(def.position.x + 0.34, def.position.y + 1.8, def.position.z + 0.34),
       false,
     );
+    collision.setDynamicActor(
+      def.id,
+      def.position.x,
+      def.position.y,
+      def.position.z,
+      0.38,
+      1.8,
+      this.floor,
+    );
+    if (def.seated) {
+      this.setSeated(true, def.position, def.facingYaw);
+    }
   }
 
   setNavigationDoors(doors: readonly DoorInteraction[]): void {
     this.navDoors = doors;
   }
 
+  addIgnoredColliderId(colliderId: string): void {
+    if (!this._colliderIds.includes(colliderId)) {
+      this._colliderIds.push(colliderId);
+    }
+  }
+
   setPath(points: readonly THREE.Vector3[], onArrive?: () => void, speed = 2.15): void {
     this.seated = false;
     this.activePath = points.map((p) => p.clone());
     this.pathIdx = 0;
+    this.clearWalkRoute();
     this.pathSpeed = speed;
     this.onPathArrive = onArrive ?? null;
     this.stallTimer = 0;
@@ -127,6 +188,7 @@ export class NPCInteraction implements Interactable {
   clearPath(): void {
     this.activePath = [];
     this.pathIdx = 0;
+    this.clearWalkRoute();
     this.onPathArrive = null;
   }
 
@@ -183,6 +245,22 @@ export class NPCInteraction implements Interactable {
     return this.controlRoomAuthorized;
   }
 
+  getNpcName(): string {
+    return this.npcName;
+  }
+
+  getLocalizedName(): string {
+    return this.npcNameKey ? i18n.t(this.npcNameKey) : this.npcName;
+  }
+
+  getEyeHeight(): number {
+    return (this.seated ? 1.36 : 1.56) * this.rig.heightScale;
+  }
+
+  getFacingYaw(): number {
+    return this.meshGroup.rotation.y;
+  }
+
   getWorldPosition(): THREE.Vector3 {
     return this.worldPos;
   }
@@ -193,7 +271,8 @@ export class NPCInteraction implements Interactable {
 
   getPromptText(): string {
     const name = this.npcNameKey ? i18n.t(this.npcNameKey) : this.npcName;
-    return i18n.t('prompt.talkNpc', { name: name.toUpperCase() });
+    const displayName = i18n.isRtl() ? name : name.toUpperCase();
+    return i18n.t('prompt.talkNpc', { name: displayName });
   }
 
   getPriority(): number {
@@ -204,11 +283,33 @@ export class NPCInteraction implements Interactable {
     this.highlightRing.visible = active;
   }
 
+  private syncDialogueSpeakerRegistration(): void {
+    const pos = this.worldPos.clone();
+    const yaw = this.getFacingYaw();
+    const eyeH = this.getEyeHeight();
+    this.dialogue.registerSpeaker(this.npcName, pos, yaw, eyeH, this.seated);
+    this.dialogue.registerSpeaker(this.id, pos, yaw, eyeH, this.seated);
+    const localized = this.getLocalizedName();
+    if (localized && localized !== this.npcName) {
+      this.dialogue.registerSpeaker(localized, pos, yaw, eyeH, this.seated);
+    }
+  }
+
   onInteract(): void {
+    this.patrolPause = randomNaturalPause();
+    this.clearPath();
     const resolvedMission =
       typeof this.missionLines === 'function' ? this.missionLines() : this.missionLines;
     const activeLines = resolvedMission ?? this.ambientResolver?.() ?? this.defaultLines;
     const cb = this.onTalkFinished;
+    if (!this.seated && this.lastPlayerPos) {
+      const dx = this.lastPlayerPos.x - this.worldPos.x;
+      const dz = this.lastPlayerPos.z - this.worldPos.z;
+      if (Math.hypot(dx, dz) > 0.05) {
+        this.meshGroup.rotation.y = Math.atan2(dx, dz);
+      }
+    }
+    this.syncDialogueSpeakerRegistration();
     this.dialogue.start(this.npcName, activeLines, () => {
       cb?.(this.id);
     });
@@ -228,23 +329,123 @@ export class NPCInteraction implements Interactable {
     }
   }
 
-  update(dt: number, playerPos?: THREE.Vector3): void {
+  clearFromDialogueZone(clearance: DialogueClearanceZone): void {
+    this.enforceDialogueClearance(1 / 30, clearance, true);
+  }
+
+  private isDialogueSpeaker(clearance: DialogueClearanceZone): boolean {
+    if (clearance.activeSpeakerId && this.id === clearance.activeSpeakerId) return true;
+    if (
+      clearance.activeSpeakerName &&
+      (this.npcName.toUpperCase() === clearance.activeSpeakerName.toUpperCase() ||
+        this.getLocalizedName().toUpperCase() === clearance.activeSpeakerName.toUpperCase())
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  private enforceDialogueClearance(
+    dt: number,
+    clearance: DialogueClearanceZone,
+    immediate: boolean,
+  ): boolean {
+    if (
+      this.seated ||
+      this.floor !== clearance.floor ||
+      this.isDialogueSpeaker(clearance)
+    ) {
+      return false;
+    }
+
+    const push = computeDialogueClearancePush(this.worldPos, clearance);
+    if (!push.inside) return false;
+
+    const remaining = Math.max(0.08, clearance.radius - push.minDist + 0.12);
+    const step = immediate
+      ? push.minDist < 1.15
+        ? Math.min(remaining, Math.max(0.45, 1.25 - push.minDist))
+        : Math.min(remaining, 0.28)
+      : Math.min(remaining, 2.2 * dt);
+
+    const probe = this.worldPos.clone();
+    const resolved = this.collision.resolvePlayerMovement(
+      probe,
+      new THREE.Vector3(push.dirX * step, 0, push.dirZ * step),
+      0.36,
+      1.75,
+      this.id,
+    );
+    this.worldPos.x = resolved.position.x;
+    this.worldPos.z = resolved.position.z;
+    this.clampOutsideControlRoom(this.worldPos);
+    this.rotateToward(Math.atan2(push.dirX, push.dirZ), immediate ? 1 : dt);
+    this.meshGroup.position.copy(this.worldPos);
+    this.syncCollider();
+    this.applyArticulatedPose('walk', dt, 1.6);
+    return true;
+  }
+
+  update(
+    dt: number,
+    playerPos?: THREE.Vector3,
+    otherNpcs?: readonly NPCInteraction[],
+    dialogueClearance?: DialogueClearanceZone | null,
+  ): void {
+    if (playerPos) {
+      if (!this.lastPlayerPos) {
+        this.lastPlayerPos = playerPos.clone();
+      } else {
+        this.lastPlayerPos.copy(playerPos);
+      }
+    }
+    if (otherNpcs) {
+      for (const other of otherNpcs) {
+        if (
+          other === this ||
+          other.floor !== this.floor ||
+          Math.abs(other.worldPos.y - this.worldPos.y) >= 2
+        ) continue;
+        const dx = this.worldPos.x - other.worldPos.x;
+        const dz = this.worldPos.z - other.worldPos.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = 0.82;
+        if (dist > 1e-4 && dist < minDist) {
+          const push = minDist - dist;
+          this.worldPos.x += (dx / dist) * push;
+          this.worldPos.z += (dz / dist) * push;
+        } else if (dist <= 1e-4) {
+          this.worldPos.z += minDist;
+        }
+      }
+      this.syncCollider();
+    }
+    const sameFloor = playerPos !== undefined && Math.abs(playerPos.y - this.worldPos.y) < 1.8;
     const playerNearby =
-      playerPos !== undefined &&
-      Math.abs(playerPos.y - this.worldPos.y) < 2.2 &&
+      sameFloor &&
       Math.hypot(playerPos.x - this.worldPos.x, playerPos.z - this.worldPos.z) < 2.6;
 
     if (this.seated) {
-      this.idleTime += dt * 3.0;
+      const speed = this.id === 'npc-giant' ? 0.75 : 3.0;
+      this.idleTime += dt * speed;
       this.meshGroup.position.copy(this.worldPos);
       this.meshGroup.rotation.y = this.seatedYaw;
       this.applyArticulatedPose('sit', dt, 0);
       return;
     }
 
+    if (dialogueClearance && this.enforceDialogueClearance(dt, dialogueClearance, false)) {
+      return;
+    }
+
     // Priority 1: Scripted multi-waypoint NavGraph path following (e.g., shift rotation)
     if (this.hasActivePath() && !this.dialogue.isActive()) {
       const target = this.activePath[this.pathIdx];
+      const routeStep = this.getWalkRouteStep(target);
+      if (!routeStep) {
+        this.applyArticulatedPose('idle', dt, 0);
+        return;
+      }
       // Check physical door passage before crossing closed doorways
       for (const door of this.navDoors) {
         const passage = door.requestNpcPassage(this.worldPos, this.controlRoomAuthorized);
@@ -254,9 +455,9 @@ export class NPCInteraction implements Interactable {
         }
       }
 
-      const dx = target.x - this.worldPos.x;
-      const dy = target.y - this.worldPos.y;
-      const dz = target.z - this.worldPos.z;
+      const dx = routeStep.position.x - this.worldPos.x;
+      const dy = routeStep.position.y - this.worldPos.y;
+      const dz = routeStep.position.z - this.worldPos.z;
       const dist = Math.hypot(dx, dy, dz);
 
       // Polite yield if player stands directly in path (< 0.95m ahead)
@@ -274,8 +475,16 @@ export class NPCInteraction implements Interactable {
 
       const step = this.pathSpeed * dt;
       if (dist <= step + 0.05) {
-        this.worldPos.copy(target);
-        this.pathIdx += 1;
+        if (!this.applyWalkStep(routeStep.position, this.floor === 2)) {
+          this.applyArticulatedPose('idle', dt, 0);
+          return;
+        }
+        if (routeStep.isFinal) {
+          this.pathIdx += 1;
+          this.clearWalkRoute();
+        } else {
+          this.walkRouteIdx += 1;
+        }
         if (this.pathIdx >= this.activePath.length) {
           const cb = this.onPathArrive;
           this.clearPath();
@@ -286,9 +495,22 @@ export class NPCInteraction implements Interactable {
           return;
         }
       } else {
-        this.worldPos.x += (dx / dist) * step;
-        this.worldPos.y += (dy / dist) * step;
-        this.worldPos.z += (dz / dist) * step;
+        let dirX = dx / dist;
+        let dirZ = dz / dist;
+        let speedFactor = 1;
+        if (otherNpcs) {
+          const separation = this.computeNpcSeparation(dirX, dirZ, otherNpcs, playerPos);
+          dirX = separation.dirX;
+          dirZ = separation.dirZ;
+          speedFactor = separation.speedFactor;
+        }
+        const next = this.worldPos
+          .clone()
+          .add(new THREE.Vector3(dirX * step * speedFactor, (dy / dist) * step * speedFactor, dirZ * step * speedFactor));
+        if (!this.applyWalkStep(next, this.floor === 2)) {
+          this.applyArticulatedPose('idle', dt, 0);
+          return;
+        }
         if (horizDist > 0.02) {
           this.rotateToward(Math.atan2(dx, dz), dt);
         }
@@ -308,23 +530,105 @@ export class NPCInteraction implements Interactable {
         return;
       }
 
+      this.midStrollPauseTimer -= dt;
+      if (this.midStrollPauseTimer <= 0) {
+        this.patrolPause = randomNaturalPause();
+        this.midStrollPauseTimer = 8 + Math.random() * 12;
+        this.applyArticulatedPose('idle', dt, 0);
+        return;
+      }
+
       const target = this.patrolPoints[this.patrolIdx].clone();
       this.clampOutsideControlRoom(target);
-      const dx = target.x - this.worldPos.x;
-      const dy = target.y - this.worldPos.y;
-      const dz = target.z - this.worldPos.z;
+      const routeStep = this.getWalkRouteStep(target);
+      if (!routeStep) {
+        this.patrolIdx =
+          this.id === 'friend-lior'
+            ? (this.patrolIdx + 1) % this.patrolPoints.length
+            : pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
+        this.clearWalkRoute();
+        this.applyArticulatedPose('idle', dt, 0);
+        return;
+      }
+      const patrolStart = this.worldPos.clone();
+      const dx = routeStep.position.x - this.worldPos.x;
+      const dy = routeStep.position.y - this.worldPos.y;
+      const dz = routeStep.position.z - this.worldPos.z;
       const dist = Math.hypot(dx, dy, dz);
 
       if (dist <= this.patrolSpeed * dt + 0.04) {
-        this.worldPos.copy(target);
-        this.patrolIdx = (this.patrolIdx + 1) % this.patrolPoints.length;
-        this.patrolPause = 0.7;
+        if (!this.applyWalkStep(routeStep.position)) {
+          this.applyArticulatedPose('idle', dt, 0);
+          return;
+        }
+        if (this.worldPos.distanceTo(routeStep.position) <= 0.08) {
+          if (routeStep.isFinal) {
+            this.patrolIdx =
+              this.id === 'friend-lior'
+                ? (this.patrolIdx + 1) % this.patrolPoints.length
+                : pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
+            this.patrolPause = randomNaturalPause();
+            this.clearWalkRoute();
+          } else {
+            this.walkRouteIdx += 1;
+          }
+        }
       } else {
-        this.worldPos.x += (dx / dist) * this.patrolSpeed * dt;
-        this.worldPos.y += (dy / dist) * this.patrolSpeed * dt;
-        this.worldPos.z += (dz / dist) * this.patrolSpeed * dt;
-        this.clampOutsideControlRoom(this.worldPos);
-        this.rotateToward(Math.atan2(dx, dz), dt);
+        let dirX = dx / dist;
+        let dirZ = dz / dist;
+        if (otherNpcs) {
+          for (const other of otherNpcs) {
+            if (
+              other === this ||
+              other.floor !== this.floor ||
+              Math.abs(other.worldPos.y - this.worldPos.y) >= 2.0
+            ) {
+              continue;
+            }
+            const oPos = other.getWorldPosition();
+            const oDx = this.worldPos.x - oPos.x;
+            const oDz = this.worldPos.z - oPos.z;
+            const oDist = Math.hypot(oDx, oDz);
+            if (oDist > 1e-4 && oDist < 1.55) {
+              const push = ((1.55 - oDist) / 1.55) * 1.8;
+              dirX += (oDx / oDist) * push;
+              dirZ += (oDz / oDist) * push;
+            }
+          }
+          const dLen = Math.hypot(dirX, dirZ);
+          if (dLen > 1e-4) {
+            dirX /= dLen;
+            dirZ /= dLen;
+          }
+        }
+        const next = this.worldPos
+          .clone()
+          .add(
+            new THREE.Vector3(
+              dirX * this.patrolSpeed * dt,
+              (dy / dist) * this.patrolSpeed * dt,
+              dirZ * this.patrolSpeed * dt,
+            ),
+          );
+        if (!this.applyWalkStep(next)) {
+          this.applyArticulatedPose('idle', dt, 0);
+          return;
+        }
+        this.rotateToward(Math.atan2(dirX, dirZ), dt);
+      }
+
+      if (this.worldPos.distanceTo(patrolStart) < 0.005) {
+        this.patrolStallTimer += dt;
+        if (this.patrolStallTimer >= 1.5) {
+          this.patrolIdx =
+            this.id === 'friend-lior'
+              ? (this.patrolIdx + 1) % this.patrolPoints.length
+              : pickRandomPatrolIndex(this.patrolPoints.length, this.patrolIdx);
+          this.clearWalkRoute();
+          this.patrolStallTimer = 0;
+        }
+      } else {
+        this.patrolStallTimer = 0;
       }
 
       this.meshGroup.position.copy(this.worldPos);
@@ -333,8 +637,150 @@ export class NPCInteraction implements Interactable {
       return;
     }
 
+    if (playerNearby && playerPos && !this.hasActivePath()) {
+      const pDx = playerPos.x - this.worldPos.x;
+      const pDz = playerPos.z - this.worldPos.z;
+      if (Math.hypot(pDx, pDz) > 0.05) {
+        this.rotateToward(Math.atan2(pDx, pDz), dt);
+      }
+      if (this.patrolPoints && this.patrolPause <= 0) {
+        this.patrolPause = randomNaturalPause();
+      }
+      if (this.dialogue.isActive() && this.dialogue.getState().npcName === this.npcName) {
+        this.syncDialogueSpeakerRegistration();
+      }
+    }
+
     this.meshGroup.position.copy(this.worldPos);
     this.applyArticulatedPose('idle', dt, 0);
+  }
+
+  private computeNpcSeparation(
+    dirX: number,
+    dirZ: number,
+    otherNpcs: readonly NPCInteraction[],
+    playerPos?: THREE.Vector3,
+  ): { dirX: number; dirZ: number; speedFactor: number } {
+    let steerX = dirX;
+    let steerZ = dirZ;
+    let speedFactor = 1;
+
+    for (const other of otherNpcs) {
+      if (
+        other === this ||
+        other.floor !== this.floor ||
+        Math.abs(other.worldPos.y - this.worldPos.y) >= 2
+      ) continue;
+      const dx = this.worldPos.x - other.worldPos.x;
+      const dz = this.worldPos.z - other.worldPos.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = 0.82;
+      if (dist > 1e-4 && dist < 1.8) {
+        const weight = ((1.8 - dist) / 1.8) * 2.2;
+        steerX += (dx / dist) * weight;
+        steerZ += (dz / dist) * weight;
+        if (dist < minDist) speedFactor = Math.min(speedFactor, 0.25);
+        else if (dist < 1.2) speedFactor = Math.min(speedFactor, 0.55);
+      }
+    }
+
+    if (playerPos && Math.abs(playerPos.y - this.worldPos.y) < 1.8) {
+      const dx = this.worldPos.x - playerPos.x;
+      const dz = this.worldPos.z - playerPos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 1e-4 && dist < 1.65) {
+        const weight = ((1.65 - dist) / 1.65) * 2.6;
+        steerX += (dx / dist) * weight;
+        steerZ += (dz / dist) * weight;
+        if (dist < 0.82) speedFactor = 0;
+        else if (dist < 1.15) speedFactor = Math.min(speedFactor, 0.35);
+      }
+    }
+
+    const len = Math.hypot(steerX, steerZ);
+    if (len > 1e-4) {
+      steerX /= len;
+      steerZ /= len;
+    }
+    return { dirX: steerX, dirZ: steerZ, speedFactor };
+  }
+
+  private clearWalkRoute(): void {
+    this.walkRouteGoal = null;
+    this.walkRoute = [];
+    this.walkRouteIdx = 0;
+  }
+
+  private getWalkRouteStep(
+    goal: THREE.Vector3,
+  ): { position: THREE.Vector3; isFinal: boolean } | null {
+    if (!this.walkRouteGoal || this.walkRouteGoal.distanceToSquared(goal) > 1e-6) {
+      this.walkRouteGoal = goal.clone();
+      const shouldFindPath = this.floor === 2 || this.id === 'friend-lior';
+      this.walkRoute =
+        shouldFindPath && Math.abs(this.worldPos.y - goal.y) <= 0.15
+          ? this.collision.findWalkPath(this.worldPos, goal, 0.38, 1.8, this.floor, this.colliderIds)
+          : [goal.clone()];
+      this.walkRouteIdx = this.walkRoute.length > 1 ? 1 : 0;
+    }
+    if (this.walkRoute.length === 0) return null;
+
+    while (
+      this.walkRouteIdx < this.walkRoute.length - 1 &&
+      this.worldPos.distanceTo(this.walkRoute[this.walkRouteIdx]) <= 0.08
+    ) {
+      this.walkRouteIdx += 1;
+    }
+    return {
+      position: this.walkRoute[this.walkRouteIdx],
+      isFinal: this.walkRouteIdx === this.walkRoute.length - 1,
+    };
+  }
+
+  private applyWalkStep(nextPosition: THREE.Vector3, useCollision = true): boolean {
+    if (!useCollision) {
+      this.worldPos.copy(nextPosition);
+      this.clampOutsideControlRoom(this.worldPos);
+      return true;
+    }
+
+    const movementFloor: FloorId = this.worldPos.y >= 5.3 ? 2 : this.floor;
+    const delta = nextPosition.clone().sub(this.worldPos);
+    if (Math.abs(delta.y) <= 0.15) {
+      const resolved = this.collision.resolvePlayerMovement(
+        this.worldPos,
+        delta,
+        0.38,
+        1.8,
+        this.id,
+        this.colliderIds,
+        true,
+      );
+      const separated = this.collision.resolveDynamicActorCollisions(
+        resolved.position,
+        0.38,
+        1.8,
+        this.id,
+      );
+      resolved.position.copy(separated.position);
+      if (
+        movementFloor === 2 &&
+        !this.collision.isWalkablePosition(
+          resolved.position,
+          0.38,
+          1.8,
+          movementFloor,
+          this.colliderIds,
+        )
+      ) {
+        return false;
+      }
+      this.worldPos.copy(resolved.position);
+    } else {
+      this.worldPos.copy(nextPosition);
+    }
+    this.clampOutsideControlRoom(this.worldPos);
+    return true;
   }
 
   private rotateToward(targetYaw: number, dt: number): void {
@@ -349,6 +795,15 @@ export class NPCInteraction implements Interactable {
       this.colliderIds[0],
       new THREE.Vector3(this.worldPos.x - 0.34, this.worldPos.y, this.worldPos.z - 0.34),
       new THREE.Vector3(this.worldPos.x + 0.34, this.worldPos.y + 1.8, this.worldPos.z + 0.34),
+    );
+    this.collision.setDynamicActor(
+      this.id,
+      this.worldPos.x,
+      this.worldPos.y,
+      this.worldPos.z,
+      0.38,
+      1.8,
+      this.floor,
     );
   }
 
@@ -369,7 +824,9 @@ export class NPCInteraction implements Interactable {
     const k = 1 - Math.exp(-14 * dt);
     this.rig.torso.rotation.x += (0 - this.rig.torso.rotation.x) * k;
     if (mode === 'sit') {
-      const typing = Math.sin(this.idleTime * 2.4) * 0.08;
+      const armFreq = this.id === 'npc-giant' ? 0.8 : 2.4;
+      const armAmp = this.id === 'npc-giant' ? 0.03 : 0.08;
+      const typing = Math.sin(this.idleTime * armFreq) * armAmp;
       this.rig.hips.position.y += (0.56 * hs - this.rig.hips.position.y) * k;
       this.rig.leftLeg.rotation.x += (-1.22 - this.rig.leftLeg.rotation.x) * k;
       this.rig.rightLeg.rotation.x += (-1.22 - this.rig.rightLeg.rotation.x) * k;
@@ -379,7 +836,7 @@ export class NPCInteraction implements Interactable {
     }
 
     if (mode === 'walk') {
-      this.walkCycle += speed * dt * 4.2;
+      this.walkCycle += speed * dt * 3.6;
       const swing = Math.sin(this.walkCycle);
       const bob = Math.abs(Math.cos(this.walkCycle)) * 0.04;
       this.rig.hips.position.y += ((0.78 + bob) * hs - this.rig.hips.position.y) * k;

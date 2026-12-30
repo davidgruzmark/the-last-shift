@@ -13,12 +13,14 @@ import { SECURITY_ROSTER_DEFS } from '../npcs/ControlRoomStaffingSystem';
 import type { DialogueManager } from '../npcs/DialogueManager';
 import { NPCInteraction } from '../npcs/NPCInteraction';
 import { i18n } from '../i18n/LocalizationManager';
+import { sfx } from '../audio/SoundEffects';
 import type { CollisionManager, FloorId } from './CollisionManager';
 import { FLOOR3_Y } from './EmergencyStairwellBuilder';
 import { buildControlRoom } from './ControlRoomBuilder';
 import { DayNightSystem, type TimeOfDay } from './DayNightSystem';
 import { buildDistantHorizon, type DistantHorizonHandle } from './DistantHorizonBuilder';
 import { buildStoreWorld } from './EnvironmentBuilder';
+import { buildResidentialDistrict } from './ResidentialDistrictBuilder';
 import { buildShowroomFloor2 } from './ShowroomFloor2Builder';
 import { resolveFloorRegion, WORLD_ANCHORS } from './WorldAnchors';
 
@@ -42,6 +44,8 @@ export class WorldManager {
   readonly dayNight: DayNightSystem;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly collision: CollisionManager;
+  private giantSmoke: THREE.Group | null = null;
+  private giantSmokeTime = 0;
   private readonly sunOffset = new THREE.Vector3(14, 24, 16);
   private readonly storeWorld: THREE.Group;
   private readonly distantHorizon: DistantHorizonHandle;
@@ -65,6 +69,9 @@ export class WorldManager {
     const floor2Showroom = buildShowroomFloor2(this.palette, collision);
     this.root.add(floor2Showroom);
 
+    const residentialDistrict = buildResidentialDistrict(this.palette, collision);
+    this.root.add(residentialDistrict);
+
     this.hemiLight = new THREE.HemisphereLight(0xdceeff, 0x7d746b, 0.92);
     this.hemiLight.position.set(15, 25, 0);
     this.root.add(this.hemiLight);
@@ -86,8 +93,8 @@ export class WorldManager {
     this.root.add(this.sunLight.target);
 
     this.dayNight = new DayNightSystem();
-    this.dayNight.registerOutdoorLampRoot(this.storeWorld);
     this.root.add(this.dayNight.skyGroup);
+    this.dayNight.registerOutdoorLampRoot(this.root);
 
     this.distantHorizon = buildDistantHorizon();
     this.root.add(this.distantHorizon.group);
@@ -155,10 +162,11 @@ export class WorldManager {
     this.root.add(collectibles.group);
 
     // Phase 2D: Floor 3 Emergency Service Corridor Access Door (gated by existing keycard-spare)
+    const f3ServiceDoorX = 45.15;
     const f3ServiceDoor = DoorInteraction.createManualHinged(
       {
         id: 'f3-service-door',
-        hingePos: new THREE.Vector3(45.15, FLOOR3_Y, 21.96),
+        hingePos: new THREE.Vector3(f3ServiceDoorX, FLOOR3_Y, 21.96),
         width: 1.86,
         height: 2.65,
         thickness: 0.12,
@@ -170,7 +178,14 @@ export class WorldManager {
           unlockDurationSec: 0.5,
           keycardReader: true,
           canUnlock: () => collectibles.hasCollected('keycard-spare'),
+          canExitWithoutKeycard: (playerPos) => playerPos.x < f3ServiceDoorX,
           lockedNoKeyPromptKey: 'prompt.doorLockedKeycard',
+          onUnlockStart: () => {
+            sfx.playCardReader();
+          },
+          onOpen: () => {
+            sfx.playEmergencyDoor();
+          },
           onDenied: () => {
             dialogue.start(i18n.t('speaker.KFIR'), [
               {
@@ -211,6 +226,9 @@ export class WorldManager {
       const npc = new NPCInteraction(effectiveDef, this.palette, this.collision, dialogue);
       this.root.add(npc.meshGroup);
       interactions.register(npc);
+      if (effectiveDef.id === 'npc-giant') {
+        this.attachGiantSmoke(npc.meshGroup);
+      }
       return npc;
     });
 
@@ -234,10 +252,60 @@ export class WorldManager {
   update(dt: number): void {
     const updater = this.storeWorld.userData.updateEscalators as ((stepDt: number) => void) | undefined;
     updater?.(dt);
+    this.updateGiantSmoke(dt);
   }
 
-  setTimeOfDay(mode: TimeOfDay, immediate = false): void {
-    this.dayNight.setMode(mode, immediate);
+  private attachGiantSmoke(host: THREE.Group): void {
+    const hand = host.getObjectByName('NpcRightArm') ?? host;
+    const smoke = new THREE.Group();
+    smoke.name = 'giant-smoke';
+    const cig = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.09, 6),
+      new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.7 }),
+    );
+    cig.rotation.z = Math.PI / 2;
+    cig.position.set(0.02, -0.46, 0.08);
+    const ember = new THREE.Mesh(
+      new THREE.BoxGeometry(0.018, 0.018, 0.018),
+      new THREE.MeshStandardMaterial({ color: 0xff6a2a, emissive: 0xff4a12, emissiveIntensity: 0.8 }),
+    );
+    ember.position.set(0.07, -0.46, 0.08);
+    smoke.add(cig, ember);
+    for (let i = 0; i < 4; i++) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.035, 6, 6),
+        new THREE.MeshStandardMaterial({
+          color: 0xc5c8cc,
+          transparent: true,
+          opacity: 0.38,
+          roughness: 1,
+        }),
+      );
+      puff.name = `giant-smoke-puff-${i}`;
+      puff.position.set(0.08, -0.4 + i * 0.06, 0.08);
+      smoke.add(puff);
+    }
+    hand.add(smoke);
+    this.giantSmoke = smoke;
+  }
+
+  private updateGiantSmoke(dt: number): void {
+    if (!this.giantSmoke) return;
+    this.giantSmokeTime += dt;
+    for (let i = 0; i < 4; i++) {
+      const puff = this.giantSmoke.getObjectByName(`giant-smoke-puff-${i}`);
+      if (!puff) continue;
+      const cycle = (this.giantSmokeTime * 0.55 + i * 0.22) % 1;
+      puff.position.y = -0.4 + cycle * 0.42;
+      puff.position.x = 0.08 + Math.sin(this.giantSmokeTime * 1.7 + i) * 0.03;
+      puff.scale.setScalar(0.7 + cycle * 1.1);
+      const mat = (puff as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      mat.opacity = 0.42 * (1 - cycle);
+    }
+  }
+
+  setTimeOfDay(mode: TimeOfDay, immediate = false, isManual = false): void {
+    this.dayNight.setMode(mode, immediate, isManual);
   }
 
   getTimeOfDay(): TimeOfDay {

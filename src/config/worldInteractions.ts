@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IKEA_COLORS } from './constants';
 import type { CollectibleDefinition } from '../collectibles/CollectibleManager';
 import type { MissionManager } from '../missions/MissionManager';
 import type { NpcDefinition, NPCInteraction } from '../npcs/NPCInteraction';
@@ -12,7 +13,7 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
     position: WORLD_ANCHORS.showroom.danny.position.clone(),
     floor: WORLD_ANCHORS.showroom.danny.floor,
     facingYaw: WORLD_ANCHORS.showroom.danny.facingYaw ?? -Math.PI * 0.35,
-    visual: { skinColor: 0xeac0a2, hairColor: 0x3b281c },
+    visual: { skinColor: 0xeac0a2, hairColor: 0x3b281c, badgeLabel: 'DANNY' },
     lines: [
       { speaker: 'DANNY (SHOWROOM)', speakerKey: 'speaker.DANNY (SHOWROOM)', text: 'Hey Kfir, everything okay?', textKey: 'ambient.danny.1' },
       { speaker: 'KFIR', speakerKey: 'speaker.KFIR', text: 'Yeah, just doing my rounds.', textKey: 'ambient.danny.2' },
@@ -31,7 +32,7 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
     position: WORLD_ANCHORS.showroom.maya.position.clone(),
     floor: WORLD_ANCHORS.showroom.maya.floor,
     facingYaw: WORLD_ANCHORS.showroom.maya.facingYaw ?? Math.PI * 0.75,
-    visual: { skinColor: 0xf0c9b2, hairColor: 0x5c331c, variant: 'female', hairStyle: 'ponytail' },
+    visual: { skinColor: 0xf0c9b2, hairColor: 0x5c331c, variant: 'female', hairStyle: 'ponytail', badgeLabel: 'MAYA' },
     lines: [
       {
         speaker: 'MAYA (LIVING ROOM)',
@@ -60,7 +61,7 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
       new THREE.Vector3(18.6, 0, -26.8),
     ],
     patrolSpeed: 1.6,
-    visual: { skinColor: 0xd9a886, hairColor: 0x241c18 },
+    visual: { skinColor: 0xd9a886, hairColor: 0x241c18, badgeLabel: 'YOSSI' },
     lines: [
       {
         speaker: 'YOSSI (WAREHOUSE)',
@@ -82,6 +83,40 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
       },
     ],
   },
+  {
+    id: 'npc-giant',
+    name: 'The Giant',
+    nameKey: 'npc.Giant',
+    position: WORLD_ANCHORS.emergencyStair.giant.position.clone(),
+    floor: WORLD_ANCHORS.emergencyStair.giant.floor,
+    facingYaw: WORLD_ANCHORS.emergencyStair.giant.facingYaw ?? -Math.PI / 2,
+    seated: true,
+    extraColliderIds: ['stair-giant-chair'],
+    visual: {
+      skinColor: 0xf0c9b2,
+      hairColor: 0x1b1410,
+      shirtColor: IKEA_COLORS.securityShirt,
+      pantsColor: IKEA_COLORS.securityPants,
+      securityUniform: true,
+      badgeLabel: 'GIANT',
+      badgeText: 'GIANT',
+      buildScale: { width: 1.38, depth: 1.32, height: 1.24 },
+    },
+    lines: [
+      {
+        speaker: 'THE GIANT',
+        speakerKey: 'speaker.THE GIANT',
+        text: 'Easy, Kfir. Short break. This landing is the only quiet spot I get.',
+        textKey: 'ambient.giant.1',
+      },
+      {
+        speaker: 'KFIR',
+        speakerKey: 'speaker.KFIR',
+        text: 'Fair. Enjoy it while it lasts.',
+        textKey: 'ambient.giant.2',
+      },
+    ],
+  },
 ];
 
 export const FRIEND_NPCS: NpcDefinition[] = [
@@ -92,12 +127,26 @@ export const FRIEND_NPCS: NpcDefinition[] = [
     position: WORLD_ANCHORS.friends.david.position.clone(),
     floor: WORLD_ANCHORS.friends.david.floor,
     facingYaw: WORLD_ANCHORS.friends.david.facingYaw ?? 0.4,
+    patrolPoints: [
+      WORLD_ANCHORS.friends.david.position.clone(),
+      new THREE.Vector3(37.2, 5.8, -1.6),
+      new THREE.Vector3(33.0, 5.8, -0.5),
+      new THREE.Vector3(21.6, 5.8, 1.4),
+      new THREE.Vector3(24.4, 5.8, 1.4),
+      new THREE.Vector3(36.8, 5.8, -5.5),
+    ],
+    patrolSpeed: 1.05,
     visual: {
       skinColor: 0xe3b695,
       hairColor: 0xa38252, // Blonde leaning toward natural light brown
       beardColor: 0x9c6b43, // Light warm brown-blonde beard with subtle reddish-brown tint
       beardAccentColor: 0xa6633c,
       beardStyle: 'light',
+      glasses: 'round',
+      glassesScale: 1.18,
+      glassesColor: 0x8f9aa5,
+      glassesMetalness: 0.88,
+      glassesRoughness: 0.32,
       shirtColor: 0x334155,
       pantsColor: 0x1e293b,
       casual: true,
@@ -130,13 +179,27 @@ export const FRIEND_NPCS: NpcDefinition[] = [
     position: WORLD_ANCHORS.friends.mor.position.clone(),
     floor: WORLD_ANCHORS.friends.mor.floor,
     facingYaw: WORLD_ANCHORS.friends.mor.facingYaw ?? -0.4,
+    patrolPoints: [
+      WORLD_ANCHORS.friends.mor.position.clone(),
+      new THREE.Vector3(18.2, 5.8, 10.2),
+      new THREE.Vector3(18.2, 5.8, 5.5),
+      new THREE.Vector3(15.2, 5.8, 5.5),
+      new THREE.Vector3(18.8, 5.8, 5.5),
+      new THREE.Vector3(18.8, 5.8, 1.4),
+      new THREE.Vector3(27.9, 5.8, 1.4),
+      new THREE.Vector3(32.8, 5.8, 1.4),
+      new THREE.Vector3(32.8, 5.8, 14.8),
+      new THREE.Vector3(36.5, 5.8, 10.5),
+      new THREE.Vector3(36.8, 5.8, -5.5),
+    ],
+    patrolSpeed: 1.0,
     visual: {
       skinColor: 0xe8bfa2,
       hairColor: 0x16161a, // Black hair
       beardColor: 0x1a1718, // Black beard with subtle reddish tint
       beardAccentColor: 0x6b281c,
       kippahColor: 0x141418, // Black kippah
-      buildScale: { width: 1.21, depth: 1.17, height: 1.0 },
+      buildScale: { width: 1.32, depth: 1.28, height: 1.0 },
       shirtColor: 0xf8fafc, // White shirt
       jacketColor: 0x111827, // Black jacket over white shirt
       pantsColor: 0x27272a,
@@ -170,6 +233,24 @@ export const FRIEND_NPCS: NpcDefinition[] = [
     position: WORLD_ANCHORS.friends.lior.position.clone(),
     floor: WORLD_ANCHORS.friends.lior.floor,
     facingYaw: WORLD_ANCHORS.friends.lior.facingYaw ?? Math.PI * 0.85,
+    patrolPoints: [
+      WORLD_ANCHORS.friends.lior.position.clone(),
+      new THREE.Vector3(17.8, 0, 13.8),
+      new THREE.Vector3(32.4, 0, 15.2),
+      WORLD_ANCHORS.vertical.stairsBottom.position.clone(),
+      WORLD_ANCHORS.vertical.stairsMid.position.clone(),
+      WORLD_ANCHORS.vertical.stairsTop.position.clone(),
+      WORLD_ANCHORS.vertical.stairsMid.position.clone(),
+      WORLD_ANCHORS.vertical.stairsBottom.position.clone(),
+      new THREE.Vector3(24.8, 0, 15.2),
+      new THREE.Vector3(27.0, 0, 15.2),
+      new THREE.Vector3(32.4, 0, 15.2),
+      new THREE.Vector3(24.8, 0, 15.2),
+      new THREE.Vector3(24.8, 0, 13.8),
+      new THREE.Vector3(17.8, 0, 13.8),
+      new THREE.Vector3(17.8, 0, 4.0),
+    ],
+    patrolSpeed: 1.1,
     visual: {
       skinColor: 0xddb08d,
       hairColor: 0x1b191d, // Short top hair with high-fade haircut

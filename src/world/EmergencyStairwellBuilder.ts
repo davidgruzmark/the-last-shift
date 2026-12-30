@@ -478,6 +478,10 @@ export function buildExteriorEmergencyStairwell(
     surfaceMeta: { floor: 3, zoneId: 'Service Corridor' },
   });
 
+  // Chair for The Giant, facing the Floor 3 doorway from the outdoor landing
+  const giantChair = addBox(group, collision, 'stair-giant-chair', 48.35, FLOOR3_Y + 0.24, 23.55, 0.5, 0.48, 0.5, palette.ikeaBlue);
+  giantChair.name = 'stair-giant-chair';
+
   // --- 2. Floor 3 Interior Service Corridor (strictly non-overlapping bounds; top of slab = FLOOR3_Y = 11.40) ---
   // f2-ceiling top stops at 11.22 (in ShowroomFloor2Builder); corridor floor runs 11.24..11.40 -> zero Z-fighting!
   const corrH = 3.4;
@@ -571,6 +575,68 @@ export function buildExteriorEmergencyStairwell(
 
   // Industrial HVAC compressor unit at (32.8, FLOOR3_Y, 23.0)
   addBox(group, collision, 'f3-hvac-unit', 32.8, FLOOR3_Y + 0.72, 23.0, 1.8, 1.44, 1.1, structuralSteelMat);
+
+  // Upstairs staff corridor break table and two chairs (along North wall at x=39.5, z=19.1)
+  const breakTable = new THREE.Group();
+  breakTable.name = 'f3-break-table';
+  breakTable.position.set(39.5, FLOOR3_Y, 19.1);
+  const breakTop = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.07, 0.8), palette.wood);
+  breakTop.position.y = 0.715;
+  breakTop.castShadow = true;
+  breakTop.receiveShadow = true;
+  breakTable.add(breakTop);
+  [
+    [-0.6, -0.32],
+    [0.6, -0.32],
+    [-0.6, 0.32],
+    [0.6, 0.32],
+  ].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.68, 0.065), palette.metalDark);
+    leg.position.set(lx, 0.34, lz);
+    leg.castShadow = true;
+    breakTable.add(leg);
+  });
+  group.add(breakTable);
+  collision.addBox(
+    'f3-break-table',
+    new THREE.Vector3(39.5 - 0.7, FLOOR3_Y, 19.1 - 0.4),
+    new THREE.Vector3(39.5 + 0.7, FLOOR3_Y + 0.75, 19.1 + 0.4),
+    true,
+  );
+
+  [
+    { id: 'f3-break-chair-1', x: 38.3, backX: -0.21 },
+    { id: 'f3-break-chair-2', x: 40.7, backX: 0.21 },
+  ].forEach((c) => {
+    const chair = new THREE.Group();
+    chair.name = c.id;
+    chair.position.set(c.x, FLOOR3_Y, 19.1);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, 0.48), palette.ikeaBlue);
+    seat.position.y = 0.45;
+    seat.castShadow = true;
+    seat.receiveShadow = true;
+    const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.42, 0.48), palette.ikeaBlue);
+    backrest.position.set(c.backX, 0.69, 0);
+    backrest.castShadow = true;
+    chair.add(seat, backrest);
+    [
+      [-0.19, -0.19],
+      [0.19, -0.19],
+      [-0.19, 0.19],
+      [0.19, 0.19],
+    ].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.44, 0.045), palette.metalDark);
+      leg.position.set(lx, 0.22, lz);
+      chair.add(leg);
+    });
+    group.add(chair);
+    collision.addBox(
+      c.id,
+      new THREE.Vector3(c.x - 0.24, FLOOR3_Y, 19.1 - 0.24),
+      new THREE.Vector3(c.x + 0.24, FLOOR3_Y + 0.48, 19.1 + 0.24),
+      true,
+    );
+  });
 
   // Subtle floor safety striping spaced cleanly off corridor floor & walls
   const stripeS = new THREE.Mesh(new THREE.BoxGeometry(19.6, 0.014, 0.12), safetyAccentMat);

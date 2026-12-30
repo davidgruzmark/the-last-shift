@@ -9,6 +9,10 @@ import type { TimeOfDay } from '../world/DayNightSystem';
 
 const TIME_STORAGE_KEY = 'kfir_time_of_day';
 const AIM_MODE_STORAGE_KEY = 'kfir_aim_mode';
+const MUSIC_VOLUME_KEY = 'kfir_music_volume';
+const SFX_VOLUME_KEY = 'kfir_sfx_volume';
+const MUSIC_MUTED_KEY = 'kfir_music_muted';
+const SFX_MUTED_KEY = 'kfir_sfx_muted';
 
 function escapeHtml(text: string): string {
   return text
@@ -31,6 +35,10 @@ export class SettingsUI {
   private activeQuality: GraphicsQuality;
   private activeTimeOfDay: TimeOfDay;
   private activeAimMode: AimControlMode;
+  private musicVolume: number;
+  private sfxVolume: number;
+  private musicMuted: boolean;
+  private sfxMuted: boolean;
   private unsubscribers: Array<() => void> = [];
 
   constructor(
@@ -47,7 +55,12 @@ export class SettingsUI {
     this.activeQuality = initialQuality;
     this.activeTimeOfDay = this.loadSavedTimeOfDay();
     this.activeAimMode = this.loadSavedAimMode();
+    this.musicVolume = this.loadSavedNumber(MUSIC_VOLUME_KEY, 0.45);
+    this.sfxVolume = this.loadSavedNumber(SFX_VOLUME_KEY, 0.8);
+    this.musicMuted = this.loadSavedFlag(MUSIC_MUTED_KEY);
+    this.sfxMuted = this.loadSavedFlag(SFX_MUTED_KEY);
     this.onStateChange = onStateChange;
+    this.emitAudio();
 
     this.render();
     this.modalEl = this.container.querySelector('#settings-modal')!;
@@ -78,6 +91,15 @@ export class SettingsUI {
     return this.activeAimMode;
   }
 
+  getAudioState(): { musicVolume: number; sfxVolume: number; musicMuted: boolean; sfxMuted: boolean } {
+    return {
+      musicVolume: this.musicVolume,
+      sfxVolume: this.sfxVolume,
+      musicMuted: this.musicMuted,
+      sfxMuted: this.sfxMuted,
+    };
+  }
+
   private loadSavedAimMode(): AimControlMode {
     try {
       const saved =
@@ -106,6 +128,9 @@ export class SettingsUI {
     this.modalEl.classList.remove('hidden');
     this.syncButtons();
     this.onStateChange();
+    queueMicrotask(() => {
+      this.container.querySelector<HTMLButtonElement>('#btn-settings-close')?.focus();
+    });
   }
 
   close(): void {
@@ -218,6 +243,26 @@ export class SettingsUI {
             </div>
           </div>
 
+          <div class="ops-ledger-row ops-ledger-audio">
+            <div class="ops-row-meta">
+              <div class="settings-label">${escapeHtml(i18n.t('settings.audioTitle'))}</div>
+            </div>
+            <div class="ops-audio-controls">
+              <div class="ops-slider-row">
+                <label class="settings-desc" for="settings-music-volume">${escapeHtml(i18n.t('settings.musicVolume'))}</label>
+                <input id="settings-music-volume" type="range" min="0" max="100" value="${Math.round(this.musicVolume * 100)}" />
+              </div>
+              <div class="ops-slider-row">
+                <label class="settings-desc" for="settings-sfx-volume">${escapeHtml(i18n.t('settings.sfxVolume'))}</label>
+                <input id="settings-sfx-volume" type="range" min="0" max="100" value="${Math.round(this.sfxVolume * 100)}" />
+              </div>
+              <div class="ops-seg-group">
+                <button type="button" class="ops-seg-btn" id="btn-mute-music">${escapeHtml(i18n.t('settings.muteMusic'))}</button>
+                <button type="button" class="ops-seg-btn" id="btn-mute-sfx">${escapeHtml(i18n.t('settings.muteSfx'))}</button>
+              </div>
+            </div>
+          </div>
+
           <div class="ops-ledger-row">
             <div class="ops-row-meta">
               <div class="settings-label">${escapeHtml(i18n.t('settings.displayTitle'))}</div>
@@ -285,7 +330,7 @@ export class SettingsUI {
           } catch {
             // ignore storage errors
           }
-          this.eventBus.emit('timeOfDay:changed', { mode });
+          this.eventBus.emit('timeOfDay:changed', { mode, manual: true });
           this.syncButtons();
         });
       });
@@ -328,6 +373,29 @@ export class SettingsUI {
         this.close();
       });
 
+    this.container.querySelector('#settings-music-volume')!.addEventListener('input', (event) => {
+      this.musicVolume = Number((event.target as HTMLInputElement).value) / 100;
+      this.persistAudio();
+      this.emitAudio();
+    });
+    this.container.querySelector('#settings-sfx-volume')!.addEventListener('input', (event) => {
+      this.sfxVolume = Number((event.target as HTMLInputElement).value) / 100;
+      this.persistAudio();
+      this.emitAudio();
+    });
+    this.container.querySelector('#btn-mute-music')!.addEventListener('click', () => {
+      this.musicMuted = !this.musicMuted;
+      this.persistAudio();
+      this.emitAudio();
+      this.syncButtons();
+    });
+    this.container.querySelector('#btn-mute-sfx')!.addEventListener('click', () => {
+      this.sfxMuted = !this.sfxMuted;
+      this.persistAudio();
+      this.emitAudio();
+      this.syncButtons();
+    });
+
     this.syncButtons();
   }
 
@@ -351,5 +419,41 @@ export class SettingsUI {
       .forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.aimMode === this.activeAimMode);
       });
+    this.container.querySelector('#btn-mute-music')?.classList.toggle('active', this.musicMuted);
+    this.container.querySelector('#btn-mute-sfx')?.classList.toggle('active', this.sfxMuted);
+  }
+
+  private emitAudio(): void {
+    this.eventBus.emit('audio:changed', this.getAudioState());
+  }
+
+  private persistAudio(): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem(MUSIC_VOLUME_KEY, String(this.musicVolume));
+      localStorage.setItem(SFX_VOLUME_KEY, String(this.sfxVolume));
+      localStorage.setItem(MUSIC_MUTED_KEY, this.musicMuted ? '1' : '0');
+      localStorage.setItem(SFX_MUTED_KEY, this.sfxMuted ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private loadSavedNumber(key: string, fallback: number): number {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+      const value = raw === null ? fallback : Number(raw);
+      return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  private loadSavedFlag(key: string): boolean {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem(key) === '1';
+    } catch {
+      return false;
+    }
   }
 }

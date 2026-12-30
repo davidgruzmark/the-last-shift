@@ -74,7 +74,72 @@ export function createPoangChair(palette: MaterialPalette): PropBuildResult {
   };
 }
 
-/** Low-poly LACK coffee table. */
+/** Helper to build a small low-poly potted succulent (fits on shelves & tables). */
+function createMiniSucculent(
+  palette: MaterialPalette,
+  potMat: THREE.MeshStandardMaterial = palette.terracotta,
+): THREE.Group {
+  const g = new THREE.Group();
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.05, 0.1, 7), potMat);
+  pot.position.y = 0.05;
+  const leafMain = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.12, 6), palette.foliage);
+  leafMain.position.y = 0.14;
+  const leafSide = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.09, 6), palette.grass);
+  leafSide.position.set(0.03, 0.13, 0.02);
+  leafSide.rotation.z = -0.28;
+  g.add(pot, leafMain, leafSide);
+  return g;
+}
+
+/** Helper to build a small framed picture prop. */
+function createMiniPictureFrame(
+  palette: MaterialPalette,
+  frameMat: THREE.MeshStandardMaterial = palette.darkWood,
+  artMat: THREE.MeshStandardMaterial = palette.ikeaBlue,
+): THREE.Group {
+  const g = new THREE.Group();
+  const outer = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.022), frameMat);
+  outer.position.y = 0.11;
+  const matBoard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.008), palette.white);
+  matBoard.position.set(0, 0.11, 0.012);
+  const art = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.008), artMat);
+  art.position.set(0, 0.11, 0.018);
+  g.add(outer, matBoard, art);
+  g.rotation.x = -0.14;
+  return g;
+}
+
+/** Helper to build a small ceramic vase. */
+function createMiniVase(
+  palette: MaterialPalette,
+  mat: THREE.MeshStandardMaterial = palette.white,
+): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.16, 8), mat);
+  body.position.y = 0.08;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.045, 0.07, 8), mat);
+  neck.position.y = 0.19;
+  g.add(body, neck);
+  return g;
+}
+
+/** Helper to build a small ceramic mug. */
+function createMiniMug(
+  palette: MaterialPalette,
+  mat: THREE.MeshStandardMaterial = palette.white,
+): THREE.Group {
+  const g = new THREE.Group();
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.042, 0.095, 8), mat);
+  cup.position.y = 0.0475;
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.016), mat);
+  handle.position.set(0.05, 0.05, 0);
+  const coffee = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.008, 8), palette.darkWood);
+  coffee.position.y = 0.092;
+  g.add(cup, handle, coffee);
+  return g;
+}
+
+/** Low-poly LACK coffee table with magazines, mug, bowl & mini succulent. */
 export function createCoffeeTable(palette: MaterialPalette): PropBuildResult {
   const group = new THREE.Group();
   const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 0.75), palette.wood);
@@ -90,7 +155,27 @@ export function createCoffeeTable(palette: MaterialPalette): PropBuildResult {
     leg.position.set(x, 0.2, z);
     group.add(leg);
   });
-  group.add(top);
+
+  // Folded magazines / IKEA catalog stack
+  const mag1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.024, 0.24), palette.ikeaBlue);
+  mag1.position.set(-0.34, 0.472, 0.06);
+  mag1.rotation.y = 0.08;
+  const mag2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.21), palette.white);
+  mag2.position.set(-0.33, 0.494, 0.05);
+  mag2.rotation.y = -0.06;
+  const mag3 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.018, 0.18), palette.ikeaYellow);
+  mag3.position.set(-0.34, 0.513, 0.06);
+  mag3.rotation.y = 0.14;
+
+  // Ceramic mug, decorative bowl & mini succulent
+  const mug = createMiniMug(palette, palette.white);
+  mug.position.set(0.14, 0.46, -0.1);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.075, 0.065, 8), palette.terracotta);
+  bowl.position.set(0.4, 0.4925, 0.1);
+  const succulent = createMiniSucculent(palette, palette.white);
+  succulent.position.set(0.42, 0.46, -0.18);
+
+  group.add(top, mag1, mag2, mag3, mug, bowl, succulent);
   setShadows(group);
   return {
     group,
@@ -132,7 +217,7 @@ export function createMalmBed(palette: MaterialPalette): PropBuildResult {
   };
 }
 
-/** Tall BILLY bookcase with colorful low-poly books & decor. */
+/** Tall BILLY bookcase with colorful low-poly books, storage baskets, frames & decor. */
 export function createBillyBookcase(palette: MaterialPalette): PropBuildResult {
   const group = new THREE.Group();
   const back = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.1, 0.06), palette.white);
@@ -149,14 +234,71 @@ export function createBillyBookcase(palette: MaterialPalette): PropBuildResult {
     group.add(shelf);
   });
 
-  // Low-poly books
-  const book1 = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.28, 0.24), palette.ikeaBlue);
-  book1.position.set(-0.38, 0.74, 0.02);
-  const book2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 0.24), palette.accentRed);
-  book2.position.set(0.25, 1.28, 0.02);
-  const decor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), palette.ikeaYellow);
-  decor.position.set(-0.3, 1.74, 0.02);
-  group.add(book1, book2, decor);
+  // Bottom shelf (top y = 0.085): woven storage baskets + horizontal art book stack
+  const basketL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.28), palette.rugBeige);
+  basketL.position.set(-0.44, 0.225, 0.02);
+  const basketLHandle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.02), palette.darkWood);
+  basketLHandle.position.set(-0.44, 0.27, 0.165);
+  const basketR = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.28), palette.ikeaBlue);
+  basketR.position.set(0.44, 0.225, 0.02);
+  const basketRHandle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.02), palette.ikeaYellow);
+  basketRHandle.position.set(0.44, 0.27, 0.165);
+  const artBook1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.24), palette.darkNavy);
+  artBook1.position.set(0, 0.11, 0.02);
+  const artBook2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.045, 0.22), palette.terracotta);
+  artBook2.position.set(0.01, 0.158, 0.02);
+  group.add(basketL, basketLHandle, basketR, basketRHandle, artBook1, artBook2);
+
+  // Shelf 2 (top y = 0.605): row of colorful vertical books + leaning book + ceramic vase
+  const row2Books: Array<[number, number, number, THREE.MeshStandardMaterial]> = [
+    [-0.58, 0.07, 0.28, palette.ikeaBlue],
+    [-0.5, 0.06, 0.24, palette.accentRed],
+    [-0.43, 0.07, 0.3, palette.ikeaYellow],
+    [-0.35, 0.06, 0.26, palette.foliage],
+    [-0.28, 0.07, 0.29, palette.darkNavy],
+  ];
+  row2Books.forEach(([bx, bw, bh, bmat]) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.22), bmat);
+    b.position.set(bx, 0.605 + bh / 2, 0.02);
+    group.add(b);
+  });
+  const leaningBook = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.25, 0.21), palette.terracotta);
+  leaningBook.position.set(-0.16, 0.72, 0.02);
+  leaningBook.rotation.z = 0.26;
+  const vase = createMiniVase(palette, palette.terracotta);
+  vase.position.set(0.42, 0.605, 0.02);
+  const bowlS2 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 0.06, 8), palette.white);
+  bowlS2.position.set(0.14, 0.635, 0.03);
+  group.add(leaningBook, vase, bowlS2);
+
+  // Shelf 3 (top y = 1.125): framed photo, vertical books & potted succulent
+  const frame = createMiniPictureFrame(palette, palette.wood, palette.ikeaBlue);
+  frame.position.set(-0.42, 1.125, 0.0);
+  const row3Books: Array<[number, number, number, THREE.MeshStandardMaterial]> = [
+    [0.05, 0.065, 0.3, palette.accentRed],
+    [0.13, 0.065, 0.27, palette.ikeaBlue],
+    [0.21, 0.06, 0.32, palette.ikeaYellow],
+    [0.29, 0.07, 0.25, palette.wood],
+  ];
+  row3Books.forEach(([bx, bw, bh, bmat]) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.22), bmat);
+    b.position.set(bx, 1.125 + bh / 2, 0.02);
+    group.add(b);
+  });
+  const succS3 = createMiniSucculent(palette, palette.terracotta);
+  succS3.position.set(0.52, 1.125, 0.03);
+  group.add(frame, succS3);
+
+  // Shelf 4 (top y = 1.625): yellow storage box, ceramic vase & horizontal book stack
+  const storageBox = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.26), palette.ikeaYellow);
+  storageBox.position.set(-0.38, 1.745, 0.02);
+  const stackA = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.045, 0.21), palette.ikeaBlue);
+  stackA.position.set(0.16, 1.648, 0.02);
+  const stackB = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.04, 0.19), palette.white);
+  stackB.position.set(0.15, 1.69, 0.02);
+  const topVase = createMiniVase(palette, palette.sofaBlue);
+  topVase.position.set(0.5, 1.625, 0.02);
+  group.add(storageBox, stackA, stackB, topVase);
 
   setShadows(group);
   return {
@@ -166,7 +308,7 @@ export function createBillyBookcase(palette: MaterialPalette): PropBuildResult {
   };
 }
 
-/** 4x4 KALLAX cube shelf unit. */
+/** 4x4 KALLAX cube shelf unit with DRÖNA inserts, books, vases, frames & succulents. */
 export function createKallaxUnit(palette: MaterialPalette): PropBuildResult {
   const group = new THREE.Group();
   const outerW = 1.6;
@@ -193,14 +335,60 @@ export function createKallaxUnit(palette: MaterialPalette): PropBuildResult {
     group.add(vDiv, hDiv);
   });
 
-  // Colored storage inserts
-  const insert1 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.36), palette.ikeaBlue);
-  insert1.position.set(-0.57, 0.24, 0);
-  const insert2 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.36), palette.ikeaYellow);
-  insert2.position.set(0.19, 0.61, 0);
-  const insert3 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.36), palette.terracotta);
-  insert3.position.set(0.57, 1.0, 0);
-  group.add(insert1, insert2, insert3);
+  // Colored DRÖNA storage inserts with front pull-tab accents
+  const inserts: Array<[number, number, THREE.MeshStandardMaterial]> = [
+    [-0.57, 0.24, palette.ikeaBlue],
+    [0.19, 0.61, palette.ikeaYellow],
+    [0.57, 1.0, palette.terracotta],
+    [-0.57, 1.0, palette.rugBeige],
+  ];
+  inserts.forEach(([ix, iy, imat]) => {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.36), imat);
+    box.position.set(ix, iy, 0);
+    const pull = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.03, 0.015), palette.metalDark);
+    pull.position.set(ix, iy + 0.04, 0.185);
+    group.add(box, pull);
+  });
+
+  // Row 0 (bottom y = 0.07): folded magazines in slot x = 0.19
+  const kMag1 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.22), palette.white);
+  kMag1.position.set(0.19, 0.085, 0.01);
+  const kMag2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.028, 0.2), palette.ikeaYellow);
+  kMag2.position.set(0.19, 0.114, 0.01);
+  kMag2.rotation.y = 0.1;
+
+  // Row 1 (y = 0.438): small vertical books at x = -0.57, ceramic vase at x = 0.57
+  [
+    [-0.64, 0.055, 0.22, palette.accentRed],
+    [-0.58, 0.055, 0.26, palette.ikeaBlue],
+    [-0.52, 0.055, 0.2, palette.white],
+  ].forEach(([bx, bw, bh, bmat]) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(bw as number, bh as number, 0.22), bmat as THREE.MeshStandardMaterial);
+    b.position.set(bx as number, 0.438 + (bh as number) / 2, 0.02);
+    group.add(b);
+  });
+  const kVase = createMiniVase(palette, palette.white);
+  kVase.position.set(0.57, 0.438, 0.02);
+
+  // Row 2 (y = 0.818): potted succulent at x = -0.19
+  const kSucc = createMiniSucculent(palette, palette.terracotta);
+  kSucc.position.set(-0.19, 0.818, 0.02);
+
+  // Row 3 (y = 1.198): framed picture at x = 0.19, decorative bowl at x = -0.57
+  const kFrame = createMiniPictureFrame(palette, palette.darkWood, palette.ikeaYellow);
+  kFrame.position.set(0.19, 1.198, 0.0);
+  const kBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.065, 0.055, 8), palette.terracotta);
+  kBowl.position.set(-0.57, 1.226, 0.02);
+
+  // Top surface (y = 1.6): small succulent + book stack & mug
+  const topSucc = createMiniSucculent(palette, palette.white);
+  topSucc.position.set(-0.54, 1.6, 0.0);
+  const topBook = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.2), palette.ikeaBlue);
+  topBook.position.set(0.42, 1.62, 0.0);
+  const topMug = createMiniMug(palette, palette.ikeaYellow);
+  topMug.position.set(0.44, 1.64, 0.0);
+
+  group.add(kMag1, kMag2, kVase, kSucc, kFrame, kBowl, topSucc, topBook, topMug);
 
   setShadows(group);
   return {
@@ -296,23 +484,142 @@ export function createRestaurantCounter(palette: MaterialPalette): PropBuildResu
   };
 }
 
-/** Checkout lane with conveyor belt and register. */
+/** Helper to create a crisp IKEA checkout lane number sign texture. */
+function createCheckoutLaneSignMaterial(
+  palette: MaterialPalette,
+  laneNumber: number,
+): THREE.MeshBasicMaterial | THREE.MeshStandardMaterial {
+  if (typeof document === 'undefined') {
+    return laneNumber % 2 === 0 ? palette.ikeaYellow : palette.ikeaBlue;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#0058A3';
+    ctx.fillRect(0, 0, 256, 192);
+    ctx.strokeStyle = '#FFDA1A';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(6, 6, 244, 180);
+    ctx.fillStyle = '#FFDA1A';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('CHECKOUT', 128, 36);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 84px sans-serif';
+    ctx.fillText(String(laneNumber).padStart(2, '0'), 128, 106);
+    ctx.fillStyle = '#22C55E';
+    ctx.fillRect(28, 152, 200, 24);
+    ctx.fillStyle = '#0F172A';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('OPEN', 128, 165);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map: tex });
+}
+
+/** Authentic IKEA checkout lane with conveyor belt, POS terminal, scanner, FRAKTA bag rack & impulse shelf. */
 export function createCheckoutLane(palette: MaterialPalette, laneNumber: number): PropBuildResult {
   const group = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.88, 2.8), palette.ikeaBlue);
-  body.position.y = 0.44;
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.04, 2.4), palette.metalDark);
-  belt.position.set(0, 0.9, 0.1);
-  const register = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.28, 0.32), palette.metalGrey);
-  register.position.set(0.18, 1.04, -0.55);
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 6), palette.metalGrey);
-  pole.position.set(-0.35, 1.58, -0.8);
-  const numBox = new THREE.Mesh(
-    new THREE.BoxGeometry(0.45, 0.32, 0.12),
-    laneNumber % 2 === 0 ? palette.ikeaYellow : palette.ikeaBlue,
+  group.name = `CheckoutLane_${laneNumber}`;
+
+  // Main IKEA blue counter cabinet + dark kickplate + yellow top edge trim
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.84, 2.76), palette.ikeaBlue);
+  body.position.y = 0.46;
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.08, 2.72), palette.metalDark);
+  plinth.position.y = 0.04;
+  const trimTop = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.04, 2.8), palette.ikeaYellow);
+  trimTop.position.y = 0.88;
+  group.add(body, plinth, trimTop);
+
+  // Conveyor belt with dark belt surface, metal side rails & yellow divider bar
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.04, 2.15), palette.metalDark);
+  belt.position.set(-0.08, 0.915, 0.22);
+  const railL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 2.18), palette.metalGrey);
+  railL.position.set(-0.38, 0.92, 0.22);
+  const railR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 2.18), palette.metalGrey);
+  railR.position.set(0.22, 0.92, 0.22);
+  const dividerBar = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.045, 0.055), palette.ikeaYellow);
+  dividerBar.position.set(-0.08, 0.955, 0.55);
+  group.add(belt, railL, railR, dividerBar);
+
+  // Cashier POS terminal: cash drawer, monitor on stand, handheld barcode scanner & card reader pedestal
+  const registerBase = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.36), palette.metalGrey);
+  registerBase.position.set(0.24, 0.97, -0.58);
+  const monStem = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.05), palette.metalDark);
+  monStem.position.set(0.24, 1.13, -0.62);
+  const posMonitor = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.34), palette.metalDark);
+  posMonitor.position.set(0.24, 1.28, -0.62);
+  posMonitor.rotation.z = -0.18;
+  const posScreen = new THREE.Mesh(
+    new THREE.BoxGeometry(0.015, 0.2, 0.28),
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.45,
+      roughness: 0.3,
+    }),
   );
-  numBox.position.set(-0.35, 2.32, -0.8);
-  group.add(body, belt, register, pole, numBox);
+  posScreen.position.set(0.275, 1.28, -0.62);
+  posScreen.rotation.z = -0.18;
+
+  // Handheld barcode scanner in cradle
+  const scannerHandle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.11, 0.04), palette.metalDark);
+  scannerHandle.position.set(0.32, 1.07, -0.34);
+  scannerHandle.rotation.x = 0.25;
+  const scannerHead = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.09), palette.accentRed);
+  scannerHead.position.set(0.32, 1.13, -0.31);
+
+  // Customer-side card reader pedestal
+  const cardPole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.22, 6), palette.metalDark);
+  cardPole.position.set(-0.34, 1.01, -0.68);
+  const cardPad = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.16), palette.metalDark);
+  cardPad.position.set(-0.34, 1.14, -0.68);
+  cardPad.rotation.z = 0.32;
+  const cardScreen = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.012, 0.06), palette.lightPanel);
+  cardScreen.position.set(-0.35, 1.16, -0.66);
+  cardScreen.rotation.z = 0.32;
+  group.add(registerBase, monStem, posMonitor, posScreen, scannerHandle, scannerHead, cardPole, cardPad, cardScreen);
+
+  // Overhead IKEA lane number sign pole
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 1.56, 8), palette.metalGrey);
+  pole.position.set(-0.35, 1.66, -0.92);
+  const signMat = createCheckoutLaneSignMaterial(palette, laneNumber);
+  const numBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.1), signMat);
+  numBox.position.set(-0.35, 2.48, -0.92);
+  group.add(pole, numBox);
+
+  // Blue IKEA FRAKTA shopping bag rack & hanging bags at bagging end (z = -1.25)
+  const bagBar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.03, 0.03), palette.metalGrey);
+  bagBar.position.set(-0.08, 0.72, -1.4);
+  group.add(bagBar);
+  [-0.22, -0.08, 0.06].forEach((bx) => {
+    const fraktaBag = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.32, 0.04), palette.ikeaBlue);
+    fraktaBag.position.set(bx, 0.54, -1.4);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.045), palette.ikeaYellow);
+    strap.position.set(bx, 0.7, -1.4);
+    group.add(fraktaBag, strap);
+  });
+
+  // Impulse-buy snack & battery mini shelf on the customer side (-X face)
+  const shelfFrame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.58, 1.12), palette.metalGrey);
+  shelfFrame.position.set(-0.46, 0.56, 0.52);
+  group.add(shelfFrame);
+  const snackColors = [palette.ikeaYellow, palette.accentRed, palette.ikeaBlue, palette.terracotta];
+  [0.44, 0.68].forEach((sy, rowIdx) => {
+    for (let s = 0; s < 4; s++) {
+      const pack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 0.14, 0.2),
+        snackColors[(s + rowIdx) % snackColors.length],
+      );
+      pack.position.set(-0.485, sy, 0.14 + s * 0.25);
+      group.add(pack);
+    }
+  });
+
   setShadows(group);
   return {
     group,
@@ -565,7 +872,7 @@ export function createWardrobe(palette: MaterialPalette): PropBuildResult {
   };
 }
 
-/** Stylized Low-Poly MALM bedside nightstand with mini accent lamp. */
+/** Stylized Low-Poly MALM bedside nightstand with mini accent lamp, alarm clock & book. */
 export function createNightstand(palette: MaterialPalette): PropBuildResult {
   const group = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.48), palette.wood);
@@ -575,11 +882,28 @@ export function createNightstand(palette: MaterialPalette): PropBuildResult {
     drawer.position.set(0, dy, 0.245);
     group.add(drawer);
   });
+  // Bedside lamp slightly left to make room for alarm clock & book
   const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.12, 8), palette.metalGrey);
-  lampBase.position.y = 0.62;
+  lampBase.position.set(-0.11, 0.62, -0.06);
   const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.18, 8), palette.lightPanel);
-  shade.position.y = 0.76;
-  group.add(body, lampBase, shade);
+  shade.position.set(-0.11, 0.76, -0.06);
+
+  // Compact digital/retro alarm clock
+  const clockBody = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.06), palette.metalDark);
+  clockBody.position.set(0.14, 0.605, -0.06);
+  const clockFace = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.055, 0.01), palette.lightPanel);
+  clockFace.position.set(0.14, 0.61, -0.028);
+  const clockBtn = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.018, 0.025), palette.ikeaYellow);
+  clockBtn.position.set(0.14, 0.658, -0.06);
+
+  // Bedside paperback + mug
+  const book = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.028, 0.12), palette.ikeaBlue);
+  book.position.set(0.1, 0.574, 0.12);
+  book.rotation.y = 0.16;
+  const mug = createMiniMug(palette, palette.white);
+  mug.position.set(-0.12, 0.56, 0.13);
+
+  group.add(body, lampBase, shade, clockBody, clockFace, clockBtn, book, mug);
   setShadows(group);
   return {
     group,
@@ -588,7 +912,7 @@ export function createNightstand(palette: MaterialPalette): PropBuildResult {
   };
 }
 
-/** Stylized Low-Poly IKEA Home Office desk with monitor and office chair. */
+/** Stylized Low-Poly IKEA Home Office desk with monitor, desk lamp, notebooks, mug & succulent. */
 export function createOfficeDesk(palette: MaterialPalette): PropBuildResult {
   const group = new THREE.Group();
   const top = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.78), palette.wood);
@@ -609,6 +933,33 @@ export function createOfficeDesk(palette: MaterialPalette): PropBuildResult {
   monitor.position.set(0, 1.06, -0.18);
   const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.02, 0.14), palette.metalGrey);
   keyboard.position.set(0, 0.79, 0.1);
+  const mouse = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.024, 0.1), palette.metalDark);
+  mouse.position.set(0.28, 0.792, 0.11);
+
+  // Articulated desk lamp on left
+  const dLampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.025, 8), palette.metalDark);
+  dLampBase.position.set(-0.56, 0.792, -0.18);
+  const dLampArm = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.34, 0.028), palette.metalGrey);
+  dLampArm.position.set(-0.54, 0.95, -0.18);
+  dLampArm.rotation.z = -0.2;
+  const dLampHead = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.12, 8), palette.ikeaYellow);
+  dLampHead.position.set(-0.46, 1.08, -0.16);
+  dLampHead.rotation.z = 0.5;
+
+  // Notebooks, pen cup, mug & succulent
+  const note1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.024, 0.18), palette.ikeaBlue);
+  note1.position.set(-0.48, 0.792, 0.15);
+  note1.rotation.y = -0.12;
+  const note2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.02, 0.16), palette.white);
+  note2.position.set(-0.47, 0.814, 0.14);
+  note2.rotation.y = 0.08;
+  const penCup = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.095, 7), palette.metalGrey);
+  penCup.position.set(-0.28, 0.828, -0.18);
+  const mug = createMiniMug(palette, palette.ikeaYellow);
+  mug.position.set(0.52, 0.78, 0.12);
+  const deskSucc = createMiniSucculent(palette, palette.white);
+  deskSucc.position.set(0.56, 0.78, -0.18);
+
   // Tucked office chair
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.44), palette.ikeaBlue);
   seat.position.set(0, 0.46, 0.52);
@@ -616,7 +967,24 @@ export function createOfficeDesk(palette: MaterialPalette): PropBuildResult {
   chairBack.position.set(0, 0.72, 0.72);
   const chairStem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.18, 0.42, 6), palette.metalDark);
   chairStem.position.set(0, 0.21, 0.52);
-  group.add(top, monStand, monitor, keyboard, seat, chairBack, chairStem);
+  group.add(
+    top,
+    monStand,
+    monitor,
+    keyboard,
+    mouse,
+    dLampBase,
+    dLampArm,
+    dLampHead,
+    note1,
+    note2,
+    penCup,
+    mug,
+    deskSucc,
+    seat,
+    chairBack,
+    chairStem,
+  );
   setShadows(group);
   return {
     group,
@@ -707,7 +1075,7 @@ export function createDiningSet(palette: MaterialPalette): PropBuildResult {
   };
 }
 
-/** Stylized Low-Poly HEMNES 3-drawer chest / dresser in warm white finish. */
+/** Stylized Low-Poly HEMNES 3-drawer chest / dresser with table lamp, picture frame, bowl & vase. */
 export function createHemnesDresser(palette: MaterialPalette): PropBuildResult {
   const group = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.96, 0.52), palette.white);
@@ -724,7 +1092,20 @@ export function createHemnesDresser(palette: MaterialPalette): PropBuildResult {
     });
     group.add(drawer);
   });
-  group.add(body, topCap);
+
+  // Tabletop decor (top surface y = 1.06)
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.14, 8), palette.metalGrey);
+  lampBase.position.set(-0.4, 1.13, -0.04);
+  const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.16, 8), palette.lightPanel);
+  lampShade.position.set(-0.4, 1.26, -0.04);
+  const frame = createMiniPictureFrame(palette, palette.darkWood, palette.ikeaBlue);
+  frame.position.set(-0.08, 1.06, -0.1);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.065, 0.055, 8), palette.terracotta);
+  bowl.position.set(0.18, 1.088, 0.06);
+  const vase = createMiniVase(palette, palette.white);
+  vase.position.set(0.44, 1.06, -0.06);
+
+  group.add(body, topCap, lampBase, lampShade, frame, bowl, vase);
   setShadows(group);
   return {
     group,
@@ -733,7 +1114,7 @@ export function createHemnesDresser(palette: MaterialPalette): PropBuildResult {
   };
 }
 
-/** Stylized Low-Poly BESTA low media / TV bench with flat-screen display prop. */
+/** Stylized Low-Poly BESTA low media / TV bench with flat-screen display, soundbar, succulent & books. */
 export function createBestaTvBench(palette: MaterialPalette): PropBuildResult {
   const group = new THREE.Group();
   const cabinet = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.48, 0.46), palette.darkWood);
@@ -747,7 +1128,23 @@ export function createBestaTvBench(palette: MaterialPalette): PropBuildResult {
   tvStand.position.set(0, 0.59, -0.02);
   const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.64, 0.05), palette.darkNavy);
   tvScreen.position.set(0, 0.96, -0.02);
-  group.add(cabinet, tvStand, tvScreen);
+
+  // Media props & small decor on cabinet top (y = 0.52)
+  const soundbar = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.055, 0.065), palette.metalDark);
+  soundbar.position.set(0, 0.548, 0.14);
+  const remote = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.015, 0.13), palette.metalGrey);
+  remote.position.set(0.48, 0.528, 0.14);
+  const succulent = createMiniSucculent(palette, palette.terracotta);
+  succulent.position.set(-0.74, 0.52, 0.02);
+  const bookA = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.18), palette.ikeaYellow);
+  bookA.position.set(0.72, 0.535, -0.02);
+  const bookB = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.026, 0.16), palette.white);
+  bookB.position.set(0.72, 0.563, -0.02);
+  bookB.rotation.y = 0.12;
+  const vase = createMiniVase(palette, palette.sofaBlue);
+  vase.position.set(0.72, 0.576, -0.02);
+
+  group.add(cabinet, tvStand, tvScreen, soundbar, remote, succulent, bookA, bookB, vase);
   setShadows(group);
   return {
     group,
@@ -827,4 +1224,144 @@ export function createWarehouseAisleSign(palette: MaterialPalette, text: string)
   const board = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.75, 0.1), mat);
   g.add(board);
   return g;
+}
+
+/**
+ * Automatic IKEA self-service Order Pickup Kiosk (non-playable decorative prop)
+ * featuring IKEA blue & yellow housing, tilted glowing touchscreen UI, receipt slot & pedestal base.
+ */
+export function createOrderPickupKiosk(palette: MaterialPalette): PropBuildResult {
+  const group = new THREE.Group();
+  group.name = 'OrderPickupKiosk';
+  group.userData.isOrderPickupKiosk = true;
+
+  // Weighted pedestal base with yellow perimeter accent
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.62), palette.metalDark);
+  base.position.y = 0.04;
+  const baseTrim = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.56), palette.ikeaYellow);
+  baseTrim.position.y = 0.095;
+
+  // Tall IKEA blue kiosk body + yellow side stripe accents
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.56, 0.34), palette.ikeaBlue);
+  body.position.y = 0.89;
+  const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.035, 1.48, 0.28), palette.ikeaYellow);
+  stripeL.position.set(-0.285, 0.89, 0);
+  const stripeR = new THREE.Mesh(new THREE.BoxGeometry(0.035, 1.48, 0.28), palette.ikeaYellow);
+  stripeR.position.set(0.285, 0.89, 0);
+
+  // Header marquee cap
+  const header = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.2, 0.38), palette.ikeaBlue);
+  header.position.y = 1.75;
+  const headerBar = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.05, 0.03), palette.ikeaYellow);
+  headerBar.position.set(0, 1.75, 0.195);
+
+  // Tilted touchscreen bezel + glowing canvas UI texture
+  const screenBezel = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.68, 0.05), palette.metalDark);
+  screenBezel.position.set(0, 1.24, 0.19);
+  screenBezel.rotation.x = -0.18;
+
+  let screenMat: THREE.MeshStandardMaterial;
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 384;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(0, 0, 256, 384);
+      // IKEA header
+      ctx.fillStyle = '#0058A3';
+      ctx.fillRect(0, 0, 256, 68);
+      ctx.fillStyle = '#FFDA1A';
+      ctx.font = '900 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('IKEA PICKUP', 128, 34);
+      // Order ready banner
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(18, 86, 220, 82);
+      ctx.fillStyle = '#22C55E';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('ORDER READY', 128, 112);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = 'bold 30px monospace';
+      ctx.fillText('#A-402', 128, 146);
+      // Action buttons
+      ctx.fillStyle = '#FFDA1A';
+      ctx.fillRect(24, 192, 208, 54);
+      ctx.fillStyle = '#0058A3';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('SCAN RECEIPT', 128, 220);
+      ctx.fillStyle = '#0058A3';
+      ctx.fillRect(24, 264, 208, 48);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('ENTER ORDER ID', 128, 289);
+      // Footer hint
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '14px sans-serif';
+      ctx.fillText('SELF-SERVE WAREHOUSE', 128, 352);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    screenMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: 0x38bdf8,
+      emissiveMap: tex,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+    });
+  } else {
+    screenMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+    });
+  }
+  const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.62), screenMat);
+  screenMesh.name = 'KioskTouchscreen';
+  screenMesh.position.set(0, 1.24, 0.218);
+  screenMesh.rotation.x = -0.18;
+
+  // Lower service panel: receipt printer slot + protruding white slip + scanner window
+  const slotPlate = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.2, 0.04), palette.metalGrey);
+  slotPlate.position.set(0, 0.72, 0.18);
+  const receiptSlot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.022, 0.02), palette.metalDark);
+  receiptSlot.position.set(-0.1, 0.75, 0.2);
+  const receiptSlip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.008), palette.white);
+  receiptSlip.position.set(-0.1, 0.715, 0.215);
+  receiptSlip.rotation.x = 0.25;
+  const scannerWindow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.08, 0.02),
+    new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.35,
+      roughness: 0.2,
+    }),
+  );
+  scannerWindow.position.set(0.11, 0.73, 0.2);
+
+  group.add(
+    base,
+    baseTrim,
+    body,
+    stripeL,
+    stripeR,
+    header,
+    headerBar,
+    screenBezel,
+    screenMesh,
+    slotPlate,
+    receiptSlot,
+    receiptSlip,
+    scannerWindow,
+  );
+  setShadows(group);
+  return {
+    group,
+    colliderSize: new THREE.Vector3(0.72, 1.85, 0.68),
+    colliderOffset: new THREE.Vector3(0, 0.925, 0),
+  };
 }

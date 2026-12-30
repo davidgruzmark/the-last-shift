@@ -88,10 +88,22 @@ export class PrototypeHUD {
     return 'on_foot';
   }
 
+  setPlayHudVisible(visible: boolean): void {
+    this.container.classList.toggle('hidden', !visible);
+  }
+
   update(state: GameState): void {
     this.lastState = state;
+    const hidePlayHud =
+      state.activeOverlay === 'ending' ||
+      state.activeOverlay === 'menu' ||
+      state.activeOverlay === 'pause';
+    this.container.classList.toggle('cinematic-hidden', hidePlayHud);
     const hidePointerPrompt =
-      state.isPointerLocked || state.activeOverlay !== 'none' || state.onboardingActive;
+      hidePlayHud ||
+      state.isPointerLocked ||
+      state.activeOverlay !== 'none' ||
+      state.onboardingActive;
     this.pointerPrompt.classList.toggle('hidden', hidePointerPrompt);
     this.debugPanel.classList.toggle('hidden', !state.debugVisible);
 
@@ -355,7 +367,7 @@ export class PrototypeHUD {
         </button>
       </div>
 
-      <div class="hud-controls-bar hidden" id="hud-controls"></div>
+      <div class="hud-controls hud-controls-bar hidden" id="hud-controls"></div>
 
       <div class="hud-panel vehicle-hud hidden" id="vehicle-hud">
         <div class="vehicle-speed-block">

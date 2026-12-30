@@ -61,6 +61,7 @@ export const WORLD_ANCHORS = {
     escalatorDownTop: anchor('vertical.escalatorDownTop', 24.4, 5.8, 1.4, 2, 'Showroom'),
     escalatorDownBottom: anchor('vertical.escalatorDownBottom', 24.4, 0, 12.6, 1, 'Market Hall'),
     stairsBottom: anchor('vertical.stairsBottom', 27.9, 0, 12.6, 1, 'Market Hall'),
+    stairsMid: anchor('vertical.stairsMid', 27.9, 2.9, 7.0, 1, 'Market Hall'),
     stairsTop: anchor('vertical.stairsTop', 27.9, 5.8, 1.4, 2, 'Showroom'),
   },
   showroomF2: {
@@ -72,6 +73,8 @@ export const WORLD_ANCHORS = {
   restaurantF2: {
     counter: anchor('restaurantF2.counter', 37.5, 5.8, -11.6, 2, 'Restaurant'),
     diningCenter: anchor('restaurantF2.diningCenter', 36.8, 5.8, -5.5, 2, 'Restaurant'),
+    staffTable: anchor('restaurantF2.staffTable', 32.3, 5.8, -1.35, 2, 'Restaurant'),
+    woltOrder: anchor('restaurantF2.woltOrder', 32.3, 5.8, -1.35, 2, 'Restaurant'),
   },
   showroom: {
     entry: anchor('showroom.entry', 13.5, 0, 2.5, 1, 'Market Hall'),
@@ -111,6 +114,19 @@ export const WORLD_ANCHORS = {
     omegaSeamaster: anchor('parking.omegaSeamaster', 43.2, 0, 30.5, 1, 'Parking Lot'),
     beerMaccabi: anchor('parking.beerMaccabi', 58.6, 0.42, 38.6, 1, 'Parking Lot'),
   },
+  road: {
+    lotExit: anchor('road.lotExit', 50.5, 0, 75.6, 1, 'Road', 0),
+    midRoute: anchor('road.midRoute', 50.5, 0, 84.0, 1, 'Road', 0),
+  },
+  home: {
+    driveway: anchor('home.driveway', 50.5, 0, 96.8, 1, 'Residential', 0),
+    parkedCar: anchor('home.parkedCar', 43.8, 0, 93.2, 1, 'Residential', Math.PI / 2),
+    frontDoor: anchor('home.frontDoor', 50.5, 0, 99.55, 1, 'Home', 0),
+    interior: anchor('home.interior', 50.5, 0, 102.3, 1, 'Home', 0),
+    shiran: anchor('home.shiran', 48.55, 0, 102.35, 1, 'Home', Math.PI),
+    kitchen: anchor('home.kitchen', 53.05, 0, 105.35, 1, 'Home', Math.PI / 2),
+    keysDrop: anchor('home.keysDrop', 52.85, 0, 102.55, 1, 'Home'),
+  },
   friends: {
     david: anchor('friends.david', 37.3, 5.8, -5.8, 2, 'Restaurant', 0.4),
     mor: anchor('friends.mor', 15.2, 5.8, 10.2, 2, 'Showroom', -0.4),
@@ -120,6 +136,7 @@ export const WORLD_ANCHORS = {
     baseF1: anchor('stair.baseF1', 46.8, 0, 23.0, 1, 'Emergency Stairwell', Math.PI),
     landing15: anchor('stair.landing15', 47.5, 2.9, 14.7, 1, 'Emergency Stairwell'),
     landing2: anchor('stair.landing2', 46.8, 5.8, 22.9, 2, 'Emergency Stairwell'),
+    giant: anchor('stair.giant', 48.35, 11.4, 23.55, 3, 'Emergency Stairwell', -Math.PI / 2),
     landing25: anchor('stair.landing25', 47.5, 8.6, 14.7, 2, 'Emergency Stairwell'),
     landing3: anchor('stair.landing3', 46.8, 11.4, 22.9, 3, 'Emergency Stairwell', -Math.PI / 2),
   },
@@ -128,6 +145,8 @@ export const WORLD_ANCHORS = {
     corridorEast: anchor('floor3.corridorEast', 42.6, 11.4, 21.4, 3, 'Service Corridor', -Math.PI / 2),
     corridorWest: anchor('floor3.corridorWest', 27.5, 11.4, 21.4, 3, 'Service Corridor', Math.PI / 2),
     secretFridge: anchor('floor3.secretFridge', 26.2, 11.4, 18.72, 3, 'Service Corridor'),
+    staffCorridorTable: anchor('floor3.staffCorridorTable', 39.5, 12.15, 19.1, 3, 'Service Corridor'),
+    woltOrder: anchor('floor3.woltOrder', 39.5, 12.15, 19.1, 3, 'Service Corridor'),
   },
   staffBreakRoom: {
     center: anchor('staffBreak.center', -0.5, 0, 9.2, 1, 'Staff Break Room'),
@@ -145,7 +164,10 @@ export const DEFAULT_FLOOR_REGIONS: readonly WorldFloorRegion[] = [
   { id: 'reg-showroom-f2', floor: 2, zone: 'Showroom', minX: 7, maxX: 45, minY: 5.3, maxY: 11.0, minZ: -14, maxZ: 24 },
   { id: 'reg-markethall-f1', floor: 1, zone: 'Market Hall', minX: 7, maxX: 45, minY: -0.5, maxY: 5.75, minZ: -14, maxZ: 14 },
   { id: 'reg-checkout-f1', floor: 1, zone: 'Checkout', minX: 7, maxX: 45, minY: -0.5, maxY: 5.75, minZ: 14, maxZ: 24 },
-  { id: 'reg-parking', floor: 1, zone: 'Parking Lot', minX: -24, maxX: 80, minY: -0.5, maxY: 10.0, minZ: 24, maxZ: 80 },
+  { id: 'reg-home', floor: 1, zone: 'Home', minX: 45.2, maxX: 55.8, minY: -0.5, maxY: 4.2, minZ: 99.4, maxZ: 108.6 },
+  { id: 'reg-residential', floor: 1, zone: 'Residential', minX: 26.0, maxX: 76.0, minY: -0.5, maxY: 10.0, minZ: 90.0, maxZ: 112.0 },
+  { id: 'reg-road', floor: 1, zone: 'Road', minX: 43.0, maxX: 58.0, minY: -0.5, maxY: 10.0, minZ: 74.0, maxZ: 90.0 },
+  { id: 'reg-parking', floor: 1, zone: 'Parking Lot', minX: -24, maxX: 80, minY: -0.5, maxY: 10.0, minZ: 24, maxZ: 74 },
 ];
 
 /** Resolves explicit 3D region matching a world position and optional committed floor. */

@@ -144,8 +144,8 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     i18n.setLanguage('en');
   });
 
-  it('derives consistent player-facing Mission 1–5 numbering with zero M0x leaks in EN & HE', () => {
-    const activeIds = ['mission-00', 'mission-03', 'mission-08', 'mission-05', 'mission-07'];
+  it('derives consistent player-facing Mission 1–6 numbering with zero M0x leaks in EN & HE', () => {
+    const activeIds = ['mission-00', 'mission-03', 'mission-08', 'mission-05', 'mission-07', 'mission-10', 'mission-09'];
 
     activeIds.forEach((id, idx) => {
       const expectedOrd = idx + 1;
@@ -225,7 +225,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
       const hudContainer = (hud as unknown as { container: MockDomElement }).container;
       const uiContainer = (missionUI as unknown as { container: MockDomElement }).container;
 
-      // Verify F3 dropdown lists Mission 1..5 sequentially BEFORE M01/M02/M06/M04/M09
+      // Verify F3 dropdown lists Mission 1..7 sequentially BEFORE M01/M02/M06/M04
       const optionValues = [...hudContainer.innerHTML.matchAll(/<option value="([^"]+)"/g)].map(
         (m) => m[1],
       );
@@ -235,14 +235,17 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
         'mission-08',
         'mission-05',
         'mission-07',
+        'mission-10',
+        'mission-09',
         'mission-01',
         'mission-02',
         'mission-06',
         'mission-04',
-        'mission-09',
       ]);
       expect(hudContainer.innerHTML).toContain('Mission 1 (mission-00)');
       expect(hudContainer.innerHTML).toContain('Mission 5 (mission-07)');
+      expect(hudContainer.innerHTML).toContain('Mission 6 (mission-10)');
+      expect(hudContainer.innerHTML).toContain('Mission 7 (mission-09)');
 
       // Start Mission 5 (index 4): banner & tracker must say Mission 5 + LUNCH BREAK (NOT Steak Emergency!)
       mm.startCampaign(4);
@@ -448,9 +451,9 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(dialogue.getCurrentLine()?.textKey).toBe('m7.npc.omer.1');
     dialogue.close();
 
-    // 3D Wolt bag prop is visible on the Staff Break Room table and reachable without LOS wall blocking
-    const tableFrontPos = new THREE.Vector3(2.2, 0, 8.2);
-    interactions.update(0.016, tableFrontPos, 0);
+    // 3D Wolt bag prop is visible on the Floor 3 staff corridor break table and reachable without LOS wall blocking
+    const tableFrontPos = new THREE.Vector3(39.5, 11.4, 19.9);
+    interactions.update(0.016, tableFrontPos, -Math.PI);
     expect(interactions.getActiveTarget()?.id).toBe('m7-wolt-bag');
 
     // Early interaction directly at Wolt bag skips past m7-return-control cleanly to Restaurant walk
@@ -467,7 +470,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(steak.visuals.burnerMat.emissiveIntensity).toBeCloseTo(1.1, 2);
 
     // After checking the Wolt bag, no repeat [E] interaction triggers while it remains passively visible
-    interactions.update(0.25, tableFrontPos, 0);
+    interactions.update(0.25, tableFrontPos, -Math.PI);
     expect(interactions.getActiveTarget()?.id).not.toBe('m7-wolt-bag');
   });
 

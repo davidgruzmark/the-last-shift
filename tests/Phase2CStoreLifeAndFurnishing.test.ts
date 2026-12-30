@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { InteractionManager } from '../src/interaction/InteractionManager';
-import { CUSTOMER_DEFS, CustomerAISystem } from '../src/npcs/CustomerAI';
+import { CUSTOMER_DEFS, CustomerAISystem, randomBrowsingPause } from '../src/npcs/CustomerAI';
 import { DialogueManager } from '../src/npcs/DialogueManager';
 import { CollisionManager } from '../src/world/CollisionManager';
 import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
@@ -23,6 +23,16 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
     expect(customerAI.getCustomerCount()).toBe(12);
     expect(customerAI.getCartCount()).toBe(6);
     expect(CUSTOMER_DEFS.every((c) => c.visual.casual === true)).toBe(true);
+    for (const customer of CUSTOMER_DEFS) {
+      expect(customer.speed).toBeLessThanOrEqual(1.35);
+      expect(customer.pauseDuration).toBeGreaterThanOrEqual(3);
+      expect(customer.pauseDuration).toBeLessThanOrEqual(8);
+    }
+    for (let i = 0; i < 50; i++) {
+      const pause = randomBrowsingPause(4);
+      expect(pause).toBeGreaterThanOrEqual(3);
+      expect(pause).toBeLessThanOrEqual(8);
+    }
 
     // All customers and their carts start on open floor tiles clear of walls & furniture
     // (Seated Restaurant customers intentionally sit inside table/chair bounds.)
@@ -38,7 +48,11 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
     // All key NPCs and mission anchors remain unobstructed after showroom furnishing enrichment
     for (const npc of handles.npcs) {
       const ignoreIds =
-        npc.id === 'guard-avi' ? [...npc.colliderIds, 'ctrl-chair-b'] : npc.colliderIds;
+        npc.id === 'guard-avi'
+          ? [...npc.colliderIds, 'ctrl-chair-b']
+          : npc.id === 'npc-giant'
+            ? [...npc.colliderIds, 'stair-giant-chair']
+            : npc.colliderIds;
       expect(collision.isPositionClear(npc.getWorldPosition(), 0.36, 1.75, ignoreIds)).toBe(true);
     }
     const criticalAnchors = [
@@ -79,7 +93,10 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
       const distMoved = updated[i].position.distanceTo(initialStates[i].position);
       if (distMoved > 0.5) movedCount += 1;
       if (!updated[i].seated && updated[i].escalatorPhase === 'none') {
-        expect(collision.isPositionClear(updated[i].position, 0.34, 1.75)).toBe(true);
+        expect(
+          collision.isPositionClear(updated[i].position, 0.34, 1.75),
+          `${updated[i].id} at ${updated[i].position.toArray().join(',')}`,
+        ).toBe(true);
       }
       if (updated[i].cartPosition) {
         expect(collision.isPositionClear(updated[i].cartPosition!, 0.34, 1.0)).toBe(true);
@@ -92,5 +109,48 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
       }
     }
     expect(movedCount).toBeGreaterThanOrEqual(7);
+  });
+
+  it('populates Warehouse order pickup kiosks, varied flat-pack boxes, and Checkout Hall staff cashiers', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
+
+    const warehouse = world.root.getObjectByName('SelfServeWarehouse');
+    expect(warehouse).toBeDefined();
+
+    // Verify 2 self-service Order Pickup Kiosks with touchscreens exist in the Warehouse
+    const kiosks: THREE.Object3D[] = [];
+    warehouse?.traverse((obj) => {
+      if (obj.userData.isOrderPickupKiosk) {
+        kiosks.push(obj);
+      }
+    });
+    expect(kiosks.length).toBeGreaterThanOrEqual(2);
+    for (const kiosk of kiosks) {
+      expect(kiosk.getObjectByName('KioskTouchscreen')).toBeDefined();
+    }
+
+    // Verify varied Warehouse flat-pack & small/medium box batches
+    expect(warehouse?.getObjectByName('WarehouseBoxes_Labeled')).toBeDefined();
+    expect(warehouse?.getObjectByName('WarehouseBoxes_Kraft')).toBeDefined();
+    expect(warehouse?.getObjectByName('WarehouseBoxes_WhiteFlatPack')).toBeDefined();
+    expect(warehouse?.getObjectByName('WarehouseBoxes_IkeaBlue')).toBeDefined();
+
+    // Verify Warehouse entrance and ball pickup zone remain unobstructed
+    expect(collision.isPositionClear(WORLD_ANCHORS.warehouse.entrance.position, 0.4, 1.75)).toBe(true);
+    expect(collision.isPositionClear(WORLD_ANCHORS.warehouse.ballPickup.position, 0.5, 1.0)).toBe(true);
+
+    // Verify Checkout Hall has IKEA staff cashiers stationed behind checkout lanes
+    const checkoutHall = world.root.getObjectByName('CheckoutHall');
+    expect(checkoutHall).toBeDefined();
+    const cashiers: THREE.Object3D[] = [];
+    checkoutHall?.traverse((obj) => {
+      if (obj.userData.isCheckoutCashier) {
+        cashiers.push(obj);
+      }
+    });
+    expect(cashiers.length).toBeGreaterThanOrEqual(4);
+    expect(cashiers.length).toBe(6);
   });
 });

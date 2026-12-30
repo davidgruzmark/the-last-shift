@@ -23,7 +23,7 @@ import type {
   MissionObjectiveDef,
 } from './MissionObjectives';
 
-export type CampaignStatus = 'idle' | 'active' | 'completed_screen' | 'campaign_complete';
+export type CampaignStatus = 'idle' | 'active' | 'completed_screen' | 'campaign_complete' | 'ending';
 export type ControlRoomLockState = 'none' | 'required' | 'secured';
 
 export interface MissionSnapshot {
@@ -72,6 +72,12 @@ export class MissionManager {
   private testingActivityId: string | null = null;
   private savedCampaignBeforeTest: CampaignSaveData | null = null;
 
+  private m0CctvChecked = false;
+  private m8CctvChecked = false;
+  private m0ConfrontedOutOfOrder = false;
+  private m8ConfrontedOutOfOrder = false;
+  private m7CutsceneDialogueDelivered = false;
+
   constructor(
     missions: readonly MissionDefinition[],
     eventBus: EventBus<GameEvents>,
@@ -85,6 +91,25 @@ export class MissionManager {
     this.phone = phone;
     this.collectibles = collectibles;
     this.eventBus.on('language:changed', () => this.emitState());
+    this.eventBus.on('restroom:stallExited', () => {
+      if (
+        this.status === 'active' &&
+        this.getActiveMission()?.id === 'mission-10' &&
+        this.getActiveObjective()?.id === 'm10-use-stall'
+      ) {
+        this.completeCurrentObjective();
+        this.eventBus.emit('restroom:autoWashHands', {});
+      }
+    });
+    this.eventBus.on('restroom:postExitFresheningComplete', () => {
+      if (
+        this.status === 'active' &&
+        this.getActiveMission()?.id === 'mission-10' &&
+        this.getActiveObjective()?.id === 'm10-wash-hands'
+      ) {
+        this.completeCurrentObjective();
+      }
+    });
   }
 
   private localize(key: string | undefined, fallback: string): string {
@@ -322,6 +347,13 @@ export class MissionManager {
         ? 'active'
         : data.status;
 
+    if (this.shouldMigrateCompletedCampaignToFinale()) {
+      this.completedMissionIds.add('mission-07');
+      this.status = 'idle';
+      this.activateMission(this.missions.findIndex((m) => m.id === 'mission-09'));
+      return true;
+    }
+
     // Ensure if save captured a completion modal open cleanly at reload, run the next mission transition cleanly
     if (this.status === 'completed_screen') {
       const nextIdx = this.findNextUncompletedMissionIndex(this.missionIndex + 1);
@@ -336,6 +368,13 @@ export class MissionManager {
       return true;
     }
 
+    if (this.status === 'ending') {
+      this.clearAllNpcOverrides();
+      this.eventBus.emit('mission:scriptEvent', { eventId: 'm9_start_ending' });
+      this.emitState(false);
+      return true;
+    }
+
     if (this.status === 'active') {
       this.setupObjectiveHooks();
     } else {
@@ -343,6 +382,14 @@ export class MissionManager {
     }
     this.emitState(false);
     return true;
+  }
+
+  private shouldMigrateCompletedCampaignToFinale(): boolean {
+    const finaleIdx = this.missions.findIndex((m) => m.id === 'mission-09');
+    if (finaleIdx < 0) return false;
+    if (this.completedMissionIds.has('mission-09')) return false;
+    if (this.status !== 'campaign_complete') return false;
+    return this.completedMissionIds.has('mission-07') || this.missions[this.missionIndex]?.id === 'mission-07';
   }
 
   resetCampaign(): void {
@@ -364,6 +411,10 @@ export class MissionManager {
     this.controlRoomLockState = 'none';
     this.status = 'idle';
     this.lastEmittedTailStatus = '';
+    this.m0CctvChecked = false;
+    this.m8CctvChecked = false;
+    this.m0ConfrontedOutOfOrder = false;
+    this.m8ConfrontedOutOfOrder = false;
     this.startCampaign(0);
   }
 
@@ -497,6 +548,10 @@ export class MissionManager {
     return this.completedMissionIds.has(missionId);
   }
 
+  isMissionCompleted(missionId: string): boolean {
+    return this.completedMissionIds.has(missionId);
+  }
+
   getInvestigationState(): InvestigationState {
     const spokeTo = new Set(this.completedSubTargets);
     return {
@@ -515,8 +570,44 @@ export class MissionManager {
 
   getActiveObjective(): MissionObjectiveDef | null {
     const mission = this.getActiveMission();
-    if (!mission || this.status !== 'active') return null;
+    if (!mission || (this.status !== 'active' && this.status !== 'ending')) return null;
+    if (this.status === 'ending') return null;
     return mission.objectives[this.objectiveIndex] ?? null;
+  }
+
+  isEndingActive(): boolean {
+    return this.status === 'ending';
+  }
+
+  notifyPhoneCallEnded(callId?: string): void {
+    if (this.status !== 'active' || this.deferredAction) return;
+    const obj = this.getActiveObjective();
+    if (!obj || obj.id !== 'm9-hang-up') return;
+    if (callId && callId !== 'call-shift-manager') return;
+    this.completeCurrentObjective();
+  }
+
+  notifyVehicleEntered(vehicleId: string): void {
+    if (this.status !== 'active' || this.deferredAction) return;
+    const obj = this.getActiveObjective();
+    if (obj?.id === 'm9-find-car' && vehicleId === 'car-kfir') {
+      this.completeCurrentObjective();
+    }
+  }
+
+  finishHomeEnding(): void {
+    if (this.status !== 'ending') return;
+    this.completeActiveMission(true);
+    if (this.testingMode) {
+      this.status = 'idle';
+      this.testingMission = null;
+      this.clearAllNpcOverrides();
+      this.emitState(false);
+      return;
+    }
+    this.status = 'campaign_complete';
+    this.clearAllNpcOverrides();
+    this.emitState();
   }
 
   getCurrentMarkerPosition(): THREE.Vector3 | null {
@@ -615,11 +706,13 @@ export class MissionManager {
       objectiveTitle:
         this.status === 'campaign_complete'
           ? i18n.t('mission.campaignComplete.obj')
-          : this.controlRoomLockState === 'required'
-            ? i18n.t('m1.lockDoor.obj')
-            : obj
-              ? this.localize(obj.titleKey, obj.title)
-              : '',
+          : this.status === 'ending'
+            ? i18n.t('m9.obj.home')
+            : this.controlRoomLockState === 'required'
+              ? i18n.t('m1.lockDoor.obj')
+              : obj
+                ? this.localize(obj.titleKey, obj.title)
+                : '',
       progressText: this.controlRoomLockState === 'required' ? '' : progressText,
       money: this.money,
       status: this.status,
@@ -633,8 +726,24 @@ export class MissionManager {
     if (this.status !== 'active' || this.controlRoomLockState === 'required' || this.deferredAction) {
       return;
     }
+    const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
     if (!obj) return;
+
+    if (mission?.id === 'mission-09' && obj.id !== 'm9-hang-up') {
+      const home = WORLD_ANCHORS.home.frontDoor.position;
+      if (playerPos.z >= 90 && Math.hypot(playerPos.x - home.x, playerPos.z - home.z) <= 4.6) {
+        this.skipToHomeArrival();
+        return;
+      }
+      if (obj.id === 'm9-leave-store') {
+        const car = WORLD_ANCHORS.parking.kfirCar.position;
+        if (Math.hypot(playerPos.x - car.x, playerPos.z - car.z) <= 4.8) {
+          this.completeCurrentObjective();
+          return;
+        }
+      }
+    }
 
     if (obj.type === 'reach_location') {
       if (obj.minPlayerZ !== undefined && playerPos.z < obj.minPlayerZ) return;
@@ -690,6 +799,12 @@ export class MissionManager {
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
     if (!mission || !obj) return;
+    if (mission.id === 'mission-00') {
+      this.m0CctvChecked = true;
+    }
+    if (mission.id === 'mission-08') {
+      this.m8CctvChecked = true;
+    }
     if (obj.type === 'inspect_camera') {
       if (obj.requiredCamIndices && obj.requiredCamIndices.length > 0) {
         if (!obj.requiredCamIndices.includes(camIndex)) return;
@@ -827,10 +942,45 @@ export class MissionManager {
     if (!mission || !obj) return;
 
     if (
+      mission.id === 'mission-10' &&
+      obj.id === 'm10-use-stall' &&
+      targetId === 'restroom-usable-stall-door'
+    ) {
+      return;
+    }
+
+    if (
       (obj.type === 'interact' || obj.type === 'collect' || obj.type === 'activate_switch') &&
       obj.targetId === targetId
     ) {
+      if (targetId === 'm7-wolt-bag') {
+        this.eventBus.emit('mission:scriptEvent', { eventId: 'm7_wolt_bag_cutscene' });
+      }
       this.completeCurrentObjective();
+      return;
+    }
+
+    if (mission.id === 'mission-09' && targetId === 'm9-manager-call' && obj.id === 'm9-hang-up') {
+      this.completeCurrentObjective();
+      return;
+    }
+
+    if (mission.id === 'mission-10') {
+      if (targetId === 'restroom-sink-mirror' && obj.id === 'm10-wash-hands') {
+        this.completeCurrentObjective();
+        return;
+      }
+    }
+
+    if (mission.id === 'mission-08' && targetId === 'm8-intruders-neutralized') {
+      if (!this.m8CctvChecked) {
+        this.m8ConfrontedOutOfOrder = true;
+      }
+      const confrontIdx = mission.objectives.findIndex((o) => o.id === 'm8-confront-intruders');
+      if (confrontIdx >= 0) {
+        this.objectiveIndex = confrontIdx;
+        this.completeCurrentObjective();
+      }
       return;
     }
 
@@ -896,6 +1046,7 @@ export class MissionManager {
       targetId === 'm7-wolt-bag' &&
       obj.id === 'm7-return-control'
     ) {
+      this.eventBus.emit('mission:scriptEvent', { eventId: 'm7_wolt_bag_cutscene' });
       const woltIdx = mission.objectives.findIndex((o) => o.id === 'm7-check-wolt');
       if (woltIdx >= 0) {
         this.objectiveIndex = woltIdx;
@@ -985,6 +1136,11 @@ export class MissionManager {
       );
     }
 
+    if (mission.id === 'mission-09') {
+      this.phone.deliverShiranMilestone('m9-trigger');
+      this.triggerLastShiftManagerCall();
+    }
+
     if (mission.id === 'mission-05') {
       this.phone.triggerIncomingCall({
         ...CALL_SCENARIOS.shift_manager,
@@ -1010,6 +1166,7 @@ export class MissionManager {
       });
     } else if (mission.id === 'mission-08') {
       sfx.playSecurityAlert();
+      sfx.playRadio();
       this.phone.triggerIncomingCall({
         ...CALL_SCENARIOS.ikea_security,
         onAnswer: () => {
@@ -1043,6 +1200,19 @@ export class MissionManager {
 
     if (obj.onStartEvent) {
       this.eventBus.emit('mission:scriptEvent', { eventId: obj.onStartEvent });
+    }
+
+    if (obj.id === 'm10-wash-hands') {
+      return;
+    }
+
+    if (obj.id === 'm7-check-wolt') {
+      this.m7CutsceneDialogueDelivered = true;
+      this.eventBus.emit('mission:scriptEvent', { eventId: 'm7_wolt_bag_cutscene' });
+    }
+
+    if (obj.id === 'm9-hang-up' && !this.phone.getActiveCall()) {
+      this.triggerLastShiftManagerCall();
     }
 
     if (obj.type === 'talk_npc' && obj.targetIds) {
@@ -1135,8 +1305,14 @@ export class MissionManager {
           {
             speaker: 'AVI (SECURITY)',
             speakerKey: 'speaker.AVI (SECURITY)',
-            text: "Cameras are green across all three floors, Kfir. Grab your Wolt bag in the break room—and don't leave the fries unattended!",
+            text: "Cameras are green across all three floors, Kfir. Grab your Wolt bag at the staff table upstairs—and don't leave the fries unattended!",
             textKey: 'm7.npc.avi.1',
+          },
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: 'Copy that, Avi—heading up to grab my lunch before it gets cold.',
+            textKey: 'm7.npc.avi.2',
           },
         ],
         null,
@@ -1146,8 +1322,14 @@ export class MissionManager {
           {
             speaker: 'OMER (SECURITY)',
             speakerKey: 'speaker.OMER (SECURITY)',
-            text: "I swear I didn't touch the break-room table, bro... though it sure smelled like shawarma in here twenty minutes ago.",
+            text: "I swear I didn't touch the staff table upstairs, bro... though it sure smelled like shawarma around here twenty minutes ago.",
             textKey: 'm7.npc.omer.1',
+          },
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: 'Relax, Omer—I am heading up to check on my order right now.',
+            textKey: 'm7.npc.omer.2',
           },
         ],
         null,
@@ -1155,7 +1337,7 @@ export class MissionManager {
     }
   }
 
-  private completeCurrentObjective(): void {
+  completeCurrentObjective(): void {
     const mission = this.getActiveMission();
     const obj = this.getActiveObjective();
     if (!mission || !obj || this.status !== 'active' || this.deferredAction) return;
@@ -1186,17 +1368,47 @@ export class MissionManager {
         });
         this.setupObjectiveHooks();
         this.emitState();
+      } else if (mission.id === 'mission-09') {
+        this.beginHomeEnding();
       } else {
         this.completeActiveMission();
       }
     };
 
     if (obj.completionDialogue) {
+      if (this.m7CutsceneDialogueDelivered && obj.id === 'm7-check-wolt') {
+        this.m7CutsceneDialogueDelivered = false;
+        advanceOrFinish();
+        return;
+      }
       // Wait for story dialogue to finish cleanly before advancing/showing completion modal
       this.deferredAction = advanceOrFinish;
+      let lines = obj.completionDialogue.lines;
+      let speaker = this.localize(obj.completionDialogue.speakerKey, obj.completionDialogue.speaker);
+      if (
+        mission.id === 'mission-08' &&
+        obj.id === 'm8-confront-intruders' &&
+        (this.m8ConfrontedOutOfOrder || !this.m8CctvChecked)
+      ) {
+        speaker = i18n.t('speaker.INTRUDER');
+        lines = [
+          {
+            speaker: i18n.t('speaker.INTRUDER'),
+            speakerKey: 'speaker.INTRUDER',
+            text: "Wait—how did you find us so fast?! You didn't even check the control room!",
+            textKey: 'm8.confront.outOfOrder',
+          },
+          {
+            speaker: i18n.t('speaker.KFIR'),
+            speakerKey: 'speaker.KFIR',
+            text: 'Both intruders are down and zip-tied! Now secure the stolen hardware duffel before backup clears the lot.',
+            textKey: 'm8.confrontDone.1',
+          },
+        ];
+      }
       this.dialogue.start(
-        this.localize(obj.completionDialogue.speakerKey, obj.completionDialogue.speaker),
-        obj.completionDialogue.lines,
+        speaker,
+        lines,
         () => {
           const action = this.deferredAction;
           this.deferredAction = null;
@@ -1209,7 +1421,70 @@ export class MissionManager {
     advanceOrFinish();
   }
 
-  private completeActiveMission(): void {
+  hasCheckedControlRoomCctv(missionId?: string): boolean {
+    const id = missionId ?? this.getActiveMission()?.id;
+    if (id === 'mission-00') return this.m0CctvChecked;
+    if (id === 'mission-08') return this.m8CctvChecked;
+    return false;
+  }
+
+  isConfrontedOutOfOrder(missionId?: string): boolean {
+    const id = missionId ?? this.getActiveMission()?.id;
+    if (id === 'mission-00') return this.m0ConfrontedOutOfOrder;
+    if (id === 'mission-08') return this.m8ConfrontedOutOfOrder;
+    return false;
+  }
+
+  setControlRoomCctvChecked(missionId: string, checked = true): void {
+    if (missionId === 'mission-00') this.m0CctvChecked = checked;
+    if (missionId === 'mission-08') this.m8CctvChecked = checked;
+  }
+
+  setConfrontedOutOfOrder(missionId: string, outOfOrder = true): void {
+    if (missionId === 'mission-00') this.m0ConfrontedOutOfOrder = outOfOrder;
+    if (missionId === 'mission-08') this.m8ConfrontedOutOfOrder = outOfOrder;
+  }
+
+  private skipToHomeArrival(): void {
+    const mission = this.getActiveMission();
+    if (!mission || mission.id !== 'mission-09') return;
+    const homeIdx = mission.objectives.findIndex((o) => o.id === 'm9-drive-home');
+    if (homeIdx >= 0) this.objectiveIndex = homeIdx;
+    this.beginHomeEnding();
+  }
+
+  private beginHomeEnding(): void {
+    this.status = 'ending';
+    this.clearAllNpcOverrides();
+    this.eventBus.emit('mission:scriptEvent', { eventId: 'm9_start_ending' });
+    this.emitState();
+  }
+
+  private triggerLastShiftManagerCall(): void {
+    this.phone.triggerIncomingCall({
+      ...CALL_SCENARIOS.shift_manager,
+      subtitleKey: 'call.shiftManager.m9subtitle',
+      onAnswer: () => {
+        this.phone.setActiveThread('work');
+        if (!this.dialogue.isActive()) {
+          this.dialogue.start(i18n.t('speaker.SHIFT MANAGER'), [
+            {
+              speaker: 'SHIFT MANAGER',
+              speakerKey: 'speaker.SHIFT MANAGER',
+              text: 'Kfir, I have one more small thing for you...',
+              textKey: 'm9.call.1',
+            },
+          ]);
+        }
+      },
+      onEnd: () => {
+        this.notifyPhoneCallEnded('call-shift-manager');
+        this.phone.closePhone();
+      },
+    });
+  }
+
+  private completeActiveMission(skipModal = false): void {
     const mission = this.getActiveMission();
     if (!mission || this.completedMissionIds.has(mission.id)) return;
 
@@ -1260,15 +1535,17 @@ export class MissionManager {
       subtitleKey: mission.titleKey,
     });
 
-    this.eventBus.emit('mission:completionModal', {
-      open: true,
-      missionId: mission.id,
-      title: formatMissionModalTitle(mission.id, missionTitle, ordinal, this.missions),
-      message: completionMsg,
-      moneyReward: mission.reward.money,
-      itemReward: itemName,
-      isCampaignEnd,
-    });
+    if (!skipModal) {
+      this.eventBus.emit('mission:completionModal', {
+        open: true,
+        missionId: mission.id,
+        title: formatMissionModalTitle(mission.id, missionTitle, ordinal, this.missions),
+        message: completionMsg,
+        moneyReward: mission.reward.money,
+        itemReward: itemName,
+        isCampaignEnd,
+      });
+    }
 
     this.emitState();
   }

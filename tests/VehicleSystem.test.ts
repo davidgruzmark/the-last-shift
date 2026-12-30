@@ -292,7 +292,7 @@ describe('Phase 5 Vehicle System', () => {
     // Exited on clear passenger/open side away from West wall, standing safely on ground
     expect(player.position.x).toBeGreaterThan(minX + PLAYER_CONFIG.radius);
     expect(player.position.y).toBe(0);
-    expect(kfirRig.hips.position.y).toBe(0);
+    expect(kfirRig.hips.position.y).toBe(0.78);
 
     // Re-enter and exit a second time cleanly
     expect(manager.enterVehicle(car)).toBe(true);
@@ -300,5 +300,23 @@ describe('Phase 5 Vehicle System', () => {
     expect(manager.tryExit()).toBe(true);
     for (let i = 0; i < 20; i++) manager.updateDriving(1 / 60, makeInput(), false);
     expect(manager.isInVehicle()).toBe(false);
+  });
+
+  it('force-enters a saved vehicle for Continue without replaying the door animation', () => {
+    const { manager, car, player, kfirRig } = setupWorldAndCar(
+      new THREE.Vector3(50.5, 0, 81.5),
+      0,
+    );
+    expect(manager.forceEnterDriving('car-kfir')).toBe(true);
+    expect(manager.isDriving()).toBe(true);
+    expect(manager.getActiveVehicle()?.id).toBe('car-kfir');
+    expect(player.facingYaw).toBeCloseTo(0);
+    expect(player.position.distanceTo(car.position)).toBeLessThan(1.2);
+    expect(kfirRig.hips.position.y).toBeLessThan(0);
+    manager.forceExitToPosition(new THREE.Vector3(24.6, 0, 31.8), Math.PI);
+    expect(manager.isInVehicle()).toBe(false);
+    expect(player.position.x).toBeCloseTo(24.6);
+    expect(player.facingYaw).toBeCloseTo(Math.PI);
+    expect(kfirRig.hips.position.y).toBe(0.78);
   });
 });

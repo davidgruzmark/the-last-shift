@@ -231,16 +231,28 @@ describe('Phase 2D: Exterior Emergency Stairwell, Floor 2 Trigger & Floor 3 Serv
     expect(f3Door!.floor).toBe(3);
     expect(f3Door!.getIsLocked()).toBe(true);
 
-    // Trying to open without keycard-spare denies entry and opens hint dialogue
+    // Entering the staff corridor from the stairwell still requires keycard-spare.
+    f3Door!.update(1 / 60, new THREE.Vector3(48, FLOOR3_Y, 22.9));
     expect(f3Door!.getPromptText().toLowerCase()).toContain('keycard');
     f3Door!.onInteract();
     expect(f3Door!.getIsLocked()).toBe(true);
     expect(dialogue.isActive()).toBe(true);
     dialogue.close();
 
+    // Egress from the staff corridor is always allowed without the keycard.
+    f3Door!.update(1 / 60, new THREE.Vector3(44, FLOOR3_Y, 22.9));
+    expect(f3Door!.getPromptText().toLowerCase()).toContain('open');
+    expect(f3Door!.getPromptText().toLowerCase()).not.toContain('keycard');
+    f3Door!.onInteract();
+    expect(f3Door!.getIsLocked()).toBe(false);
+    expect(f3Door!.getIsOpen()).toBe(true);
+    expect(dialogue.isActive()).toBe(false);
+
     // Collect existing spare security keycard -> swipe unlocks Floor 3 door & opens corridor access
+    f3Door!.resetToDefaultSecurityState(true);
     handles.collectibles.grantRewardItem('keycard-spare', 'Spare Security Keycard');
     expect(handles.collectibles.hasCollected('keycard-spare')).toBe(true);
+    f3Door!.update(1 / 60, new THREE.Vector3(48, FLOOR3_Y, 22.9));
     expect(f3Door!.getPromptText().toLowerCase()).toContain('swipe');
     f3Door!.onInteract();
     for (let i = 0; i < 45; i++) {
@@ -250,6 +262,8 @@ describe('Phase 2D: Exterior Emergency Stairwell, Floor 2 Trigger & Floor 3 Serv
     expect(f3Door!.getIsOpen()).toBe(true);
 
     // Kfir walks from Floor 3 landing straight through opened door into Floor 3 Service Corridor
+    expect(WORLD_ANCHORS.emergencyStair.giant.floor).toBe(3);
+    expect(WORLD_ANCHORS.emergencyStair.giant.position.y).toBeCloseTo(FLOOR3_Y, 4);
     const player = new PlayerController(
       WORLD_ANCHORS.emergencyStair.landing3.position.clone(),
       collision,

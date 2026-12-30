@@ -6,7 +6,7 @@ import { IKEA_COLORS } from '../src/config/constants';
 import { AssetManager } from '../src/core/AssetManager';
 
 describe('KfirModel', () => {
-  it('uses non-overlapping hair geometry with no coplanar faces against the head or other hair pieces', () => {
+  it('keeps hair faces off the head planes so the hairline cannot z-fight', () => {
     const assets = new AssetManager();
     const palette = createPalette(assets);
     const rig = createKfirModel(palette);
@@ -30,29 +30,42 @@ describe('KfirModel', () => {
 
     expect(boxes.length).toBeGreaterThanOrEqual(8);
 
-    // Ensure no two hair boxes have strictly overlapping 3D interior volumes
-    const eps = 1e-4;
+    const sharesCoplanarFace = (
+      a: { min: THREE.Vector3; max: THREE.Vector3 },
+      b: { min: THREE.Vector3; max: THREE.Vector3 },
+    ): boolean => {
+      const eps = 0.0015;
+      const axes: Array<'x' | 'y' | 'z'> = ['x', 'y', 'z'];
+      for (const axis of axes) {
+        const others = axes.filter((candidate) => candidate !== axis);
+        for (const aFace of [a.min[axis], a.max[axis]]) {
+          for (const bFace of [b.min[axis], b.max[axis]]) {
+            if (Math.abs(aFace - bFace) > eps) continue;
+            const overlaps = others.every(
+              (other) => Math.min(a.max[other], b.max[other]) - Math.max(a.min[other], b.min[other]) > eps,
+            );
+            if (overlaps) return true;
+          }
+        }
+      }
+      return false;
+    };
+
     for (let i = 0; i < boxes.length; i++) {
       for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i];
-        const b = boxes[j];
-        const overlapX = Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x);
-        const overlapY = Math.min(a.max.y, b.max.y) - Math.max(a.min.y, b.min.y);
-        const overlapZ = Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z);
-        const intersects = overlapX > eps && overlapY > eps && overlapZ > eps;
-        expect(intersects, `${a.name} overlaps ${b.name}`).toBe(false);
+        expect(sharesCoplanarFace(boxes[i], boxes[j]), `${boxes[i].name} coplanar with ${boxes[j].name}`).toBe(false);
       }
     }
 
-    // Ensure hair does not penetrate the head box [-0.17, 0.17] x [0.06, 0.42] x [-0.16, 0.16]
-    const headMin = new THREE.Vector3(-0.17, 0.06, -0.16);
-    const headMax = new THREE.Vector3(0.17, 0.42, 0.16);
+    const head = {
+      min: new THREE.Vector3(-0.17, 0.06, -0.16),
+      max: new THREE.Vector3(0.17, 0.42, 0.16),
+    };
+    const top = boxes.find((box) => box.name === 'hair-top-base')!;
+    expect(top.max.z).toBeGreaterThan(head.max.z + 0.006);
+    expect(top.min.y).toBeLessThan(head.max.y - 0.008);
     for (const hair of boxes) {
-      const overlapX = Math.min(hair.max.x, headMax.x) - Math.max(hair.min.x, headMin.x);
-      const overlapY = Math.min(hair.max.y, headMax.y) - Math.max(hair.min.y, headMin.y);
-      const overlapZ = Math.min(hair.max.z, headMax.z) - Math.max(hair.min.z, headMin.z);
-      const penetratesHead = overlapX > eps && overlapY > eps && overlapZ > eps;
-      expect(penetratesHead, `${hair.name} penetrates head`).toBe(false);
+      expect(sharesCoplanarFace(hair, head), `${hair.name} coplanar with head`).toBe(false);
     }
   });
 

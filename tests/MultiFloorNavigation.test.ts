@@ -11,7 +11,7 @@ import { DialogueManager } from '../src/npcs/DialogueManager';
 import { PlayerController } from '../src/player/PlayerController';
 import { PhoneManager } from '../src/ui/PhoneManager';
 import { CollisionManager, type FloorId } from '../src/world/CollisionManager';
-import { NavGraph } from '../src/world/NavGraph';
+import { createStoreNavGraph, NavGraph } from '../src/world/NavGraph';
 import { resolveFloorRegion, WORLD_ANCHORS } from '../src/world/WorldAnchors';
 
 class MockInteractable implements Interactable {
@@ -232,5 +232,20 @@ describe('Phase 2B.1 Multi-Floor Core Infrastructure', () => {
 
     // Sanity check anchors & regions resolve cleanly
     expect(resolveFloorRegion(WORLD_ANCHORS.controlRoom.computer.position)?.zone).toBe('Control Room');
+  });
+
+  it('keeps the store NavGraph Floor 2 route from the escalators to the living wing north of the atrium', () => {
+    const path = createStoreNavGraph().findPath('f2-esc-up-top', 'f2-living');
+    expect(path.map((node) => node.id)).toContain('f2-west-north-approach');
+    for (let i = 1; i < path.length; i++) {
+      const start = path[i - 1].position;
+      const end = path[i].position;
+      for (let sample = 0; sample <= 100; sample++) {
+        const t = sample / 100;
+        const x = THREE.MathUtils.lerp(start.x, end.x, t);
+        const z = THREE.MathUtils.lerp(start.z, end.z, t);
+        expect(x > 19.8 && x < 30.2 && z > 2 && z < 12.6).toBe(false);
+      }
+    }
   });
 });

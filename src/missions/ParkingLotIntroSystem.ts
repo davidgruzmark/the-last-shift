@@ -55,6 +55,33 @@ const CONFRONT_LINES: DialogueLine[] = [
   },
 ];
 
+const CONFRONT_LINES_OUT_OF_ORDER: DialogueLine[] = [
+  {
+    speaker: 'KFIR',
+    speakerKey: 'speaker.KFIR',
+    text: "Hey, guys—IKEA security. What are you doing hanging around customers' cars here?",
+    textKey: 'm0.confront.1',
+  },
+  {
+    speaker: 'SUSPECT IN BLACK',
+    speakerKey: 'speaker.SUSPECT IN BLACK',
+    text: "Wait—how did you find us so fast?! You didn't even check the control room!",
+    textKey: 'm0.confront.outOfOrder',
+  },
+  {
+    speaker: 'KFIR',
+    speakerKey: 'speaker.KFIR',
+    text: 'Nobody checks four rows of bumpers in matching black jackets. Show me some ID.',
+    textKey: 'm0.confront.3',
+  },
+  {
+    speaker: 'SUSPECT IN BLACK',
+    speakerKey: 'speaker.SUSPECT IN BLACK',
+    text: 'Yeah—catch us if you want one! Split up and run!',
+    textKey: 'm0.confront.4',
+  },
+];
+
 export type SuspectIntroPhase = 'huddle' | 'fleeing' | 'stopped';
 
 interface SuspectActorConfig {
@@ -244,6 +271,19 @@ export class ParkingLotSuspectActor implements Interactable, ShootableTarget {
     return this.position;
   }
 
+  getFacingYaw(): number {
+    return this.facingYaw;
+  }
+
+  faceToward(target: THREE.Vector3): void {
+    const dx = target.x - this.position.x;
+    const dz = target.z - this.position.z;
+    if (Math.hypot(dx, dz) > 0.05) {
+      this.facingYaw = Math.atan2(dx, dz);
+      this.rig.root.rotation.y = this.facingYaw;
+    }
+  }
+
   /** HitscanSystem computes basePos.y = center.y - height * 0.5, so return position.y + height * 0.5. */
   getWorldCenter(): THREE.Vector3 {
     return new THREE.Vector3(this.position.x, this.position.y + this.height * 0.5, this.position.z);
@@ -389,7 +429,13 @@ export class ParkingLotSuspectActor implements Interactable, ShootableTarget {
 
     // Inter-suspect separation so fleeing suspects never overlap or pin each other
     for (const other of options.otherSuspects) {
-      if (other === this || other.isStopped()) continue;
+      if (
+        other === this ||
+        other.isStopped() ||
+        Math.abs(other.position.y - this.position.y) >= 2.0
+      ) {
+        continue;
+      }
       const sx = this.position.x - other.position.x;
       const sz = this.position.z - other.position.z;
       const sDist = Math.hypot(sx, sz);
@@ -572,6 +618,7 @@ export class ParkingLotIntroSystem {
   private fleeGraceTimer = 0;
   private fleeBurstTimer = 0;
   private sessionToken = 0;
+  private lastPlayerPos: THREE.Vector3 | null = null;
 
   constructor(options: {
     missions: MissionManager;
@@ -733,7 +780,38 @@ export class ParkingLotIntroSystem {
   private startQuestionDialogue(): void {
     if (this.dialogue.isActive() || this.phase !== 'huddle') return;
     const token = this.sessionToken;
-    this.dialogue.start(i18n.t('speaker.SUSPECT IN BLACK'), CONFRONT_LINES, () => {
+    const outOfOrder = !this.missions.hasCheckedControlRoomCctv('mission-00');
+    if (outOfOrder) {
+      this.missions.setConfrontedOutOfOrder('mission-00', true);
+    }
+
+    // Register the closest active huddle suspect so the dialogue camera frames
+    // the actual thief in the parking lot rather than any unrelated store NPC.
+    let speakerSuspect = this.suspects[0];
+    if (this.lastPlayerPos) {
+      let bestDistSq = Infinity;
+      for (const s of this.suspects) {
+        const dSq = s.getWorldPosition().distanceToSquared(this.lastPlayerPos);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          speakerSuspect = s;
+        }
+      }
+      for (const s of this.suspects) {
+        s.faceToward(this.lastPlayerPos);
+      }
+    }
+    const suspectPos = speakerSuspect.getWorldPosition().clone();
+    const suspectYaw = speakerSuspect.getFacingYaw();
+    const localizedSpeaker = i18n.t('speaker.SUSPECT IN BLACK');
+    this.dialogue.registerSpeaker('SUSPECT IN BLACK', suspectPos, suspectYaw, 1.58, false);
+    this.dialogue.registerSpeaker('speaker.SUSPECT IN BLACK', suspectPos, suspectYaw, 1.58, false);
+    if (localizedSpeaker) {
+      this.dialogue.registerSpeaker(localizedSpeaker, suspectPos, suspectYaw, 1.58, false);
+    }
+
+    const lines = outOfOrder ? CONFRONT_LINES_OUT_OF_ORDER : CONFRONT_LINES;
+    this.dialogue.start(localizedSpeaker, lines, () => {
       if (token !== this.sessionToken) return;
       if (this.missions.getActiveMission()?.id !== 'mission-00') return;
       const objId = this.missions.getActiveObjective()?.id;
@@ -750,6 +828,7 @@ export class ParkingLotIntroSystem {
     this.fleeGraceTimer = fromInteraction ? 0.5 : 0;
     this.fleeBurstTimer = 1.0;
     sfx.playSecurityAlert();
+    sfx.playRadio();
   }
 
   handleScriptEvent(eventId: string): void {
@@ -826,6 +905,13 @@ export class ParkingLotIntroSystem {
   }
 
   update(dt: number, playerPos?: THREE.Vector3): void {
+    if (playerPos) {
+      if (!this.lastPlayerPos) {
+        this.lastPlayerPos = playerPos.clone();
+      } else {
+        this.lastPlayerPos.copy(playerPos);
+      }
+    }
     const activeMission = this.missions.getActiveMission();
     const isM0Active =
       activeMission?.id === 'mission-00' && this.missions.getStatus() === 'active';

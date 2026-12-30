@@ -12,6 +12,7 @@ export class SteakUI {
   private readonly steak: SteakMiniGame;
   private readonly unsubscribers: Array<() => void> = [];
   private latestSnapshot: SteakSnapshot;
+  private cinematicActive = false;
 
   constructor(
     hudRoot: HTMLElement,
@@ -31,6 +32,10 @@ export class SteakUI {
         this.latestSnapshot = snap;
         this.render();
       }),
+      eventBus.on('cinematic:stateChanged', ({ active, mode }) => {
+        this.cinematicActive = active && mode === 'steak_eating';
+        this.render();
+      }),
       i18n.onChange(() => {
         this.render();
       }),
@@ -47,8 +52,9 @@ export class SteakUI {
 
   private render(): void {
     const s = this.latestSnapshot;
-    this.container.classList.toggle('hidden', !s.visible);
-    if (!s.visible) return;
+    const shouldShow = s.visible && !this.cinematicActive;
+    this.container.classList.toggle('hidden', !shouldShow);
+    if (!shouldShow) return;
 
     const pct = Math.min(100, Math.max(0, ((s.temperatureC - 44) / (82 - 44)) * 100));
     const donenessLabel = i18n.t(`steak.doneness.${s.doneness}`);

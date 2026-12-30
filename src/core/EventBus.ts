@@ -1,21 +1,27 @@
 import type { GraphicsQuality } from '../config/graphicsPresets';
 import type { SteakSnapshot } from '../minigames/SteakMiniGame';
 
-export type PlayerAnimState = 'idle' | 'walk' | 'run' | 'sprint' | 'jump';
+export type PlayerAnimState = 'idle' | 'walk' | 'run' | 'sprint' | 'jump' | 'sit' | 'eat';
 
 export interface GameEvents {
   'player:stateChanged': { state: PlayerAnimState; grounded: boolean };
   'graphics:changed': { quality: GraphicsQuality };
-  'timeOfDay:changed': { mode: 'day' | 'night' };
+  'timeOfDay:changed': { mode: 'day' | 'night'; manual?: boolean };
   'debug:toggled': { visible: boolean };
   'pointerlock:changed': { locked: boolean };
   'input:interact': Record<string, never>;
   'input:phone': Record<string, never>;
+  'input:phoneAnswer': Record<string, never>;
+  'input:phoneDecline': Record<string, never>;
   'input:collection': Record<string, never>;
   'input:settings': Record<string, never>;
   'input:slowmo': Record<string, never>;
   'input:headlights': Record<string, never>;
   'input:cancel': Record<string, never>;
+  'input:map': Record<string, never>;
+  'input:inventory': Record<string, never>;
+  'input:pause': Record<string, never>;
+  'achievement:unlocked': { id: string; title: string; description: string };
   'input:weaponToggle': Record<string, never>;
   'input:aimToggle': Record<string, never>;
   'input:reload': Record<string, never>;
@@ -25,6 +31,7 @@ export interface GameEvents {
   'input:steakKey': { code: string };
   'aimMode:changed': { mode: 'toggle' | 'hold' };
   'save:reset': Record<string, never>;
+  'audio:changed': { musicVolume: number; sfxVolume: number; musicMuted: boolean; sfxMuted: boolean };
   'steak:stateChanged': SteakSnapshot;
   'weapon:stateChanged': {
     drawn: boolean;
@@ -74,6 +81,20 @@ export interface GameEvents {
     index: number;
     total: number;
   };
+  'dialogue:progress': {
+    progress: number;
+    remainingSec: number;
+    durationSec: number;
+  };
+  'cinematic:stateChanged': {
+    active: boolean;
+    mode?: string;
+  };
+  'cinematic:fadeChanged': {
+    opacity: number;
+    durationSec: number;
+    phase: 'idle' | 'fading_in' | 'holding' | 'fading_out';
+  };
   'collectible:collected': {
     id: string;
     name: string;
@@ -94,7 +115,7 @@ export interface GameEvents {
     objectiveTitle: string;
     progressText: string;
     money: number;
-    status: 'idle' | 'active' | 'completed_screen' | 'campaign_complete';
+    status: 'idle' | 'active' | 'completed_screen' | 'campaign_complete' | 'ending';
     completedMissions: string[];
     testingMode: boolean;
     testingActivityId: string | null;
@@ -121,6 +142,11 @@ export interface GameEvents {
     isCampaignEnd: boolean;
   };
   'mission:scriptEvent': { eventId: string };
+  'restroom:stallEntered': Record<string, never>;
+  'restroom:stallClosed': Record<string, never>;
+  'restroom:stallExited': Record<string, never>;
+  'restroom:autoWashHands': Record<string, never>;
+  'restroom:postExitFresheningComplete': Record<string, never>;
 }
 
 type Listener<T> = (payload: T) => void;

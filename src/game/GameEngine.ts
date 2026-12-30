@@ -14,8 +14,10 @@ import {
 } from '../config/constants';
 import { GRAPHICS_PRESETS, type GraphicsQuality } from '../config/graphicsPresets';
 import { AssetManager } from '../core/AssetManager';
-import { sfx } from '../audio/SoundEffects';
+import { music, type MusicMood } from '../audio/MusicSystem';
+import { sfx, type FootstepSurface } from '../audio/SoundEffects';
 import { bindContextAwareNpcDialogues } from '../config/worldInteractions';
+import { AchievementManager } from '../core/AchievementManager';
 import { EventBus, type GameEvents } from '../core/EventBus';
 import { InputManager, type InputState } from '../core/InputManager';
 import { SaveManager } from '../core/SaveManager';
@@ -23,8 +25,14 @@ import { i18n } from '../i18n/LocalizationManager';
 import type { ComputerInteraction } from '../interaction/ComputerInteraction';
 import type { DoorInteraction } from '../interaction/DoorInteraction';
 import { InteractionManager } from '../interaction/InteractionManager';
-import { DialogueManager } from '../npcs/DialogueManager';
+import {
+  DEFAULT_DIALOGUE_CLEARANCE_RADIUS,
+  DialogueManager,
+  type DialogueClearanceZone,
+} from '../npcs/DialogueManager';
+import { CinematicController, isKfirSpeaker } from './CinematicController';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
+import { HomeSweetHomeEnding } from '../missions/HomeSweetHomeEnding';
 import { BreachIntruderSystem } from '../missions/BreachIntruderSystem';
 import {
   CAMPAIGN_MISSIONS,
@@ -46,19 +54,34 @@ import { CollectionUI } from '../ui/CollectionUI';
 import { FootballUI } from '../ui/FootballUI';
 import { SteakUI } from '../ui/SteakUI';
 import { InteractionUI } from '../ui/InteractionUI';
+import { EndingUI } from '../ui/EndingUI';
 import { MissionUI } from '../ui/MissionUI';
 import { OnboardingUI } from '../ui/OnboardingUI';
 import { PhoneManager, type PhoneSnapshot } from '../ui/PhoneManager';
 import { PrototypeHUD } from '../ui/PrototypeHUD';
 import { SettingsUI } from '../ui/SettingsUI';
+import { AchievementToastUI } from '../ui/AchievementToastUI';
+import { MainMenuUI } from '../ui/MainMenuUI';
+import { MinimapUI, type MinimapSnapshot } from '../ui/MinimapUI';
+import { MissionsPanelUI } from '../ui/MissionsPanelUI';
+import { PauseMenuUI } from '../ui/PauseMenuUI';
+import { TouchControlsUI } from '../ui/TouchControlsUI';
+import { WorldMapUI } from '../ui/WorldMapUI';
 import { DynamicPropSystem } from '../vehicles/DynamicPropSystem';
 import { VehicleManager } from '../vehicles/VehicleManager';
 import { HitscanSystem } from '../weapons/HitscanSystem';
 import { WeaponController } from '../weapons/WeaponController';
 import { WeaponHUD } from '../weapons/WeaponHUD';
 import { WeaponModel } from '../weapons/WeaponModel';
-import { CollisionManager } from '../world/CollisionManager';
+import { CollisionManager, type FloorId } from '../world/CollisionManager';
 import { EmergencyStairFloor2Trigger } from '../world/EmergencyStairFloor2Trigger';
+import {
+  setupRestroomInteractions,
+  type RestroomEasterEgg,
+  RESTROOM_CLEANER_POS,
+  RESTROOM_CLEANER_YAW,
+} from '../world/RestroomBuilder';
+import { RoadTrafficSystem } from '../world/RoadTrafficSystem';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import { WorldManager } from '../world/WorldManager';
 import { WorldProgressionManager } from '../world/WorldProgressionManager';
@@ -74,12 +97,19 @@ const IDLE_INPUT: InputState = {
   lookDeltaY: 0,
 };
 
+const AUTOSTART_KEY = 'kfir_last_shift_autostart';
+const MENU_CAMERA_POS = new THREE.Vector3(14.8, 5.6, 44.2);
+const MENU_CAMERA_LOOK = new THREE.Vector3(23.4, 2.2, 24.6);
+const MENU_KFIR_POS = new THREE.Vector3(24.6, 0, 31.8);
+const MENU_KFIR_YAW = Math.PI;
+
 /**
  * Coordinates the Three.js renderer, scene, fixed-timestep gameplay loop,
  * camera, player, world, Phase 3 interactions, and HUD.
  */
 export class GameEngine {
   private readonly container: HTMLElement;
+  private readonly hudRoot: HTMLElement;
   private readonly eventBus = new EventBus<GameEvents>();
   private readonly state: GameState = createInitialGameState();
   private readonly assets = new AssetManager();
@@ -96,8 +126,20 @@ export class GameEngine {
   private readonly interactionUI: InteractionUI;
   private readonly missionUI: MissionUI;
   private readonly onboardingUI: OnboardingUI;
+  private readonly endingUI: EndingUI;
+  private readonly homeEnding: HomeSweetHomeEnding;
+  readonly cinematicController: CinematicController;
+  private readonly roadTraffic: RoadTrafficSystem;
   private readonly collectionUI: CollectionUI;
   private readonly settingsUI: SettingsUI;
+  private readonly achievements: AchievementManager;
+  private readonly achievementToast: AchievementToastUI;
+  private readonly mainMenu: MainMenuUI;
+  private readonly pauseMenu: PauseMenuUI;
+  private readonly minimap: MinimapUI;
+  private readonly worldMap: WorldMapUI;
+  private readonly missionsPanel: MissionsPanelUI;
+  private readonly touchControls: TouchControlsUI;
   private readonly footballUI: FootballUI;
   private readonly footballMiniGame: FootballMiniGame;
   private readonly steakUI: SteakUI;
@@ -109,6 +151,7 @@ export class GameEngine {
   private readonly timeScale: TimeScaleController;
   private readonly worldProgression = new WorldProgressionManager();
   private readonly stairFloor2Trigger = new EmergencyStairFloor2Trigger();
+  private readonly restroomEasterEgg: RestroomEasterEgg;
   private readonly worldManager: WorldManager;
   private readonly interactions: InteractionManager;
   private readonly dialogue: DialogueManager;
@@ -133,6 +176,7 @@ export class GameEngine {
   private readonly hitscan: HitscanSystem;
   private readonly weaponHUD: WeaponHUD;
   private readonly sunLight: THREE.DirectionalLight;
+  private readonly hemiLight: THREE.HemisphereLight | null;
 
   private rafId = 0;
   private lastTime = 0;
@@ -141,6 +185,21 @@ export class GameEngine {
   private fpsTimer = 0;
   private disposed = false;
   private isQaSession = false;
+  private sessionActive = false;
+  private menuSuspended = false;
+  private pauseReturn = false;
+  private menuReturnPose: {
+    playerPosition: THREE.Vector3;
+    playerFacingYaw: number;
+    vehicleId: string | null;
+    vehiclePosition: THREE.Vector3 | null;
+    vehicleYaw: number | null;
+  } | null = null;
+  private lastDrivePos: THREE.Vector3 | null = null;
+  private footstepPhaseLast = 0;
+  private lastAudioZone = '';
+  private lastHandbrake = false;
+  private menuClock = 0;
   private controlRoomUnlockedOutsideTimer = 0;
   private lastDialogueKeyAdvanceMs = 0;
   private lastCompletionModalOpenMs = 0;
@@ -157,6 +216,7 @@ export class GameEngine {
   private lastSteakRosemary = false;
   private lastSteakPhase: string = 'idle';
   private lastPhoneUnread = 0;
+  private wasStallOccupied = false;
   private preTestWorldSnapshot: {
     playerPosition: THREE.Vector3;
     playerFacingYaw: number;
@@ -171,6 +231,7 @@ export class GameEngine {
 
   constructor(container: HTMLElement, hudRoot: HTMLElement) {
     this.container = container;
+    this.hudRoot = hudRoot;
     i18n.setEventBus(this.eventBus);
 
     const preset = GRAPHICS_PRESETS[this.state.graphicsQuality];
@@ -199,8 +260,16 @@ export class GameEngine {
       this.collision,
       this.surveillance.getWallFeedTextures(),
     );
+    this.worldManager.dayNight.resetShift();
     this.scene.add(this.worldManager.root);
+    this.roadTraffic = new RoadTrafficSystem(this.worldManager.palette, this.collision);
+    this.scene.add(this.roadTraffic.group);
     this.sunLight = this.worldManager.sunLight;
+    this.hemiLight =
+      this.worldManager.root.children.find(
+        (child): child is THREE.HemisphereLight =>
+          (child as THREE.HemisphereLight).isHemisphereLight === true,
+      ) ?? null;
 
     const handles = this.worldManager.populateInteractions(
       this.interactions,
@@ -233,6 +302,14 @@ export class GameEngine {
     this.computer = handles.computer;
     this.controlRoomDoor = handles.doors[0];
     this.npcs = handles.npcs;
+    const stallDoor = this.worldManager.root.getObjectByName('restroom-usable-stall-door') as THREE.Group | undefined;
+    this.restroomEasterEgg = setupRestroomInteractions(
+      this.interactions,
+      this.dialogue,
+      this.eventBus,
+      this.collision,
+      stallDoor,
+    );
     this.staffingSystem = new ControlRoomStaffingSystem({
       guards: handles.staffGuards,
       staffDoor: handles.staffDoor,
@@ -300,6 +377,7 @@ export class GameEngine {
       this.interactions,
       this.collision,
       () => this.persistCampaignState(),
+      this.dialogue,
     );
     this.parkingIntroSystem = new ParkingLotIntroSystem({
       missions: this.missionManager,
@@ -416,6 +494,117 @@ export class GameEngine {
     );
     this.missionUI = new MissionUI(hudRoot, this.eventBus, this.missionManager);
     this.onboardingUI = new OnboardingUI(hudRoot, () => this.handleClockIn());
+    this.endingUI = new EndingUI(hudRoot, this.eventBus);
+    this.homeEnding = new HomeSweetHomeEnding({
+      worldRoot: this.worldManager.root,
+      kfirRig: this.kfirRig,
+      dialogue: this.dialogue,
+      phone: this.phone,
+      endingUI: this.endingUI,
+      onFinished: () => {
+        this.missionManager.finishHomeEnding();
+        this.playerController.facingYaw = 0;
+        this.thirdPersonCamera.snapBehind(0);
+      },
+      fadeToBlack: (durationSec) => {
+        this.cinematicController.triggerFadeToBlack(durationSec);
+      },
+      fadeFromBlack: (durationSec) => {
+        this.cinematicController.triggerFadeFromBlack(durationSec, 0.05);
+      },
+    });
+    this.cinematicController = new CinematicController({
+      thirdPersonCamera: this.thirdPersonCamera,
+      playerController: this.playerController,
+      playerAnimation: this.playerAnimation,
+      dialogue: this.dialogue,
+      collision: this.collision,
+      eventBus: this.eventBus,
+      scene: this.scene,
+      kfirRig: this.kfirRig,
+    });
+    for (const npc of this.npcs) {
+      const eyeH = npc.getEyeHeight();
+      const seated = npc.isSeated();
+      this.cinematicController.registerSpeaker(
+        npc.getNpcName(),
+        npc.getWorldPosition(),
+        npc.getFacingYaw(),
+        eyeH,
+        seated,
+      );
+      this.cinematicController.registerSpeaker(
+        npc.id,
+        npc.getWorldPosition(),
+        npc.getFacingYaw(),
+        eyeH,
+        seated,
+      );
+      const localized = npc.getLocalizedName();
+      if (localized && localized !== npc.getNpcName()) {
+        this.cinematicController.registerSpeaker(
+          localized,
+          npc.getWorldPosition(),
+          npc.getFacingYaw(),
+          eyeH,
+          seated,
+        );
+      }
+    }
+    this.cinematicController.registerSpeaker('RUSSIAN CLEANER', RESTROOM_CLEANER_POS, RESTROOM_CLEANER_YAW, 1.55);
+    this.cinematicController.registerSpeaker('CLEANER', RESTROOM_CLEANER_POS, RESTROOM_CLEANER_YAW, 1.55);
+    this.cinematicController.registerSpeaker('מנקה', RESTROOM_CLEANER_POS, RESTROOM_CLEANER_YAW, 1.55);
+
+    const chairDefs: Array<{
+      id: string;
+      position: THREE.Vector3;
+      floor: FloorId;
+      facingYaw: number;
+    }> = [
+      {
+        id: 'chair-f2-restaurant-1',
+        position: new THREE.Vector3(34.0, 5.8, -7.52),
+        floor: 2,
+        facingYaw: Math.PI,
+      },
+      {
+        id: 'chair-f2-staff-lunch',
+        position: new THREE.Vector3(33.4, 5.8, -1.35),
+        floor: 2,
+        facingYaw: Math.PI / 2,
+      },
+      {
+        id: 'chair-f3-break-1',
+        position: new THREE.Vector3(38.3, 11.4, 19.1),
+        floor: 3,
+        facingYaw: Math.PI / 2,
+      },
+      {
+        id: 'chair-f3-break-2',
+        position: new THREE.Vector3(40.7, 11.4, 19.1),
+        floor: 3,
+        facingYaw: -Math.PI / 2,
+      },
+    ];
+
+    for (const def of chairDefs) {
+      this.interactions.register({
+        id: def.id,
+        type: 'interact',
+        radius: 2.2,
+        floor: def.floor,
+        getWorldPosition: () => def.position.clone(),
+        getPromptText: () => i18n.t('prompt.sitChair'),
+        canInteract: () =>
+          !this.playerController.isSeated() &&
+          !this.dialogue.isActive() &&
+          !this.cinematicController.isCutsceneActive() &&
+          !this.vehicleManager.isInVehicle(),
+        onInteract: () => {
+          this.playerController.setSeated(true, def.position, def.facingYaw);
+        },
+      });
+    }
     this.collectionUI = new CollectionUI(
       hudRoot,
       this.perfumeCollection,
@@ -433,6 +622,7 @@ export class GameEngine {
     this.worldManager.setTimeOfDay(this.settingsUI.getTimeOfDay(), true);
     this.weaponController.setAimMode(this.settingsUI.getAimMode());
     this.state.aimMode = this.settingsUI.getAimMode();
+    this.applyAudioSettings(this.settingsUI.getAudioState());
     this.steakMiniGame = new SteakMiniGame(
       this.interactions,
       this.missionManager,
@@ -444,17 +634,52 @@ export class GameEngine {
     this.steakUI = new SteakUI(hudRoot, this.eventBus, this.steakMiniGame);
     this.footballUI = new FootballUI(hudRoot, this.eventBus, this.footballMiniGame);
     this.weaponHUD = new WeaponHUD(hudRoot, this.eventBus);
+    this.achievements = new AchievementManager(this.eventBus);
+    this.achievementToast = new AchievementToastUI(hudRoot, this.eventBus);
+    this.minimap = new MinimapUI(hudRoot);
+    this.worldMap = new WorldMapUI(hudRoot, () => this.closeMapPanel());
+    this.missionsPanel = new MissionsPanelUI(hudRoot, this.missionManager, () => this.closeMissionsPanel());
+    this.touchControls = new TouchControlsUI(hudRoot, this.input);
+    this.mainMenu = new MainMenuUI(hudRoot, {
+      onNewGame: () => this.startNewGame(),
+      onContinue: () => this.continueFromMenu(),
+      onMissions: () => this.openMissionsPanel(),
+      onCollection: () => this.openInventory(),
+      onSettings: () => {
+        this.suspendMenuForOverlay();
+        this.settingsUI.openModal();
+        this.syncOverlayState();
+      },
+    });
+    this.pauseMenu = new PauseMenuUI(hudRoot, {
+      onResume: () => this.closePauseMenu(),
+      onMissions: () => this.openMissionsPanel(),
+      onInventory: () => this.openInventory(),
+      onMap: () => this.openMapPanel(),
+      onSettings: () => {
+        this.pauseReturn = true;
+        this.pauseMenu.hide();
+        this.settingsUI.openModal();
+        this.syncOverlayState();
+      },
+      onMainMenu: () => this.returnToMainMenu(),
+    });
     this.applyGraphicsQuality(this.state.graphicsQuality);
 
     this.bindEvents();
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('pagehide', this.handlePageHide);
+    window.addEventListener('pointerdown', this.handleAudioUnlock);
+    window.addEventListener('click', this.handleAudioUnlock);
+    window.addEventListener('keydown', this.handleAudioUnlock);
+    window.addEventListener('touchstart', this.handleAudioUnlock);
 
     // Initial sync so first frame renders properly
     this.syncVisuals(0);
   }
 
   private resolveShiftClockText(missionId: string | null): string {
-    if (this.missionManager.getStatus() === 'campaign_complete') return '14:30';
+    if (this.missionManager.getStatus() === 'campaign_complete') return '15:00';
     switch (missionId) {
       case 'mission-00':
         return '08:05';
@@ -466,17 +691,22 @@ export class GameEngine {
         return '12:15';
       case 'mission-07':
         return '13:10';
+      case 'mission-09':
+        return '14:30';
       default:
         return '08:05';
     }
   }
 
   private handleClockIn(): void {
+    this.handleAudioUnlock();
     sfx.playShiftClockIn();
     if (this.pendingFreshStartBriefing) {
       this.pendingFreshStartBriefing = false;
+      this.sessionActive = true;
       this.missionManager.startCampaign(0);
       this.phone.deliverFriendsMilestone('shift-start');
+      this.persistCampaignState();
     }
     this.syncOverlayState();
     this.updateContextualTutorialHint();
@@ -512,6 +742,7 @@ export class GameEngine {
     this.isQaSession = Boolean(
       qaMode || Number.isInteger(qaMissionRaw) || Number.isInteger(qaCampaignRaw),
     );
+    this.achievements.setPersistenceEnabled(!this.isQaSession);
 
     const resolveQaIndex = (): number => {
       if (Number.isInteger(qaCampaignRaw) && qaCampaignRaw >= 1 && qaCampaignRaw <= CAMPAIGN_MISSIONS.length) {
@@ -525,7 +756,7 @@ export class GameEngine {
         const idx = CAMPAIGN_MISSIONS.findIndex((m) => m.id === 'mission-07');
         return idx >= 0 ? idx : 0;
       }
-      if (Number.isInteger(qaMissionRaw) && qaMissionRaw >= 0 && qaMissionRaw <= 8) {
+      if (Number.isInteger(qaMissionRaw) && qaMissionRaw >= 0 && qaMissionRaw <= 9) {
         const targetId = `mission-0${qaMissionRaw}`;
         const idx = CAMPAIGN_MISSIONS.findIndex((m) => m.id === targetId);
         if (idx >= 0) return idx;
@@ -534,39 +765,51 @@ export class GameEngine {
     };
     const startIdx = resolveQaIndex();
 
+    const autoStart =
+      typeof sessionStorage !== 'undefined' && sessionStorage.getItem(AUTOSTART_KEY) === '1';
+    if (autoStart) {
+      sessionStorage.removeItem(AUTOSTART_KEY);
+    }
+
     if (this.isQaSession) {
+      this.sessionActive = true;
       if (qaMissionRaw === 1 || qaMissionRaw === 2) {
         this.missionManager.startCampaign(0);
         this.launchTestMissionById(`mission-0${qaMissionRaw}`);
       } else {
         this.missionManager.startCampaign(startIdx, startObjIdx);
+        if (this.missionManager.getActiveMission()?.id === 'mission-09') {
+          const m9Spawn = MISSION_TEST_CATALOG.find((e) => e.id === 'mission-09')?.spawn;
+          if (m9Spawn) {
+            this.playerController.position.copy(m9Spawn.position);
+            this.playerController.facingYaw = m9Spawn.facingYaw;
+          }
+        }
       }
       this.phone.deliverFriendsMilestone('shift-start');
+    } else if (autoStart) {
+      // Fresh shift from Main Menu NEW GAME: show diegetic Shift Punch-Card before starting Mission 1.
+      this.sessionActive = true;
+      this.pendingFreshStartBriefing = true;
+      this.state.shiftClockText = '08:05';
+      this.onboardingUI.show({
+        isSavedShift: false,
+        missionOrdinal: 1,
+        missionTitle: null,
+        shiftClockText: '08:05',
+      });
     } else {
+      this.sessionActive = false;
       const saved = this.saveManager.load();
       if (saved && this.missionManager.restoreSaveState(saved)) {
         this.parkingIntroSystem.restoreStoppedIds(saved.m0StoppedSuspects ?? []);
         this.breachSystem.restoreNeutralizedIds(saved.m8NeutralizedIntruders ?? []);
-        this.phone.deliverFriendsMilestone('shift-start');
         const snap = this.missionManager.getSnapshot();
         this.state.shiftClockText = this.resolveShiftClockText(snap.missionId);
-        this.onboardingUI.show({
-          isSavedShift: true,
-          missionOrdinal: snap.campaignOrdinal,
-          missionTitle: snap.title,
-          shiftClockText: this.state.shiftClockText,
-        });
-      } else {
-        this.pendingFreshStartBriefing = true;
-        this.state.shiftClockText = '08:05';
-        this.onboardingUI.show({
-          isSavedShift: false,
-          missionOrdinal: 1,
-          missionTitle: null,
-          shiftClockText: '08:05',
-        });
       }
-      this.syncOverlayState();
+      this.mainMenu.show(Boolean(saved));
+      this.stageMenuKfir();
+      this.worldManager.setTimeOfDay('night', true);
     }
     if (qaKey) {
       this.collectibles.grantRewardItem('keycard-spare', i18n.t('item.keycard-spare'));
@@ -601,12 +844,29 @@ export class GameEngine {
       this.playerController.facingYaw = Math.PI;
     }
     this.parkingIntroSystem.update(0.016, this.playerController.position);
-    if (qaM6 || qaStair || qaMor || qaDavid || qaLior || qaSteak || qaF3 || qaCar) {
+    if (
+      qaM6 ||
+      qaStair ||
+      qaMor ||
+      qaDavid ||
+      qaLior ||
+      qaSteak ||
+      qaF3 ||
+      qaCar ||
+      this.missionManager.getActiveMission()?.id === 'mission-09'
+    ) {
       this.playerController.update(0.016, IDLE_INPUT, this.thirdPersonCamera.getYaw());
       this.thirdPersonCamera.update(10, this.playerController.position, IDLE_INPUT);
       this.syncVisuals(0);
     }
     this.updateContextualTutorialHint();
+    if (this.sessionActive) {
+      this.phone.deliverFriendsMilestone('shift-start');
+    }
+    if (this.sessionActive && this.missionManager.getStatus() === 'ending') {
+      this.beginHomeSweetHomeEnding();
+    }
+    this.syncOverlayState();
     this.syncVisuals(0);
   }
 
@@ -624,6 +884,11 @@ export class GameEngine {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('pagehide', this.handlePageHide);
+    window.removeEventListener('pointerdown', this.handleAudioUnlock);
+    window.removeEventListener('click', this.handleAudioUnlock);
+    window.removeEventListener('keydown', this.handleAudioUnlock);
+    window.removeEventListener('touchstart', this.handleAudioUnlock);
     this.input.dispose();
     this.surveillance.dispose();
     this.weaponHUD.dispose();
@@ -635,6 +900,13 @@ export class GameEngine {
     this.missionUI.dispose();
     this.interactionUI.dispose();
     this.hud.dispose();
+    this.achievementToast.dispose();
+    this.mainMenu.dispose();
+    this.pauseMenu.dispose();
+    this.minimap.dispose();
+    this.worldMap.dispose();
+    this.missionsPanel.dispose();
+    this.touchControls.dispose();
     this.assets.dispose();
     this.eventBus.clear();
     this.renderer.dispose();
@@ -645,14 +917,19 @@ export class GameEngine {
       this.setGraphicsQuality(quality);
     });
 
-    this.eventBus.on('timeOfDay:changed', ({ mode }) => {
-      this.worldManager.setTimeOfDay(mode);
+    this.eventBus.on('timeOfDay:changed', ({ mode, manual }) => {
+      this.worldManager.setTimeOfDay(mode, false, manual ?? false);
     });
 
     this.eventBus.on('aimMode:changed', ({ mode }) => {
       this.state.aimMode = mode;
       this.weaponController.setAimMode(mode);
       this.input.setLaptopAimActive(this.weaponController.isAiming());
+    });
+
+    this.eventBus.on('audio:changed', (state) => {
+      this.applyAudioSettings(state);
+      this.handleAudioUnlock();
     });
 
     this.eventBus.on('save:reset', () => {
@@ -666,6 +943,7 @@ export class GameEngine {
       this.onboardingUI.hide();
       this.beerCollection.setPersistenceEnabled(true);
       this.stairFloor2Trigger.setPersistenceEnabled(true);
+      this.cinematicController.stopAll();
       this.dialogue.close();
       this.computer.close();
       this.phone.closePhone();
@@ -756,6 +1034,7 @@ export class GameEngine {
 
     this.eventBus.on('collection:changed', () => {
       this.syncCollectionProgress();
+      this.evaluateAchievements();
     });
 
     this.eventBus.on('slowmo:changed', ({ unlocked, active, remainingSec, cooldownSec, notice }) => {
@@ -775,7 +1054,7 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:slowmo', () => {
-      if (this.state.activeOverlay === 'none' && !this.dialogue.isActive()) {
+      if (this.state.activeOverlay === 'none' && !this.isGameplayShortcutBlocked()) {
         this.timeScale.tryActivate();
       }
     });
@@ -796,6 +1075,24 @@ export class GameEngine {
     this.eventBus.on('mission:scriptEvent', ({ eventId }) => {
       this.missionProps.handleScriptEvent(eventId);
       this.parkingIntroSystem.handleScriptEvent(eventId);
+      if (eventId === 'm7_wolt_bag_cutscene') {
+        this.cinematicController.startLunchDiscoveryCutscene(
+          {
+            position: WORLD_ANCHORS.floor3.woltOrder.position,
+            facingYaw: 0,
+          },
+          () => {
+            if (this.missionManager.getActiveObjective()?.id === 'm7-check-wolt') {
+              this.missionManager.completeCurrentObjective();
+            }
+          },
+        );
+      }
+      if (eventId === 'm9_start_ending') {
+        if (!this.sessionActive) return;
+        this.cinematicController.triggerFadeFromBlack(0.45, 0.1);
+        this.beginHomeSweetHomeEnding();
+      }
     });
 
     this.eventBus.on('mission:stateChanged', (snap) => {
@@ -819,6 +1116,7 @@ export class GameEngine {
       this.objectiveMarker.setTarget(this.missionManager.getCurrentMarkerPosition());
       this.syncOverlayState();
       this.updateContextualTutorialHint();
+      this.evaluateAchievements();
     });
 
     this.eventBus.on('mission:notification', ({ kind }) => {
@@ -839,6 +1137,18 @@ export class GameEngine {
     this.eventBus.on('dialogue:changed', ({ active, index, speaker }) => {
       if (active && index === 0) {
         this.lastDialogueKeyAdvanceMs = performance.now();
+        this.playerController.velocity.set(0, 0, 0);
+        this.playerController.setScriptedHorizontalSpeed(0);
+        if (!this.playerController.isSeated()) {
+          this.playerController.animState = 'idle';
+        }
+        const clearance = this.getActiveDialogueClearance();
+        if (clearance) {
+          this.customerAI.clearBystandersFromDialogue(clearance);
+          for (const npc of this.npcs) {
+            npc.clearFromDialogueZone(clearance);
+          }
+        }
       }
       if (active && !this.onboardingUI.isOpen()) {
         const upper = speaker.toUpperCase();
@@ -854,6 +1164,7 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:confirm', () => {
+      if (this.phone.getActiveCall()) return;
       if (this.onboardingUI.isOpen()) {
         this.onboardingUI.confirmClockIn();
         return;
@@ -887,6 +1198,14 @@ export class GameEngine {
         this.missionManager.continueAfterCompletion();
         return;
       }
+      if (this.restroomEasterEgg.getStallState() === 'occupied') {
+        this.restroomEasterEgg.requestExit();
+        return;
+      }
+      if (this.cinematicController.isCutsceneActive()) {
+        this.cinematicController.skipOrAdvance();
+        return;
+      }
       if (this.dialogue.isActive()) {
         const now = performance.now();
         if (now - this.lastDialogueKeyAdvanceMs < 180) return;
@@ -900,22 +1219,28 @@ export class GameEngine {
         } else if (this.footballMiniGame.isMatchEnded()) {
           this.footballMiniGame.restartMatch();
         } else if (this.footballMiniGame.isMatchActive()) {
-          this.footballMiniGame.kick(
-            this.playerController.position,
-            this.thirdPersonCamera.getGazeRay().direction,
-          );
-          this.thirdPersonCamera.addImpulse(0.045, 0);
-          sfx.playImpactThud();
+          if (
+            this.footballMiniGame.kick(
+              this.playerController.position,
+              this.thirdPersonCamera.getGazeRay().direction,
+            )
+          ) {
+            this.thirdPersonCamera.addImpulse(0.045, 0);
+            sfx.playBallKick();
+          }
         } else if (
           this.footballMiniGame.canFreeplayKick(this.playerController.position) &&
           this.interactions.getActiveTarget()?.id !== 'm6-start-match'
         ) {
-          this.footballMiniGame.kick(
-            this.playerController.position,
-            this.thirdPersonCamera.getGazeRay().direction,
-          );
-          this.thirdPersonCamera.addImpulse(0.045, 0);
-          sfx.playImpactThud();
+          if (
+            this.footballMiniGame.kick(
+              this.playerController.position,
+              this.thirdPersonCamera.getGazeRay().direction,
+            )
+          ) {
+            this.thirdPersonCamera.addImpulse(0.045, 0);
+            sfx.playBallKick();
+          }
         } else {
           this.interactions.interact();
         }
@@ -986,6 +1311,13 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:steakKey', ({ code }) => {
+      if (
+        code === 'Space' &&
+        this.restroomEasterEgg.getStallState() === 'occupied'
+      ) {
+        this.restroomEasterEgg.requestExit();
+        return;
+      }
       if (!this.steakMiniGame.isActive()) return;
       if (code === 'Digit2') {
         this.steakMiniGame.addGarlic();
@@ -1061,20 +1393,28 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:phone', () => {
-      if (this.onboardingUI.isOpen() || this.dialogue.isActive() || this.computer.isOpen()) return;
+      if (this.onboardingUI.isOpen() || this.isGameplayShortcutBlocked()) return;
       this.collectionUI.close();
       this.settingsUI.close();
       this.phone.toggle();
       sfx.playUiTick();
     });
 
+    this.eventBus.on('input:phoneAnswer', () => {
+      const call = this.phone.getActiveCall();
+      if (!call) return;
+      if (call.status === 'ringing') this.phone.answerCall();
+      else this.phone.endCall();
+    });
+
+    this.eventBus.on('input:phoneDecline', () => {
+      if (this.phone.getActiveCall()?.status === 'ringing') {
+        this.phone.declineCall();
+      }
+    });
+
     this.eventBus.on('input:collection', () => {
-      if (
-        this.onboardingUI.isOpen() ||
-        this.dialogue.isActive() ||
-        this.computer.isOpen() ||
-        this.missionManager.getStatus() === 'completed_screen'
-      ) {
+      if (this.onboardingUI.isOpen() || this.isGameplayShortcutBlocked()) {
         return;
       }
       this.phone.closePhone();
@@ -1084,12 +1424,7 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:settings', () => {
-      if (
-        this.onboardingUI.isOpen() ||
-        this.dialogue.isActive() ||
-        this.computer.isOpen() ||
-        this.missionManager.getStatus() === 'completed_screen'
-      ) {
+      if (this.onboardingUI.isOpen() || this.isGameplayShortcutBlocked()) {
         return;
       }
       this.phone.closePhone();
@@ -1101,6 +1436,31 @@ export class GameEngine {
     this.eventBus.on('input:cancel', () => {
       if (this.onboardingUI.isOpen()) {
         this.onboardingUI.confirmClockIn();
+        return;
+      }
+      if (this.restroomEasterEgg.getStallState() === 'occupied') {
+        this.restroomEasterEgg.requestExit();
+        return;
+      }
+      if (this.restroomEasterEgg.isStallCameraActive() || this.restroomEasterEgg.isPostExitSequenceActive()) {
+        if (this.dialogue.isActive()) {
+          this.dialogue.close();
+        }
+        return;
+      }
+      if (this.cinematicController.isCutsceneActive()) {
+        this.cinematicController.skipOrAdvance();
+        return;
+      }
+      if (this.homeEnding.isActive()) {
+        if (
+          this.homeEnding.isHoldingTheEnd() &&
+          this.missionManager.getStatus() === 'campaign_complete'
+        ) {
+          this.homeEnding.dismiss();
+          this.returnToMainMenu();
+        }
+        return;
       } else if (this.steakMiniGame.isActive()) {
         this.steakMiniGame.leave();
       } else if (this.dialogue.isActive()) {
@@ -1111,14 +1471,62 @@ export class GameEngine {
         this.settingsUI.close();
       } else if (this.collectionUI.isOpen()) {
         this.collectionUI.close();
+      } else if (this.worldMap.isOpen()) {
+        this.closeMapPanel();
+      } else if (this.missionsPanel.isOpen()) {
+        this.closeMissionsPanel();
       } else if (this.phone.isOpen()) {
         this.phone.closePhone();
       } else if (this.state.debugVisible) {
         this.state.debugVisible = false;
-      } else if (this.state.activeOverlay === 'none') {
+      } else if (this.pauseMenu.isVisible()) {
+        this.closePauseMenu();
+      } else if (this.sessionActive && !this.mainMenu.isVisible()) {
         sfx.playUiTick();
-        this.settingsUI.openModal();
+        this.openPauseMenu();
       }
+    });
+
+    this.eventBus.on('input:pause', () => {
+      if (
+        !this.sessionActive ||
+        this.mainMenu.isVisible() ||
+        this.onboardingUI.isOpen() ||
+        this.isGameplayShortcutBlocked()
+      ) {
+        return;
+      }
+      if (this.pauseMenu.isVisible()) this.closePauseMenu();
+      else this.openPauseMenu();
+    });
+
+    this.eventBus.on('input:map', () => {
+      if (
+        !this.sessionActive ||
+        this.mainMenu.isVisible() ||
+        this.onboardingUI.isOpen() ||
+        this.isGameplayShortcutBlocked()
+      ) {
+        return;
+      }
+      if (this.worldMap.isOpen()) this.closeMapPanel();
+      else this.openMapPanel();
+    });
+
+    this.eventBus.on('input:inventory', () => {
+      if (!this.sessionActive || this.onboardingUI.isOpen() || this.isGameplayShortcutBlocked()) {
+        return;
+      }
+      if (this.collectionUI.isOpen()) {
+        this.collectionUI.close();
+        this.syncOverlayState();
+        return;
+      }
+      this.openInventory();
+    });
+
+    this.eventBus.on('football:stateChanged', (snap) => {
+      this.achievements.noteFootballGoals(snap.kfirScore);
     });
 
     this.eventBus.on('steak:stateChanged', (snap) => {
@@ -1140,8 +1548,36 @@ export class GameEngine {
       this.lastSteakGarlic = snap.hasGarlic;
       this.lastSteakRosemary = snap.hasRosemary;
       this.lastSteakPhase = snap.phase;
+      this.achievements.noteSteakResult(snap.won, snap.reasonKey);
+      if (snap.won && !this.cinematicController.isCutsceneActive()) {
+        this.cinematicController.startSteakEatingCutscene(undefined, () => {
+          if (this.steakMiniGame.isActive()) {
+            this.steakMiniGame.leave();
+          }
+          this.syncOverlayState();
+        });
+      } else if (!snap.visible && !this.cinematicController.isCutsceneActive()) {
+        this.thirdPersonCamera.beginSmoothReturn(undefined, 0.55);
+      }
       this.syncOverlayState();
     });
+
+    this.eventBus.on('cinematic:stateChanged', () => {
+      this.syncOverlayState();
+    });
+
+    this.eventBus.on('restroom:autoWashHands', () => {
+      if (!this.restroomEasterEgg.isPlayerMoving()) {
+        this.playerController.facingYaw = Math.PI;
+        this.playerController.velocity.set(0, 0, 0);
+        sfx.playWaterWash();
+      }
+      this.syncOverlayState();
+    });
+
+    this.eventBus.on('restroom:stallEntered', () => this.syncOverlayState());
+    this.eventBus.on('restroom:stallExited', () => this.syncOverlayState());
+    this.eventBus.on('restroom:postExitFresheningComplete', () => this.syncOverlayState());
 
     this.eventBus.on('dialogue:changed', ({ active }) => {
       if (active && this.computer.isOpen()) {
@@ -1167,6 +1603,68 @@ export class GameEngine {
     this.eventBus.on('phone:callChanged', () => this.syncOverlayState());
   }
 
+  private isGameplayShortcutBlocked(): boolean {
+    return (
+      this.dialogue.isActive() ||
+      this.computer.isOpen() ||
+      this.cinematicController.isCutsceneActive() ||
+      this.steakMiniGame.isActive() ||
+      this.restroomEasterEgg.isStallCameraActive() ||
+      this.restroomEasterEgg.isPostExitSequenceActive() ||
+      this.homeEnding.isActive() ||
+      this.missionManager.getStatus() === 'completed_screen'
+    );
+  }
+
+  private getActiveDialogueClearance(): DialogueClearanceZone | null {
+    if (!this.dialogue.isActive()) return null;
+    const state = this.dialogue.getState();
+    const playerFloor = this.playerController.getFloorState().committedFloor;
+    const playerPos = this.playerController.position.clone();
+    const centers: THREE.Vector3[] = [playerPos];
+
+    const targetKey = state.npcName.trim().toUpperCase();
+    let activeSpeakerId: string | undefined;
+    let activeSpeakerName: string | undefined;
+
+    if (targetKey) {
+      const matchedNpc = this.npcs.find(
+        (npc) =>
+          npc.getNpcName().toUpperCase() === targetKey ||
+          npc.id.toUpperCase() === targetKey ||
+          npc.getLocalizedName().toUpperCase() === targetKey,
+      );
+      if (matchedNpc) {
+        activeSpeakerId = matchedNpc.id;
+        activeSpeakerName = matchedNpc.getNpcName();
+        if (matchedNpc.floor === playerFloor) {
+          centers.push(matchedNpc.getWorldPosition().clone());
+        }
+      } else {
+        const speakerTarget = this.dialogue.getSpeakerTarget(state.npcName);
+        if (
+          speakerTarget &&
+          Math.abs(speakerTarget.position.y - playerPos.y) < 1.8 &&
+          Math.hypot(
+            speakerTarget.position.x - playerPos.x,
+            speakerTarget.position.z - playerPos.z,
+          ) < 10
+        ) {
+          activeSpeakerName = state.npcName;
+          centers.push(speakerTarget.position.clone());
+        }
+      }
+    }
+
+    return {
+      floor: playerFloor,
+      centers,
+      radius: DEFAULT_DIALOGUE_CLEARANCE_RADIUS,
+      activeSpeakerId,
+      activeSpeakerName,
+    };
+  }
+
   private syncCollectionProgress(): void {
     const pProgress = this.perfumeCollection.getProgress();
     this.state.perfumesCollected = pProgress.collected;
@@ -1188,28 +1686,54 @@ export class GameEngine {
   }
 
   private syncOverlayState(): void {
+    this.restoreMenuIfNeeded();
+    this.restorePauseIfNeeded();
     const onboardingOpen = this.onboardingUI.isOpen();
     this.state.onboardingActive = onboardingOpen;
     if (typeof document !== 'undefined') {
       document.body?.classList?.toggle('onboarding-active', onboardingOpen);
     }
-    const nextOverlay = onboardingOpen
-      ? 'onboarding'
-      : this.missionManager.getStatus() === 'completed_screen'
-        ? 'mission_complete'
-        : this.steakMiniGame.isActive()
-          ? 'steak'
-          : this.dialogue.isActive()
-            ? 'dialogue'
-            : this.computer.isOpen()
-              ? 'computer'
-              : this.settingsUI.isOpen()
-                ? 'settings'
-                : this.collectionUI.isOpen()
-                  ? 'collection'
-                  : this.phone.isOpen()
-                    ? 'phone'
-                    : 'none';
+    const endingActive = this.homeEnding.isActive() || this.missionManager.getStatus() === 'ending';
+    this.phone.setUiSuppressed(endingActive);
+    const nextOverlay =
+      endingActive
+        ? 'ending'
+        : this.mainMenu.isVisible()
+          ? this.settingsUI.isOpen()
+            ? 'settings'
+            : this.collectionUI.isOpen()
+              ? 'collection'
+              : this.missionsPanel.isOpen()
+                ? 'missions'
+                : 'menu'
+          : onboardingOpen
+            ? 'onboarding'
+            : this.settingsUI.isOpen()
+              ? 'settings'
+              : this.collectionUI.isOpen()
+                ? 'collection'
+                : this.worldMap.isOpen()
+                  ? 'map'
+                  : this.missionsPanel.isOpen()
+                    ? 'missions'
+                    : this.pauseMenu.isVisible()
+                      ? 'pause'
+                      : this.missionManager.getStatus() === 'completed_screen'
+                        ? 'mission_complete'
+                        : this.cinematicController.isCutsceneActive()
+                          ? 'cutscene'
+                          : this.steakMiniGame.isActive()
+                            ? 'steak'
+                            : this.dialogue.isActive()
+                              ? 'dialogue'
+                              : this.restroomEasterEgg.isStallCameraActive() ||
+                                  this.restroomEasterEgg.isPostExitSequenceActive()
+                                ? 'cutscene'
+                                : this.computer.isOpen()
+                                  ? 'computer'
+                                  : this.phone.isOpen()
+                                    ? 'phone'
+                                    : 'none';
 
     if (nextOverlay !== this.state.activeOverlay) {
       this.state.activeOverlay = nextOverlay;
@@ -1219,6 +1743,24 @@ export class GameEngine {
       }
       this.updateContextualTutorialHint();
     }
+
+    const playHudVisible =
+      this.sessionActive &&
+      nextOverlay !== 'ending' &&
+      nextOverlay !== 'menu' &&
+      nextOverlay !== 'pause';
+    this.hud.setPlayHudVisible(playHudVisible || nextOverlay === 'pause');
+    this.missionUI.setHudVisible(this.sessionActive && nextOverlay !== 'ending' && nextOverlay !== 'menu');
+    this.minimap.setVisible(this.sessionActive && nextOverlay === 'none');
+    this.touchControls.setVisible(
+      this.sessionActive && nextOverlay === 'none' && this.touchControls.isVisible()
+        ? true
+        : this.sessionActive && nextOverlay === 'none' && this.shouldShowTouchControls(),
+    );
+    this.touchControls.setInVehicle(this.vehicleManager.isInVehicle());
+    this.hudRoot.classList.toggle('cinematic-ending', nextOverlay === 'ending');
+    this.hudRoot.classList.toggle('menu-open', nextOverlay === 'menu' || this.mainMenu.isVisible());
+    this.hudRoot.classList.toggle('touch-active', this.touchControls.isVisible());
   }
 
   private applyGraphicsQuality(quality: GraphicsQuality): void {
@@ -1253,14 +1795,17 @@ export class GameEngine {
       this.fpsTimer = 0;
     }
 
-    const controlsActive = this.state.activeOverlay === 'none';
+    const controlsActive = this.sessionActive && this.state.activeOverlay === 'none';
+    const worldFrozen = this.isWorldFrozen();
     if (controlsActive) {
       this.timeScale.update(rawDt);
     }
-    const worldScale = this.timeScale.getWorldScale();
-    const playerScale = this.timeScale.getPlayerScale();
+    const worldScale = worldFrozen ? 0 : this.timeScale.getWorldScale();
+    const playerScale = worldFrozen ? 0 : this.timeScale.getPlayerScale();
 
-    this.accumulator += rawDt;
+    if (!worldFrozen) {
+      this.accumulator += rawDt;
+    }
     let firstStep = true;
     while (this.accumulator >= PHYSICS_STEP) {
       const footControlActive =
@@ -1279,8 +1824,19 @@ export class GameEngine {
       this.missionProps.update(worldDt, this.playerController.position);
       this.breachSystem.update(worldDt, this.playerController.position);
       this.parkingIntroSystem.update(worldDt, this.playerController.position);
+      this.roadTraffic.update(
+        worldDt,
+        this.vehicleManager.getActiveVehicle()?.position ?? this.playerController.position,
+        this.worldManager.dayNight.getNightFactor(),
+      );
       this.staffingSystem.update(worldDt);
       this.worldManager.update(worldDt);
+      if (this.sessionActive && !this.mainMenu.isVisible()) {
+        const completedCount = this.missionManager.getSnapshot().completedMissions.length;
+        if (this.worldManager.dayNight.checkShiftAutoTransition(worldDt, completedCount)) {
+          this.eventBus.emit('timeOfDay:changed', { mode: 'night', manual: false });
+        }
+      }
       this.footballMiniGame.update(
         worldDt,
         this.playerController.position,
@@ -1303,68 +1859,123 @@ export class GameEngine {
       this.hitscan.update(worldDt);
       this.input.setLaptopAimActive(this.weaponController.isAiming());
 
-      if (this.vehicleManager.isInVehicle()) {
-        this.vehicleManager.updateDriving(playerDt, inputState, controlsActive);
-        const activeCar = this.vehicleManager.getActiveVehicle();
-        if (activeCar) {
-          this.thirdPersonCamera.updateDriving(
-            playerDt,
-            activeCar.position,
-            activeCar.yaw,
-            activeCar.getSpeed(),
-            inputState,
-          );
-        } else {
-          this.thirdPersonCamera.update(
-            PHYSICS_STEP,
-            this.playerController.position,
-            inputState,
-          );
-        }
+      if (this.cinematicController.isCutsceneActive()) {
+        this.cinematicController.update(worldDt);
       } else {
-        this.weaponController.setAiming(controlsActive && Boolean(inputState.aiming));
-        this.weaponController.setKeyAimHeld(controlsActive && Boolean(inputState.keyAimHeld));
-        const isAiming = this.weaponController.isAiming();
-        this.input.setLaptopAimActive(isAiming);
-        const aimFaceYaw =
-          isAiming || this.weaponController.getState() === 'firing'
-            ? this.thirdPersonCamera.getYaw() + Math.PI
-            : undefined;
-        this.vehicleManager.updateIdle(worldDt);
-        if (this.steakMiniGame.isActive()) {
-          this.thirdPersonCamera.focusStation(rawDt, this.steakMiniGame.getStationPosition());
+        // Keep fade-to-black curtain running smoothly even after a cutscene ends
+        if (!this.dialogue.isActive() && this.cinematicController.isFadeActive()) {
+          this.cinematicController.updateFade(worldDt);
+        }
+        if (this.homeEnding.isActive()) {
+          this.homeEnding.update(worldDt);
+          this.playerAnimation.update(worldDt, 'idle', 0, {
+            drawn: false,
+            aiming: false,
+            reloading: false,
+            recoil: 0,
+            pitch: 0,
+          });
+          this.homeEnding.applyHeldPoses();
+          const pose = this.homeEnding.getCameraPose();
+          this.thirdPersonCamera.applyCinematic(pose.position, pose.lookAt);
+        } else if (!this.sessionActive || this.mainMenu.isVisible()) {
+          this.applyMenuCamera();
+        } else if (this.vehicleManager.isInVehicle()) {
+          this.vehicleManager.updateDriving(playerDt, inputState, controlsActive);
+          const activeCar = this.vehicleManager.getActiveVehicle();
+          if (activeCar) {
+            this.thirdPersonCamera.updateDriving(
+              playerDt,
+              activeCar.position,
+              activeCar.yaw,
+              activeCar.getSpeed(),
+              inputState,
+            );
+          } else {
+            this.thirdPersonCamera.update(
+              PHYSICS_STEP,
+              this.playerController.position,
+              inputState,
+            );
+          }
         } else {
-          const isSprinting = this.playerController.animState === 'sprint';
-          this.thirdPersonCamera.update(
-            PHYSICS_STEP,
-            this.playerController.position,
-            inputState,
-            isAiming,
-            isSprinting,
-          );
-          if (
-            controlsActive &&
-            (Math.abs(inputState.moveX) > 0.05 || Math.abs(inputState.moveZ) > 0.05)
-          ) {
-            this.tutorialMoved = true;
+          this.weaponController.setAiming(controlsActive && Boolean(inputState.aiming));
+          this.weaponController.setKeyAimHeld(controlsActive && Boolean(inputState.keyAimHeld));
+          const isAiming = this.weaponController.isAiming();
+          this.input.setLaptopAimActive(isAiming);
+          const aimFaceYaw =
+            isAiming || this.weaponController.getState() === 'firing'
+              ? this.thirdPersonCamera.getYaw() + Math.PI
+              : undefined;
+          this.vehicleManager.updateIdle(worldDt);
+          if (this.steakMiniGame.isActive()) {
+            this.thirdPersonCamera.focusStation(rawDt, this.steakMiniGame.getStationPosition());
+          } else if (this.restroomEasterEgg.isStallCameraActive()) {
+            if (this.restroomEasterEgg.isStallCameraReturning()) {
+              this.thirdPersonCamera.smoothToFollow(
+                playerDt,
+                this.playerController.position,
+                IDLE_INPUT,
+              );
+            } else {
+              const pose = this.restroomEasterEgg.getStallCameraPose();
+              this.thirdPersonCamera.smoothCinematic(playerDt, pose.position, pose.lookAt);
+            }
+            this.playerController.velocity.set(0, 0, 0);
+            this.playerController.facingYaw = this.restroomEasterEgg.getPlayerFacingYaw();
+            this.playerController.animState = this.restroomEasterEgg.isPlayerMoving() ? 'walk' : 'idle';
+          } else if (this.restroomEasterEgg.isPostExitSequenceActive()) {
+            this.playerController.velocity.set(0, 0, 0);
+            this.playerController.facingYaw = this.restroomEasterEgg.getPlayerFacingYaw();
+            this.playerController.animState = this.restroomEasterEgg.isPlayerMoving() ? 'walk' : 'idle';
+            if (this.restroomEasterEgg.isPostExitDialoguePhase() && this.dialogue.isActive()) {
+              const curLine = this.dialogue.getCurrentLine();
+              if (curLine && isKfirSpeaker(curLine.speaker, curLine.speakerKey)) {
+                const pose = this.restroomEasterEgg.getPostExitCameraPose();
+                this.thirdPersonCamera.smoothCinematic(playerDt, pose.position, pose.lookAt);
+                this.dialogue.update(worldDt);
+              } else {
+                this.cinematicController.update(worldDt);
+              }
+            } else {
+              const pose = this.restroomEasterEgg.getPostExitCameraPose();
+              this.thirdPersonCamera.smoothCinematic(playerDt, pose.position, pose.lookAt);
+            }
+          } else if (this.dialogue.isActive()) {
+            this.cinematicController.update(worldDt);
+          } else {
+            const isSprinting = this.playerController.animState === 'sprint';
+            this.thirdPersonCamera.update(
+              PHYSICS_STEP,
+              this.playerController.position,
+              inputState,
+              isAiming,
+              isSprinting,
+            );
+            if (
+              controlsActive &&
+              (Math.abs(inputState.moveX) > 0.05 || Math.abs(inputState.moveZ) > 0.05)
+            ) {
+              this.tutorialMoved = true;
+            }
+            if (
+              controlsActive &&
+              (Math.abs(inputState.lookDeltaX) > 2 || Math.abs(inputState.lookDeltaY) > 2)
+            ) {
+              this.tutorialLooked = true;
+            }
+            this.playerController.update(
+              playerDt,
+              inputState,
+              this.thirdPersonCamera.getYaw(),
+              aimFaceYaw,
+            );
+            if (!this.wasGrounded && this.playerController.grounded) {
+              this.thirdPersonCamera.addImpulse(0.025, -0.008);
+              sfx.playJumpLand();
+            }
+            this.wasGrounded = this.playerController.grounded;
           }
-          if (
-            controlsActive &&
-            (Math.abs(inputState.lookDeltaX) > 2 || Math.abs(inputState.lookDeltaY) > 2)
-          ) {
-            this.tutorialLooked = true;
-          }
-          this.playerController.update(
-            playerDt,
-            inputState,
-            this.thirdPersonCamera.getYaw(),
-            aimFaceYaw,
-          );
-          if (!this.wasGrounded && this.playerController.grounded) {
-            this.thirdPersonCamera.addImpulse(0.025, -0.008);
-            sfx.playJumpLand();
-          }
-          this.wasGrounded = this.playerController.grounded;
         }
       }
 
@@ -1412,11 +2023,18 @@ export class GameEngine {
       : this.playerController.getFloorState();
     const onFootInteractActive = controlsActive && !this.vehicleManager.isInVehicle();
 
+    const npcDt = worldFrozen ? 0 : rawDt * worldScale;
+    const dialogueClearance = this.getActiveDialogueClearance();
+    for (const npc of this.npcs) {
+      npc.update(npcDt, this.playerController.position, this.npcs, dialogueClearance);
+    }
+
     this.customerAI.update(
-      rawDt * worldScale,
+      npcDt,
       focusPos,
       playerFloor?.committedFloor ?? 1,
       this.npcs,
+      dialogueClearance,
     );
 
     this.interactions.update(
@@ -1434,6 +2052,42 @@ export class GameEngine {
         this.dialogue,
         controlsActive && !this.dialogue.isActive(),
       );
+      const prevStallCamera =
+        this.restroomEasterEgg.isStallCameraActive() ||
+        this.restroomEasterEgg.isPostExitSequenceActive();
+      this.restroomEasterEgg.update(
+        this.playerController.position,
+        playerFloor?.committedFloor ?? 1,
+        rawDt,
+      );
+      const nextStallCamera =
+        this.restroomEasterEgg.isStallCameraActive() ||
+        this.restroomEasterEgg.isPostExitSequenceActive();
+      if (prevStallCamera !== nextStallCamera) {
+        this.syncOverlayState();
+      }
+      const isStallOccupied = this.restroomEasterEgg.getStallState() === 'occupied';
+      if (isStallOccupied) {
+        this.eventBus.emit('interaction:promptChanged', {
+          prompt: i18n.getLanguage() === 'he'
+            ? '[E] צא מהתא'
+            : '[E] Exit stall',
+          targetId: 'restroom-usable-stall-door',
+        });
+      } else if (this.wasStallOccupied) {
+        this.eventBus.emit('interaction:promptChanged', {
+          prompt: null,
+          targetId: null,
+        });
+      }
+      this.wasStallOccupied = isStallOccupied;
+      if (this.restroomEasterEgg.isStallCameraActive()) {
+        this.playerController.facingYaw = this.restroomEasterEgg.getPlayerFacingYaw();
+        this.playerController.animState = this.restroomEasterEgg.isPlayerMoving() ? 'walk' : 'idle';
+        this.playerController.setScriptedHorizontalSpeed(
+          this.restroomEasterEgg.getPlayerMotionSpeed(),
+        );
+      }
     }
     if (
       controlsActive &&
@@ -1457,9 +2111,19 @@ export class GameEngine {
         }
       }
     }
-    this.missionManager.update(rawDt * worldScale, focusPos, playerFloor);
-    this.phone.update(rawDt);
-    this.objectiveMarker.setTarget(this.missionManager.getCurrentMarkerPosition());
+    if (this.vehicleManager.getActiveVehicle()?.id === 'car-kfir') {
+      this.missionManager.notifyVehicleEntered('car-kfir');
+    }
+    this.missionManager.update(worldFrozen ? 0 : rawDt * worldScale, focusPos, playerFloor);
+    this.phone.update(worldFrozen || this.homeEnding.isActive() ? 0 : rawDt);
+    const hideWorldMarker =
+      this.cinematicController.isCutsceneActive() ||
+      this.restroomEasterEgg.isStallCameraActive() ||
+      this.restroomEasterEgg.isPostExitSequenceActive() ||
+      this.dialogue.isActive();
+    this.objectiveMarker.setTarget(
+      hideWorldMarker ? null : this.missionManager.getCurrentMarkerPosition(),
+    );
     this.objectiveMarker.update(rawDt);
     this.missionUI.updateNavigation(
       this.state.activeOverlay !== 'none'
@@ -1472,17 +2136,22 @@ export class GameEngine {
             distanceMeters: 0,
             verticalHint: 'same',
           }
-        : this.objectiveMarker.computeScreenNav(
-            this.thirdPersonCamera.camera,
-            focusPos,
-            this.container.clientWidth,
-            this.container.clientHeight,
+        : this.clampTouchNavigation(
+            this.objectiveMarker.computeScreenNav(
+              this.thirdPersonCamera.camera,
+              focusPos,
+              this.container.clientWidth,
+              this.container.clientHeight,
+            ),
           ),
     );
 
     this.updateContextualTutorialHint();
-    this.syncVisuals(rawDt * playerScale);
-    this.worldManager.updateAtmosphere(rawDt, this.state.currentZone, this.scene);
+    this.syncVisuals(worldFrozen ? 0 : rawDt * playerScale);
+    this.worldManager.updateAtmosphere(worldFrozen ? 0 : rawDt, this.state.currentZone, this.scene);
+
+    const cctvLights = this.hemiLight ? { hemi: this.hemiLight, sun: this.sunLight } : undefined;
+    const isNight = this.worldManager.getTimeOfDay() === 'night';
 
     if (this.computer.isOpen()) {
       const canvases = this.interactionUI.getSurveillanceCanvases();
@@ -1494,6 +2163,8 @@ export class GameEngine {
         this.computer.getActiveCamera(),
         canvases.main,
         canvases.thumbs,
+        cctvLights,
+        isNight,
       );
       this.interactionUI.updateSurveillanceClock();
     } else {
@@ -1506,6 +2177,8 @@ export class GameEngine {
         0,
         canvases.main,
         canvases.thumbs,
+        cctvLights,
+        isNight,
       );
       this.surveillance.updateWallMonitors(
         rawDt,
@@ -1513,8 +2186,14 @@ export class GameEngine {
         this.scene,
         this.state.currentZone === 'Control Room',
         false,
+        cctvLights,
+        isNight,
       );
     }
+
+    this.updateMusicMood();
+    music.update();
+    this.updateGameplayAudio();
 
     this.renderer.render(this.scene, this.thirdPersonCamera.camera);
   };
@@ -1522,7 +2201,9 @@ export class GameEngine {
   private syncVisuals(dt: number): void {
     const activeCar = this.vehicleManager.getActiveVehicle();
     const inCar = this.vehicleManager.isInVehicle();
-    if (!inCar) {
+    if (this.homeEnding.isActive()) {
+      // Cinematic ending owns Kfir's pose until THE END.
+    } else if (!inCar) {
       this.kfirRig.root.position.copy(this.playerController.position);
       this.kfirRig.root.rotation.y = this.playerController.facingYaw;
 
@@ -1564,6 +2245,11 @@ export class GameEngine {
     this.state.cameraDistance = this.thirdPersonCamera.getCurrentDistance();
 
     this.hud.update(this.state);
+    const mapSnap = this.buildMinimapSnapshot();
+    this.minimap.update(mapSnap);
+    this.worldMap.update(mapSnap);
+    this.trackDriveDistance();
+    this.evaluateAchievements();
   }
 
   private capturePreTestWorldSnapshotIfNeeded(): void {
@@ -1581,9 +2267,11 @@ export class GameEngine {
     };
     this.beerCollection.setPersistenceEnabled(false);
     this.stairFloor2Trigger.setPersistenceEnabled(false);
+    this.achievements.setPersistenceEnabled(false);
   }
 
   private resetWorldForMissionTransition(spawnPos: THREE.Vector3, spawnYaw: number): void {
+    this.cinematicController.stopAll();
     this.dialogue.close();
     this.computer.close();
     this.phone.closePhone();
@@ -1706,10 +2394,12 @@ export class GameEngine {
     this.preTestWorldSnapshot = null;
     this.beerCollection.setPersistenceEnabled(true);
     this.stairFloor2Trigger.setPersistenceEnabled(true);
+    this.achievements.setPersistenceEnabled(!this.isQaSession);
 
     const fallbackPos = snap?.playerPosition ?? WORLD_ANCHORS.controlRoom.spawn.position;
     const fallbackYaw = snap?.playerFacingYaw ?? WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI;
 
+    this.cinematicController.stopAll();
     this.dialogue.close();
     this.computer.close();
     this.phone.closePhone();
@@ -1776,20 +2466,20 @@ export class GameEngine {
       return;
     }
     const objId = this.missionManager.getActiveObjective()?.id;
-
+    const touch = this.touchControls.isVisible();
     if (mission?.id === 'mission-00') {
       if (objId === 'm0-stop-suspects') {
-        this.missionUI.setTutorialHint(i18n.t('m0.tut.encounter'), {
+        this.missionUI.setTutorialHint(i18n.t(touch ? 'm0.tut.encounterTouch' : 'm0.tut.encounter'), {
           stepIndex: 3,
           stepTotal: 3,
         });
       } else if (objId === 'm0-question-suspects' || this.playerController.position.x >= 8.2) {
-        this.missionUI.setTutorialHint(i18n.t('m0.tut.sprint'), {
+        this.missionUI.setTutorialHint(i18n.t(touch ? 'm0.tut.sprintTouch' : 'm0.tut.sprint'), {
           stepIndex: 2,
           stepTotal: 3,
         });
       } else if (objId === 'm0-head-outside') {
-        this.missionUI.setTutorialHint(i18n.t('m0.tut.basics'), {
+        this.missionUI.setTutorialHint(i18n.t(touch ? 'm0.tut.basicsTouch' : 'm0.tut.basics'), {
           stepIndex: 1,
           stepTotal: 3,
           moveDone: this.tutorialMoved,
@@ -1818,15 +2508,511 @@ export class GameEngine {
     this.missionUI.setTutorialHint(null);
   }
 
-  private persistCampaignState(): void {
+  private clampTouchNavigation(nav: {
+    visible: boolean;
+    offScreen: boolean;
+    x: number;
+    y: number;
+    angleRad: number;
+    distanceMeters: number;
+    verticalHint: 'same' | 'up' | 'down';
+  }) {
+    if (!nav.visible || !this.touchControls.isVisible()) return nav;
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    const left = 136;
+    const right = Math.max(left, width - 156);
+    const top = height < 500 ? 100 : 168;
+    const bottom = Math.max(top, height - 176);
+    return {
+      ...nav,
+      x: Math.min(Math.max(nav.x, left), right),
+      y: Math.min(Math.max(nav.y, top), bottom),
+    };
+  }
+
+  private shouldShowTouchControls(): boolean {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+  }
+
+  private buildMinimapSnapshot(): MinimapSnapshot {
+    const car = this.vehicleManager.getActiveVehicle();
+    return {
+      player: (car?.position ?? this.playerController.position).clone(),
+      yaw: car ? car.yaw : this.playerController.facingYaw,
+      objective: this.missionManager.getCurrentMarkerPosition(),
+    };
+  }
+
+  private trackDriveDistance(): void {
+    const car = this.vehicleManager.getActiveVehicle();
+    if (!car || !this.vehicleManager.isInVehicle() || !this.sessionActive) {
+      this.lastDrivePos = null;
+      return;
+    }
+    if (this.isQaSession || this.missionManager.isTestingMode()) {
+      this.lastDrivePos = car.position.clone();
+      return;
+    }
+    if (this.lastDrivePos) {
+      const delta = car.position.distanceTo(this.lastDrivePos);
+      if (delta < 8) this.achievements.noteDriveDistance(delta);
+    }
+    this.lastDrivePos = car.position.clone();
+  }
+
+  private evaluateAchievements(): void {
     if (this.isQaSession || this.missionManager.isTestingMode()) return;
-    this.saveManager.save(
-      this.missionManager.exportSaveState({
+    const completed = this.missionManager.getSnapshot().completedMissions.filter((id) =>
+      CAMPAIGN_MISSIONS.some((m) => m.id === id),
+    );
+    if (completed.length > 0) {
+      this.achievements.noteMissionCompleted(completed[completed.length - 1] ?? '', completed.length);
+    }
+    this.achievements.noteCollections(
+      this.state.watchesCollected,
+      this.state.perfumesCollected,
+      this.state.perfumesTotal,
+    );
+    if (this.homeEnding.isActive() || this.missionManager.getStatus() === 'ending') {
+      this.achievements.noteReachedShiran();
+    }
+    if (this.missionManager.getStatus() === 'campaign_complete') {
+      this.achievements.noteCampaignComplete();
+    }
+  }
+
+  private startNewGame(): void {
+    this.saveManager.clear();
+    this.beerCollection.resetPersisted();
+    this.stairFloor2Trigger.reset(true);
+    try {
+      sessionStorage.setItem(AUTOSTART_KEY, '1');
+    } catch {
+      // Ignore storage errors and fall through to reload.
+    }
+    window.location.reload();
+  }
+
+  private continueFromMenu(): void {
+    this.handleAudioUnlock();
+    if (this.sessionActive) {
+      this.mainMenu.hide();
+      this.missionsPanel.hide();
+      this.collectionUI.close();
+      this.settingsUI.close();
+      this.worldManager.setTimeOfDay(this.settingsUI.getTimeOfDay());
+      this.restoreGameplayPose(this.menuReturnPose);
+      this.menuReturnPose = null;
+      this.syncOverlayState();
+      return;
+    }
+    const saved = this.saveManager.load();
+    this.sessionActive = true;
+    if (saved && this.missionManager.getStatus() === 'idle') {
+      if (this.missionManager.restoreSaveState(saved)) {
+        this.parkingIntroSystem.restoreStoppedIds(saved.m0StoppedSuspects ?? []);
+        this.breachSystem.restoreNeutralizedIds(saved.m8NeutralizedIntruders ?? []);
+      } else {
+        this.missionManager.startCampaign(0);
+      }
+    } else if (!saved && this.missionManager.getStatus() === 'idle') {
+      this.missionManager.startCampaign(0);
+    }
+    this.mainMenu.hide();
+    this.worldManager.setTimeOfDay(this.settingsUI.getTimeOfDay());
+    this.phone.deliverFriendsMilestone('shift-start');
+    if (this.missionManager.getStatus() === 'ending') {
+      this.beginHomeSweetHomeEnding();
+    } else if (!this.restoreSavedPose(saved)) {
+      this.playerController.position.copy(WORLD_ANCHORS.controlRoom.spawn.position);
+      this.playerController.facingYaw = WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI;
+      this.playerController.velocity.set(0, 0, 0);
+      this.thirdPersonCamera.snapBehind(this.playerController.facingYaw);
+    }
+    this.persistCampaignState();
+    this.syncOverlayState();
+    this.updateContextualTutorialHint();
+  }
+
+  private returnToMainMenu(): void {
+    if (this.sessionActive) {
+      this.menuReturnPose = this.captureGameplayPose();
+    }
+    this.persistCampaignState();
+    this.pauseReturn = false;
+    this.pauseMenu.hide();
+    this.worldMap.hide();
+    this.missionsPanel.hide();
+    this.collectionUI.close();
+    this.settingsUI.close();
+    this.phone.closePhone();
+    this.mainMenu.show(this.sessionActive || Boolean(this.saveManager.load()));
+    this.stageMenuKfir();
+    this.worldManager.setTimeOfDay('night');
+    this.syncOverlayState();
+  }
+
+  private openPauseMenu(): void {
+    if (!this.sessionActive || this.homeEnding.isActive()) return;
+    this.pauseReturn = false;
+    this.phone.closePhone();
+    this.collectionUI.close();
+    this.settingsUI.close();
+    this.worldMap.hide();
+    this.missionsPanel.hide();
+    this.pauseMenu.show();
+    this.syncOverlayState();
+  }
+
+  private closePauseMenu(): void {
+    this.pauseReturn = false;
+    this.pauseMenu.hide();
+    this.worldMap.hide();
+    this.missionsPanel.hide();
+    this.syncOverlayState();
+  }
+
+  private openMapPanel(): void {
+    if (this.pauseMenu.isVisible() || this.pauseReturn) this.pauseReturn = true;
+    this.pauseMenu.hide();
+    this.missionsPanel.hide();
+    this.worldMap.show(this.buildMinimapSnapshot());
+    this.syncOverlayState();
+  }
+
+  private closeMapPanel(): void {
+    this.worldMap.hide();
+    this.syncOverlayState();
+  }
+
+  private suspendMenuForOverlay(): void {
+    if (!this.mainMenu.isVisible()) return;
+    this.menuSuspended = true;
+    this.mainMenu.hide();
+  }
+
+  private restoreMenuIfNeeded(): void {
+    if (!this.menuSuspended) return;
+    if (this.settingsUI.isOpen() || this.collectionUI.isOpen() || this.missionsPanel.isOpen()) return;
+    this.menuSuspended = false;
+    this.mainMenu.show(this.sessionActive || Boolean(this.saveManager.load()));
+  }
+
+  private openMissionsPanel(): void {
+    this.suspendMenuForOverlay();
+    if (this.pauseMenu.isVisible() || this.pauseReturn) this.pauseReturn = true;
+    this.pauseMenu.hide();
+    this.worldMap.hide();
+    this.missionsPanel.show();
+    this.syncOverlayState();
+  }
+
+  private closeMissionsPanel(): void {
+    this.missionsPanel.hide();
+    this.syncOverlayState();
+  }
+
+  private openInventory(): void {
+    this.suspendMenuForOverlay();
+    if (this.pauseMenu.isVisible() || this.pauseReturn) this.pauseReturn = true;
+    this.pauseMenu.hide();
+    this.phone.closePhone();
+    this.settingsUI.close();
+    this.collectionUI.openModal();
+    this.syncOverlayState();
+  }
+
+  private restorePauseIfNeeded(): void {
+    if (!this.pauseReturn) return;
+    if (
+      this.settingsUI.isOpen() ||
+      this.collectionUI.isOpen() ||
+      this.worldMap.isOpen() ||
+      this.missionsPanel.isOpen()
+    ) {
+      return;
+    }
+    this.pauseReturn = false;
+    if (this.sessionActive && !this.mainMenu.isVisible() && !this.homeEnding.isActive()) {
+      this.pauseMenu.show();
+    }
+  }
+
+  private isWorldFrozen(): boolean {
+    if (!this.sessionActive) return false;
+    const overlay = this.state.activeOverlay;
+    return (
+      overlay === 'pause' ||
+      overlay === 'map' ||
+      overlay === 'missions' ||
+      ((overlay === 'settings' || overlay === 'collection') && this.pauseReturn)
+    );
+  }
+
+  private beginHomeSweetHomeEnding(): void {
+    if (this.vehicleManager.isInVehicle()) {
+      this.vehicleManager.forceExitToPosition(
+        WORLD_ANCHORS.home.frontDoor.position.clone(),
+        0,
+      );
+    }
+    this.playerController.position.copy(WORLD_ANCHORS.home.frontDoor.position);
+    this.playerController.facingYaw = 0;
+    this.vehicleManager.parkVehicle(
+      'car-kfir',
+      WORLD_ANCHORS.home.parkedCar.position.clone(),
+      WORLD_ANCHORS.home.parkedCar.facingYaw ?? Math.PI / 2,
+    );
+    this.homeEnding.start();
+    this.syncOverlayState();
+  }
+
+  private stageMenuKfir(): void {
+    if (this.vehicleManager.isInVehicle()) {
+      this.vehicleManager.forceExitToPosition(MENU_KFIR_POS, MENU_KFIR_YAW);
+    }
+    this.playerController.position.copy(MENU_KFIR_POS);
+    this.playerController.facingYaw = MENU_KFIR_YAW;
+    this.playerController.velocity.set(0, 0, 0);
+    this.kfirRig.root.position.copy(MENU_KFIR_POS);
+    this.kfirRig.root.rotation.y = MENU_KFIR_YAW;
+    this.kfirRig.hips.position.y = 0.78;
+    this.kfirRig.leftLeg.rotation.x = 0;
+    this.kfirRig.rightLeg.rotation.x = 0;
+    this.kfirRig.leftArm.rotation.x = 0;
+    this.kfirRig.rightArm.rotation.x = 0;
+    this.weaponController.forceHolster();
+  }
+
+  private captureGameplayPose(): {
+    playerPosition: THREE.Vector3;
+    playerFacingYaw: number;
+    vehicleId: string | null;
+    vehiclePosition: THREE.Vector3 | null;
+    vehicleYaw: number | null;
+  } {
+    const vehicle = this.vehicleManager.getActiveVehicle();
+    const driving = this.vehicleManager.isDriving() && vehicle !== null;
+    return {
+      playerPosition: this.playerController.position.clone(),
+      playerFacingYaw: this.playerController.facingYaw,
+      vehicleId: driving ? vehicle.id : null,
+      vehiclePosition: driving ? vehicle.position.clone() : null,
+      vehicleYaw: driving ? vehicle.yaw : null,
+    };
+  }
+
+  private restoreGameplayPose(
+    pose: {
+      playerPosition: THREE.Vector3;
+      playerFacingYaw: number;
+      vehicleId: string | null;
+      vehiclePosition: THREE.Vector3 | null;
+      vehicleYaw: number | null;
+    } | null,
+  ): void {
+    if (!pose) return;
+    if (pose.vehicleId && pose.vehiclePosition && pose.vehicleYaw !== null) {
+      const vehicle = this.vehicleManager.getVehicles().find((entry) => entry.id === pose.vehicleId);
+      vehicle?.teleport(pose.vehiclePosition, pose.vehicleYaw);
+      if (this.vehicleManager.forceEnterDriving(pose.vehicleId)) {
+        this.thirdPersonCamera.snapBehind(pose.vehicleYaw);
+        return;
+      }
+    }
+    if (this.vehicleManager.isInVehicle()) {
+      this.vehicleManager.forceExitToPosition(pose.playerPosition, pose.playerFacingYaw);
+    }
+    this.playerController.position.copy(pose.playerPosition);
+    this.playerController.facingYaw = pose.playerFacingYaw;
+    this.playerController.velocity.set(0, 0, 0);
+    this.kfirRig.root.position.copy(pose.playerPosition);
+    this.kfirRig.root.rotation.y = pose.playerFacingYaw;
+    this.thirdPersonCamera.snapBehind(pose.playerFacingYaw);
+  }
+
+  private restoreSavedPose(saved: ReturnType<SaveManager['load']>): boolean {
+    if (
+      !saved ||
+      saved.playerX === undefined ||
+      saved.playerY === undefined ||
+      saved.playerZ === undefined ||
+      saved.playerFacingYaw === undefined
+    ) {
+      return false;
+    }
+    this.restoreGameplayPose({
+      playerPosition: new THREE.Vector3(saved.playerX, saved.playerY, saved.playerZ),
+      playerFacingYaw: saved.playerFacingYaw,
+      vehicleId: saved.vehicleId ?? null,
+      vehiclePosition:
+        saved.vehicleX !== undefined && saved.vehicleY !== undefined && saved.vehicleZ !== undefined
+          ? new THREE.Vector3(saved.vehicleX, saved.vehicleY, saved.vehicleZ)
+          : null,
+      vehicleYaw: saved.vehicleYaw ?? null,
+    });
+    return true;
+  }
+
+  private applyMenuCamera(): void {
+    this.menuClock += PHYSICS_STEP;
+    const t = this.menuClock;
+    const pos = MENU_CAMERA_POS.clone();
+    pos.x += Math.sin(t * 0.18) * 1.35;
+    pos.y += Math.sin(t * 0.22) * 0.22;
+    pos.z += Math.cos(t * 0.15) * 1.05;
+    const look = MENU_CAMERA_LOOK.clone();
+    look.x += Math.sin(t * 0.12) * 0.55;
+    look.y += Math.sin(t * 0.16) * 0.12;
+    this.thirdPersonCamera.applyCinematic(pos, look);
+    this.kfirRig.root.position.copy(this.playerController.position);
+    this.kfirRig.root.rotation.y = this.playerController.facingYaw;
+    this.playerAnimation.update(PHYSICS_STEP, 'idle', 0, {
+      drawn: false,
+      aiming: false,
+      reloading: false,
+      recoil: 0,
+      pitch: 0,
+    });
+  }
+
+  private updateGameplayAudio(): void {
+    if (!this.sessionActive || this.mainMenu.isVisible() || this.homeEnding.isActive()) {
+      sfx.setEngine(false, 0);
+      sfx.setAmbience('none');
+      sfx.setSizzle(false);
+      this.footstepPhaseLast = this.playerAnimation.getCycleTime();
+      this.lastHandbrake = false;
+      return;
+    }
+
+    const car = this.vehicleManager.getActiveVehicle();
+    if (this.vehicleManager.isInVehicle() && car) {
+      sfx.setEngine(true, car.getSpeed());
+      const handbrake = car.isHandbrakeActive();
+      if (handbrake && !this.lastHandbrake && Math.abs(car.getSpeed()) > 4) {
+        sfx.playTireScreech();
+      }
+      this.lastHandbrake = handbrake;
+    } else {
+      sfx.setEngine(false, 0);
+      this.lastHandbrake = false;
+      const floorState = this.playerController.getFloorState();
+      const onEscalator =
+        floorState.onTransition ||
+        Boolean(floorState.supportingSurfaceId?.includes('escalator'));
+      const canPlayStride =
+        this.playerController.grounded &&
+        !this.playerController.isSeated() &&
+        !onEscalator &&
+        !this.dialogue.isActive() &&
+        !this.cinematicController.isCutsceneActive() &&
+        this.state.activeOverlay === 'none' &&
+        (this.playerController.animState === 'walk' ||
+          this.playerController.animState === 'run' ||
+          this.playerController.animState === 'sprint');
+      const cycleTime = this.playerAnimation.getCycleTime();
+
+      if (canPlayStride) {
+        const previous = this.footstepPhaseLast;
+        let crossedPlant = false;
+        const halfQuarter = Math.PI / 2;
+        const first = Math.floor(previous / halfQuarter) + 1;
+        const last = Math.floor(cycleTime / halfQuarter);
+        for (let boundary = first; boundary <= last; boundary += 1) {
+          if (boundary % 2 === 1) {
+            crossedPlant = true;
+            break;
+          }
+        }
+        if (crossedPlant) {
+          const running =
+            this.playerController.animState === 'run' ||
+            this.playerController.animState === 'sprint';
+          sfx.playFootstep(this.getFootstepSurface(), running);
+        }
+      }
+      this.footstepPhaseLast = cycleTime;
+    }
+
+    const zone = this.state.currentZone;
+    if (zone !== this.lastAudioZone) {
+      this.lastAudioZone = zone;
+      sfx.setAmbience('none');
+    }
+
+    sfx.setSizzle(this.steakMiniGame.isActive());
+  }
+
+  private applyAudioSettings(state: {
+    musicVolume: number;
+    sfxVolume: number;
+    musicMuted: boolean;
+    sfxMuted: boolean;
+  }): void {
+    music.setVolume(state.musicVolume);
+    music.setMuted(state.musicMuted);
+    sfx.setVolume(state.sfxVolume);
+    sfx.setMuted(state.sfxMuted);
+  }
+
+  private updateMusicMood(): void {
+    let mood: MusicMood = 'mission';
+    if (!this.sessionActive || this.mainMenu.isVisible()) mood = 'menu';
+    else if (this.homeEnding.isActive() || this.missionManager.getStatus() === 'ending') mood = 'ending';
+    else if (this.footballMiniGame.isMatchActive() || this.steakMiniGame.isActive()) mood = 'minigame';
+    else if (
+      this.missionManager.getActiveMission()?.id === 'mission-08' ||
+      this.missionManager.getActiveMission()?.id === 'mission-09'
+    ) {
+      mood = 'tension';
+    }
+    music.setMood(mood);
+  }
+
+  private persistCampaignState(): void {
+    if (!this.sessionActive || this.isQaSession || this.missionManager.isTestingMode()) return;
+    const pose =
+      this.mainMenu.isVisible() && this.menuReturnPose
+        ? this.menuReturnPose
+        : this.captureGameplayPose();
+    this.saveManager.save({
+      ...this.missionManager.exportSaveState({
         m0StoppedSuspects: this.parkingIntroSystem.getStoppedIds(),
         m8NeutralizedIntruders: this.breachSystem.getNeutralizedIds(),
       }),
-    );
+      playerX: pose.playerPosition.x,
+      playerY: pose.playerPosition.y,
+      playerZ: pose.playerPosition.z,
+      playerFacingYaw: pose.playerFacingYaw,
+      vehicleId: pose.vehicleId ?? undefined,
+      vehicleX: pose.vehiclePosition?.x,
+      vehicleY: pose.vehiclePosition?.y,
+      vehicleZ: pose.vehiclePosition?.z,
+      vehicleYaw: pose.vehicleYaw ?? undefined,
+    });
   }
+
+  private handlePageHide = (): void => {
+    this.persistCampaignState();
+  };
+
+  private getFootstepSurface(): FootstepSurface {
+    if (this.footballMiniGame.isMatchActive() || this.state.currentZone === 'Residential') {
+      return 'grass';
+    }
+    if (this.state.currentZone === 'Parking Lot' || this.state.currentZone === 'Road') {
+      return 'asphalt';
+    }
+    return 'tile';
+  }
+
+  private handleAudioUnlock = (): void => {
+    music.start();
+    sfx.unlock();
+  };
 
   private handleResize = (): void => {
     const w = this.container.clientWidth;

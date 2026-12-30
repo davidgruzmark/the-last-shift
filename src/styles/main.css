@@ -390,13 +390,13 @@ body.slowmo-active::after {
 /* Bottom-Left Contextual Controls Bar (only active-context keys) */
 .hud-controls-bar {
   position: absolute;
-  bottom: 14px;
-  left: 14px;
+  bottom: 16px;
+  left: 214px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  max-width: min(520px, calc(100vw - 260px));
+  max-width: min(520px, calc(100vw - 440px));
   pointer-events: none;
   z-index: 12;
 }
@@ -665,12 +665,22 @@ body.slowmo-active::after {
 }
 
 /* Flat Architectural Notification Banners */
+@keyframes missionBannerIn {
+  from {
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
 .mission-banner {
   padding: 8px 14px;
   text-align: center;
   border-top: 3px solid var(--ikea-yellow);
   background: var(--ink-900);
-  animation: stripIn 0.18s ease-out;
+  opacity: 1;
+  animation: missionBannerIn 0.22s ease-out;
 }
 
 .mission-banner-completed {
@@ -750,7 +760,8 @@ body.slowmo-active::after {
 
 body.onboarding-active .mission-top-stack,
 body.onboarding-active .mission-nav-indicator,
-body.onboarding-active #interaction-prompt {
+body.onboarding-active #interaction-prompt,
+body.onboarding-active #minimap-layer {
   display: none;
 }
 
@@ -933,7 +944,7 @@ body.onboarding-active #interaction-prompt {
   align-items: center;
   justify-content: center;
   pointer-events: auto;
-  z-index: 30;
+  z-index: 55;
   padding: 16px;
 }
 
@@ -1543,6 +1554,21 @@ body.onboarding-active #interaction-prompt {
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+.dialogue-auto-advance-bar {
+  width: calc(100% - 28px);
+  height: 3px;
+  margin: 0 14px 4px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.dialogue-auto-advance-fill {
+  width: 0%;
+  height: 100%;
+  background: var(--ikea-yellow, #ffda1a);
+  transition: width 0.08s linear;
 }
 
 .dialogue-actions {
@@ -2935,7 +2961,7 @@ body.onboarding-active #interaction-prompt {
 
 [dir='rtl'] .hud-controls-bar {
   left: auto;
-  right: 14px;
+  right: 214px;
 }
 
 [dir='rtl'] .toast-stack {
@@ -2974,7 +3000,7 @@ body.onboarding-active #interaction-prompt {
   }
 
   .hud-controls-bar {
-    max-width: calc(100vw - 240px);
+    max-width: calc(100vw - 440px);
   }
 }
 
@@ -3008,4 +3034,608 @@ body.onboarding-active #interaction-prompt {
   .football-scoreboard {
     top: 242px;
   }
+}
+
+/* Operations Ledger Audio Controls */
+.ops-ledger-audio {
+  align-items: flex-start;
+}
+
+.ops-audio-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 210px;
+  flex: 1;
+}
+
+.ops-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-card input[type='range'] {
+  width: 100%;
+  min-height: 28px;
+  cursor: pointer;
+  accent-color: var(--ikea-yellow);
+}
+
+.settings-desc {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+[dir='rtl'] .settings-card,
+[dir='rtl'] .world-map-card,
+[dir='rtl'] .missions-panel-card {
+  text-align: right;
+}
+
+/* Active Phone Call Mode */
+.smartphone-shell.phone-call-mode .chat-app-header,
+.smartphone-shell.phone-call-mode .phone-thread-tabs,
+.smartphone-shell.phone-call-mode .chat-thread,
+.smartphone-shell.phone-call-mode .chat-composer {
+  display: none;
+}
+
+.smartphone-shell.phone-call-mode .phone-call-overlay {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-bottom: none;
+}
+
+.phone-call-hint {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* Cinematic Letterbox, Vignette & Fade Curtain */
+.cinematic-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 24;
+  opacity: 0;
+  box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.56);
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
+}
+
+.cinematic-vignette.active {
+  opacity: 1;
+}
+
+.cinematic-fade-curtain {
+  position: fixed;
+  inset: 0;
+  background: #000000;
+  opacity: 0;
+  z-index: 48;
+  pointer-events: none;
+  will-change: opacity;
+  transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.cinematic-letterbox {
+  position: fixed;
+  left: 0;
+  right: 0;
+  background: #000000;
+  z-index: 26;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+}
+
+.cinematic-letterbox-top {
+  top: 0;
+  height: clamp(32px, 5.5vh, 60px);
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.cinematic-letterbox-bottom {
+  bottom: 0;
+  height: clamp(32px, 5.5vh, 60px);
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.cinematic-letterbox-top.hidden {
+  display: block !important;
+  transform: translateY(-100%);
+  opacity: 0;
+}
+
+.cinematic-letterbox-bottom.hidden {
+  display: block !important;
+  transform: translateY(100%);
+  opacity: 0;
+}
+
+/* HOME SWEET HOME Ending Overlay */
+.ending-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.ending-overlay.ending-black {
+  background: #000000;
+}
+
+.ending-card {
+  min-width: min(420px, calc(100vw - 40px));
+  padding: 28px 32px;
+  text-align: center;
+  background: rgba(16, 19, 23, 0.94);
+  border: 2px solid var(--ikea-yellow);
+  border-radius: 2px;
+  color: var(--text-primary);
+}
+
+.ending-overlay.ending-black .ending-card {
+  background: transparent;
+  border: none;
+}
+
+.ending-kicker {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #6ee7b7;
+  margin-bottom: 10px;
+}
+
+.ending-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--ikea-yellow);
+}
+
+.ending-sub {
+  margin: 10px 0 0;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+/* Main Menu, Pause Menu, World Map & Missions Panel (Flat IKEA Security Grammar) */
+.main-menu-layer,
+.pause-menu-layer,
+.world-map-layer,
+.missions-panel-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  background: rgba(12, 16, 22, 0.72);
+  z-index: 50;
+}
+
+.main-menu-layer {
+  justify-content: flex-start;
+  padding-left: min(56px, 6vw);
+  background: rgba(10, 14, 19, 0.44);
+}
+
+[dir='rtl'] .main-menu-layer {
+  padding-left: 0;
+  padding-right: min(56px, 6vw);
+}
+
+.world-map-layer,
+.missions-panel-layer {
+  z-index: 56;
+}
+
+.main-menu-card,
+.pause-menu-card,
+.world-map-card,
+.missions-panel-card {
+  width: min(440px, calc(100vw - 32px));
+  padding: 24px 24px 20px;
+  text-align: center;
+  background: var(--ink-900);
+  border: 1.5px solid #3f4754;
+  border-top: 4px solid var(--ikea-yellow);
+  border-radius: 2px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.56);
+}
+
+.world-map-card {
+  width: min(568px, calc(100vw - 32px));
+}
+
+.main-menu-kicker {
+  display: inline-block;
+  padding: 3px 8px;
+  background: var(--ikea-blue);
+  color: var(--ikea-yellow);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+}
+
+.main-menu-title,
+.pause-menu-title {
+  margin: 10px 0 6px;
+  font-size: 28px;
+  font-weight: 900;
+  color: #f4f6f8;
+}
+
+.main-menu-subtitle {
+  margin: 0 0 18px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+}
+
+.main-menu-actions,
+.pause-menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.main-menu-actions .hud-btn,
+.pause-menu-actions .hud-btn {
+  width: 100%;
+  justify-content: center;
+  min-height: 38px;
+  border-radius: 2px;
+  pointer-events: auto;
+}
+
+/* Corner Minimap (Flat Matte Security Monitor) */
+.minimap-layer {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  padding: 6px;
+  background: rgba(16, 19, 23, 0.94);
+  border: 1.5px solid #3c4350;
+  border-top: 3px solid var(--ikea-yellow);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 12;
+}
+
+[dir='rtl'] .minimap-layer {
+  left: auto;
+  right: 16px;
+}
+
+.minimap-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--ikea-yellow);
+  margin-bottom: 4px;
+}
+
+#minimap-canvas,
+#world-map-canvas {
+  display: block;
+  width: 168px;
+  height: 168px;
+  border-radius: 1px;
+  border: 1px solid #2e343e;
+}
+
+#world-map-canvas {
+  width: min(100%, min(520px, calc(100vh - 160px)));
+  height: auto;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+}
+
+.world-map-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #2e343e;
+}
+
+.world-map-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.missions-panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border-top: 1px solid #2e343e;
+  text-align: start;
+}
+
+.missions-panel-row {
+  display: grid;
+  grid-template-columns: 92px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 9px 10px;
+  border-bottom: 1px solid #262c35;
+  background: transparent;
+}
+
+.missions-panel-row.is-active {
+  background: rgba(0, 88, 163, 0.22);
+  border-left: 3px solid var(--ikea-yellow);
+}
+
+.missions-panel-status {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Achievement Toast */
+.achievement-toast {
+  position: absolute;
+  top: 148px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: min(320px, calc(100vw - 32px));
+  padding: 10px 16px;
+  border-radius: 2px;
+  background: rgba(16, 19, 23, 0.96);
+  border: 1.5px solid #3f4754;
+  border-top: 3px solid var(--ikea-yellow);
+  text-align: center;
+  z-index: 80;
+  pointer-events: none;
+}
+
+.achievement-toast-play {
+  animation: achievement-pop 0.45s ease-out;
+}
+
+.achievement-toast-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: var(--ikea-yellow);
+}
+
+.achievement-toast-title {
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.achievement-toast-desc {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+@keyframes achievement-pop {
+  from {
+    transform: translateX(-50%) translateY(-12px) scale(0.92);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(-50%) translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+/* Touch Controls Overlay */
+.touch-controls-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 18;
+}
+
+.touch-stick,
+.touch-look,
+.touch-btn {
+  pointer-events: auto;
+}
+
+.touch-stick {
+  position: absolute;
+  left: 18px;
+  bottom: 22px;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: rgba(16, 20, 26, 0.56);
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+}
+
+.touch-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  background: rgba(255, 218, 26, 0.9);
+}
+
+.touch-look {
+  position: absolute;
+  right: 0;
+  top: 18%;
+  width: 46%;
+  height: 58%;
+}
+
+.touch-actions {
+  position: absolute;
+  right: 14px;
+  bottom: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, 64px);
+  gap: 8px;
+}
+
+.touch-btn {
+  min-height: 44px;
+  border: 1px solid #3f4754;
+  border-radius: 2px;
+  background: rgba(16, 20, 26, 0.88);
+  color: #f4f6f8;
+  font-weight: 800;
+}
+
+#hud-root.touch-active .minimap-layer {
+  bottom: 156px;
+  transform: scale(0.82);
+  transform-origin: left bottom;
+}
+
+[dir='rtl'] #hud-root.touch-active .minimap-layer {
+  transform-origin: right bottom;
+}
+
+#hud-root.touch-active .hud-controls,
+#hud-root.touch-active #pointer-prompt {
+  display: none !important;
+}
+
+#hud-root.touch-active .interaction-prompt {
+  bottom: 268px;
+  max-width: calc(100vw - 32px);
+  text-align: center;
+}
+
+#hud-root.touch-active .hud-left-column,
+#hud-root.touch-active .hud-top-right {
+  max-width: min(210px, calc(50vw - 22px));
+}
+
+#hud-root.touch-active .hud-left-column {
+  overflow-wrap: anywhere;
+}
+
+#hud-root.touch-active .mission-top-stack {
+  width: min(360px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+}
+
+@media (max-width: 899px) and (min-height: 560px) {
+  #hud-root.touch-active .mission-top-stack {
+    top: 132px;
+  }
+}
+
+@media (max-width: 480px) {
+  #hud-root.touch-active .hud-left-column {
+    max-width: calc(100vw - 32px);
+    width: calc(100vw - 32px);
+  }
+
+  #hud-root.touch-active .hud-top-right {
+    top: 96px;
+    left: 16px;
+    right: 16px;
+    max-width: none;
+    width: auto;
+    justify-content: flex-end;
+  }
+
+  #hud-root.touch-active .mission-top-stack {
+    top: 148px;
+  }
+
+  #hud-root.touch-active .minimap-layer {
+    transform: scale(0.7);
+  }
+}
+
+@media (max-height: 500px) {
+  #hud-root.touch-active .interaction-prompt {
+    bottom: 136px;
+  }
+
+  #hud-root.touch-active .hud-left-column,
+  #hud-root.touch-active .hud-top-right {
+    max-width: min(216px, calc(42vw - 18px));
+  }
+
+  #hud-root.touch-active .mission-top-stack {
+    top: 10px;
+    width: min(280px, calc(100vw - 448px));
+  }
+
+  #hud-root.touch-active .minimap-layer {
+    bottom: 132px;
+    transform: scale(0.58);
+  }
+
+  #hud-root.touch-active .touch-stick {
+    width: 104px;
+    height: 104px;
+  }
+
+  #hud-root.touch-active .touch-actions {
+    grid-template-columns: repeat(2, 58px);
+    gap: 6px;
+  }
+
+  #hud-root.touch-active .touch-btn {
+    min-height: 38px;
+    font-size: 11px;
+  }
+}
+
+/* Cinematic & Menu Visibility States (keep #achievement-toast visible during ending) */
+#hud-root.cinematic-ending #prototype-hud-layer,
+#hud-root.cinematic-ending #mission-ui-layer,
+#hud-root.cinematic-ending #weapon-hud-layer,
+#hud-root.cinematic-ending #minimap-layer,
+#hud-root.cinematic-ending #touch-controls-layer,
+#hud-root.cinematic-ending #phone-panel,
+#hud-root.cinematic-ending #toast-stack,
+#hud-root.menu-open #prototype-hud-layer,
+#hud-root.menu-open #mission-ui-layer,
+#hud-root.menu-open #minimap-layer,
+#hud-root.menu-open #touch-controls-layer {
+  display: none !important;
+}
+
+#prototype-hud-layer.cinematic-hidden .hud-left-column,
+#prototype-hud-layer.cinematic-hidden .hud-top-right,
+#prototype-hud-layer.cinematic-hidden #vehicle-hud,
+#prototype-hud-layer.cinematic-hidden #pointer-prompt {
+  display: none !important;
+}
+
+#hud-root.cinematic-bars-active #prototype-hud-layer .hud-left-column,
+#hud-root.cinematic-bars-active #prototype-hud-layer .hud-top-right,
+#hud-root.cinematic-bars-active #mission-ui-layer,
+#hud-root.cinematic-bars-active #minimap-layer {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
 }

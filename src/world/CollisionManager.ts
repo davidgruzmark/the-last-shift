@@ -48,6 +48,15 @@ export interface ConveyorZone {
   conveyorVelocity: THREE.Vector3;
 }
 
+export interface DynamicActor {
+  id: string;
+  position: THREE.Vector3;
+  radius: number;
+  height: number;
+  floor?: FloorId;
+  enabled: boolean;
+}
+
 export interface MovementResult {
   position: THREE.Vector3;
   grounded: boolean;
@@ -69,6 +78,7 @@ const STEP_CLEARANCE = 0.05;
 const GROUND_EPSILON = 0.015;
 const SLOPE_SNAP_BELOW = 0.55;
 const SLOPE_SNAP_ABOVE = 0.45;
+const DYNAMIC_ACTOR_CLEARANCE = 0.06;
 
 /**
  * Deterministic AABB, Y-oriented OBB, & walkable Slope/Ramp collision + raycast manager.
@@ -79,6 +89,86 @@ export class CollisionManager {
   private colliders: ColliderBox[] = [];
   private slopes: SlopeCollider[] = [];
   private conveyorZones: ConveyorZone[] = [];
+  private dynamicActors = new Map<string, DynamicActor>();
+
+  setDynamicActor(
+    id: string,
+    x: number,
+    y: number,
+    z: number,
+    radius = 0.38,
+    height = 1.8,
+    floor?: FloorId,
+  ): void {
+    const existing = this.dynamicActors.get(id);
+    if (existing) {
+      existing.position.set(x, y, z);
+      existing.radius = radius;
+      existing.height = height;
+      existing.floor = floor;
+      existing.enabled = true;
+    } else {
+      this.dynamicActors.set(id, {
+        id,
+        position: new THREE.Vector3(x, y, z),
+        radius,
+        height,
+        floor,
+        enabled: true,
+      });
+    }
+  }
+
+  removeDynamicActor(id: string): void {
+    this.dynamicActors.delete(id);
+  }
+
+  getDynamicActor(id: string): DynamicActor | undefined {
+    return this.dynamicActors.get(id);
+  }
+
+  getDynamicActors(): readonly DynamicActor[] {
+    return Array.from(this.dynamicActors.values());
+  }
+
+  resolveDynamicActorCollisions(
+    pos: THREE.Vector3,
+    radius: number,
+    height = 1.75,
+    ignoreId?: string,
+  ): { position: THREE.Vector3; hit: boolean } {
+    const outPos = pos.clone();
+    let hit = false;
+    for (let pass = 0; pass < 3; pass++) {
+      let passHit = false;
+      for (const actor of this.dynamicActors.values()) {
+        if (!actor.enabled || actor.id === ignoreId) continue;
+        if (actor.floor !== undefined && ignoreId) {
+          const movingFloor = this.dynamicActors.get(ignoreId)?.floor;
+          if (movingFloor !== undefined && actor.floor !== movingFloor) continue;
+        }
+        if (Math.abs(outPos.y - actor.position.y) > Math.min(height, actor.height)) continue;
+        const dx = outPos.x - actor.position.x;
+        const dz = outPos.z - actor.position.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = radius + actor.radius + DYNAMIC_ACTOR_CLEARANCE;
+        if (dist < minDist) {
+          passHit = hit = true;
+          if (dist > 1e-4) {
+            const push = minDist - dist + 0.012;
+            outPos.x += (dx / dist) * push;
+            outPos.z += (dz / dist) * push;
+          } else {
+            const angle = (actor.id.length % 12) * (Math.PI / 6);
+            outPos.x += Math.cos(angle) * minDist;
+            outPos.z += Math.sin(angle) * minDist;
+          }
+        }
+      }
+      if (!passHit) break;
+    }
+    return { position: outPos, hit };
+  }
 
   addBox(
     id: string,
@@ -264,6 +354,9 @@ export class CollisionManager {
     desiredDelta: THREE.Vector3,
     radius: number,
     height: number,
+    ignoreActorId?: string,
+    ignoreColliderIds?: readonly string[],
+    ignoreDynamicActors = false,
   ): MovementResult {
     const nextPos = currentPos.clone();
     let hitWall = false;
@@ -280,6 +373,9 @@ export class CollisionManager {
     const stepX = desiredDelta.x / substeps;
     const stepZ = desiredDelta.z / substeps;
     const jumpingUp = desiredDelta.y > 0.08;
+    const movingFloor = ignoreActorId
+      ? this.dynamicActors.get(ignoreActorId)?.floor
+      : undefined;
 
     for (let step = 0; step < substeps; step++) {
       nextPos.x += stepX;
@@ -291,7 +387,7 @@ export class CollisionManager {
 
       for (let pass = 0; pass < 2; pass++) {
         for (const box of this.colliders) {
-          if (!box.enabled) continue;
+          if (!box.enabled || ignoreColliderIds?.includes(box.id)) continue;
           if (!this.overlapsY(effectiveMinY + STEP_CLEARANCE, effectiveMinY + height - STEP_CLEARANCE, box)) {
             continue;
           }
@@ -321,10 +417,41 @@ export class CollisionManager {
       }
     }
 
+    // 1.5. Dynamic Actor Separation (NPCs, shoppers, carts)
+    for (const actor of ignoreDynamicActors ? [] : this.dynamicActors.values()) {
+      if (!actor.enabled) continue;
+      if (movingFloor !== undefined && actor.floor !== undefined && actor.floor !== movingFloor) {
+        continue;
+      }
+      if (
+        ignoreActorId &&
+        (actor.id === ignoreActorId ||
+          actor.id === `cart-${ignoreActorId}` ||
+          (ignoreActorId.startsWith('cart-') && actor.id === ignoreActorId.replace('cart-', '')))
+      ) {
+        continue;
+      }
+      if (Math.abs(nextPos.y - actor.position.y) > 1.6) continue;
+      const dx = nextPos.x - actor.position.x;
+      const dz = nextPos.z - actor.position.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = radius + actor.radius;
+      if (dist < minDist) {
+        hitWall = true;
+        if (dist > 1e-4) {
+          const push = minDist - dist;
+          nextPos.x += (dx / dist) * push;
+          nextPos.z += (dz / dist) * push;
+        } else {
+          nextPos.z += minDist;
+        }
+      }
+    }
+
     // 2. Vertical Y resolution (boxes + slopes/stairs)
     nextPos.y += desiredDelta.y;
     for (const box of this.colliders) {
-      if (!box.enabled) continue;
+      if (!box.enabled || ignoreColliderIds?.includes(box.id)) continue;
       if (!this.overlapsCircleXZ(nextPos.x, nextPos.z, radius * 0.92, box)) {
         continue;
       }
@@ -364,7 +491,7 @@ export class CollisionManager {
     // Also mark grounded if standing flush on a surface even with 0 vertical delta
     if (!grounded && desiredDelta.y <= 0) {
       for (const box of this.colliders) {
-        if (!box.enabled) continue;
+        if (!box.enabled || ignoreColliderIds?.includes(box.id)) continue;
         if (!this.overlapsCircleXZ(nextPos.x, nextPos.z, radius * 0.92, box)) {
           continue;
         }
@@ -511,6 +638,7 @@ export class CollisionManager {
     height: number,
     ignoreColliderIds?: readonly string[],
   ): boolean {
+    const supportSlope = this.sampleSlopeAt(pos.x, pos.z, pos.y, radius);
     let hasFloor = false;
     for (const box of this.colliders) {
       if (!box.enabled) continue;
@@ -526,14 +654,180 @@ export class CollisionManager {
       if (!this.overlapsY(pos.y + 0.08, pos.y + height - 0.05, box)) {
         continue;
       }
+      if (
+        supportSlope &&
+        box.max.y >= supportSlope.surfaceY &&
+        box.max.y - supportSlope.surfaceY <= 0.45 &&
+        (box.surfaceMeta?.floor === supportSlope.slope.surfaceMeta.toFloor ||
+          box.surfaceMeta?.floor === supportSlope.slope.surfaceMeta.fromFloor ||
+          box.surfaceMeta?.floor === 'transition')
+      ) {
+        continue;
+      }
       if (this.overlapsCircleXZ(pos.x, pos.z, radius, box)) {
         return false;
       }
     }
-    if (!hasFloor && this.sampleSlopeAt(pos.x, pos.z, pos.y, radius)) {
+    if (!hasFloor && supportSlope) {
       hasFloor = true;
     }
     return hasFloor;
+  }
+
+  isWalkablePosition(
+    pos: THREE.Vector3,
+    radius: number,
+    height: number,
+    floor: FloorId,
+    ignoreColliderIds?: readonly string[],
+  ): boolean {
+    if (!this.isPositionClear(pos, radius, height, ignoreColliderIds)) return false;
+    if (floor !== 2) return true;
+
+    const slope = this.sampleSlopeAt(pos.x, pos.z, pos.y, radius);
+    if (slope?.slope.surfaceMeta.floor === 'transition') return true;
+
+    return this.colliders.some(
+      (box) =>
+        box.enabled &&
+        !ignoreColliderIds?.includes(box.id) &&
+        box.surfaceMeta?.floor === floor &&
+        Math.abs(pos.y - box.max.y) <= 0.15 &&
+        this.overlapsCircleXZ(pos.x, pos.z, radius * 0.6, box),
+    );
+  }
+
+  isWalkableSegment(
+    start: THREE.Vector3,
+    end: THREE.Vector3,
+    radius: number,
+    height: number,
+    floor: FloorId,
+    ignoreColliderIds?: readonly string[],
+  ): boolean {
+    const distance = start.distanceTo(end);
+    const samples = Math.max(1, Math.ceil(distance / 0.15));
+    for (let i = 0; i <= samples; i++) {
+      const pos = start.clone().lerp(end, i / samples);
+      if (!this.isWalkablePosition(pos, radius, height, floor, ignoreColliderIds)) return false;
+    }
+    return true;
+  }
+
+  findWalkPath(
+    start: THREE.Vector3,
+    goal: THREE.Vector3,
+    radius: number,
+    height: number,
+    floor: FloorId,
+    ignoreColliderIds?: readonly string[],
+  ): THREE.Vector3[] {
+    if (Math.abs(start.y - goal.y) > 0.15) return [];
+    if (!this.isWalkablePosition(start, radius, height, floor, ignoreColliderIds)) return [];
+    if (!this.isWalkablePosition(goal, radius, height, floor, ignoreColliderIds)) return [];
+    if (this.isWalkableSegment(start, goal, radius, height, floor, ignoreColliderIds)) {
+      return [start.clone(), goal.clone()];
+    }
+
+    const cellSize = 0.4;
+    const margin = 3;
+    const minX = Math.floor((Math.min(start.x, goal.x) - margin) / cellSize) * cellSize;
+    const minZ = Math.floor((Math.min(start.z, goal.z) - margin) / cellSize) * cellSize;
+    const maxX = Math.max(start.x, goal.x) + margin;
+    const maxZ = Math.max(start.z, goal.z) + margin;
+    const columns = Math.ceil((maxX - minX) / cellSize) + 1;
+    const rows = Math.ceil((maxZ - minZ) / cellSize) + 1;
+    const key = (x: number, z: number): number => z * columns + x;
+    const position = (x: number, z: number): THREE.Vector3 =>
+      new THREE.Vector3(minX + x * cellSize, start.y, minZ + z * cellSize);
+    const startX = Math.round((start.x - minX) / cellSize);
+    const startZ = Math.round((start.z - minZ) / cellSize);
+    const goalX = Math.round((goal.x - minX) / cellSize);
+    const goalZ = Math.round((goal.z - minZ) / cellSize);
+    const getNearbyCells = (x: number, z: number): Array<[number, number]> => {
+      const cells: Array<[number, number]> = [];
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const cx = x + dx;
+          const cz = z + dz;
+          if (cx < 0 || cx >= columns || cz < 0 || cz >= rows) continue;
+          cells.push([cx, cz]);
+        }
+      }
+      return cells;
+    };
+    const startCells = getNearbyCells(startX, startZ).filter(([x, z]) =>
+      this.isWalkableSegment(start, position(x, z), radius, height, floor, ignoreColliderIds),
+    );
+    const goalCells = new Set(
+      getNearbyCells(goalX, goalZ)
+        .filter(([x, z]) =>
+          this.isWalkableSegment(position(x, z), goal, radius, height, floor, ignoreColliderIds),
+        )
+        .map(([x, z]) => key(x, z)),
+    );
+    if (startCells.length === 0 || goalCells.size === 0) return [];
+
+    const queue: number[] = [];
+    const previous = new Map<number, number>();
+    const visited = new Set<number>();
+    const cellCoords = new Map<number, [number, number]>();
+    for (const [x, z] of startCells) {
+      const cellKey = key(x, z);
+      if (visited.has(cellKey)) continue;
+      visited.add(cellKey);
+      cellCoords.set(cellKey, [x, z]);
+      queue.push(cellKey);
+    }
+
+    let found: number | null = null;
+    for (let head = 0; head < queue.length && head < 20000; head++) {
+      const currentKey = queue[head];
+      if (goalCells.has(currentKey)) {
+        found = currentKey;
+        break;
+      }
+      const [x, z] = cellCoords.get(currentKey)!;
+      for (const [dx, dz] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const nextX = x + dx;
+        const nextZ = z + dz;
+        if (nextX < 0 || nextX >= columns || nextZ < 0 || nextZ >= rows) continue;
+        const nextKey = key(nextX, nextZ);
+        if (visited.has(nextKey)) continue;
+        const nextPos = position(nextX, nextZ);
+        if (
+          !this.isWalkableSegment(
+            position(x, z),
+            nextPos,
+            radius,
+            height,
+            floor,
+            ignoreColliderIds,
+          )
+        ) {
+          continue;
+        }
+        visited.add(nextKey);
+        previous.set(nextKey, currentKey);
+        cellCoords.set(nextKey, [nextX, nextZ]);
+        queue.push(nextKey);
+      }
+    }
+    if (found === null) return [];
+
+    const reversed: THREE.Vector3[] = [];
+    for (let current: number | undefined = found; current !== undefined; current = previous.get(current)) {
+      const [x, z] = cellCoords.get(current)!;
+      reversed.push(position(x, z));
+      if (!previous.has(current)) break;
+    }
+    reversed.reverse();
+    return [start.clone(), ...reversed, goal.clone()];
   }
 
   /**
