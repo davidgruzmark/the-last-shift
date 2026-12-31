@@ -14,6 +14,7 @@ import {
   FART_SHOCK_TOTAL_SEC,
   RESTROOM_BOUNDS,
   RESTROOM_CLEANER_POS,
+  RESTROOM_FLOOR_Y,
   RESTROOM_SINK_MIRROR_POS,
   setupRestroomInteractions,
 } from '../src/world/RestroomBuilder';
@@ -251,12 +252,21 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     bus.emit('input:interact', {});
     expect(easterEgg.getStallState()).toBe('occupied');
     let widestX = stallPose.position.x;
+    let maxZ = stallPose.position.z;
+    let maxY = stallPose.position.y;
     for (let i = 0; i < 200 && easterEgg.isFartShockActive(); i++) {
       easterEgg.update(playerPosition, 2, 0.05);
-      widestX = Math.min(widestX, easterEgg.getStallCameraPose().position.x);
+      const pose = easterEgg.getStallCameraPose().position;
+      widestX = Math.min(widestX, pose.x);
+      maxZ = Math.max(maxZ, pose.z);
+      maxY = Math.max(maxY, pose.y);
     }
     expect(fartHeardEvents).toBe(1);
     expect(widestX).toBeLessThan(33); // pulled out west of the restroom entrance
+    // Framing stays inside the store: pulling further south/higher showed
+    // blue escalator/signage and void beyond the walls (player report).
+    expect(maxZ).toBeLessThanOrEqual(23.5);
+    expect(maxY).toBeLessThanOrEqual(RESTROOM_FLOOR_Y + 3.1);
     expect(easterEgg.isFartShockActive()).toBe(false);
     expect(easterEgg.getStallCameraPose().position.x).toBeCloseTo(stallPose.position.x, 2);
     expect(FART_SHOCK_TOTAL_SEC).toBeGreaterThan(4);
