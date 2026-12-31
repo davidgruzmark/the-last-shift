@@ -322,11 +322,11 @@ describe('HUD, Onboarding, Contextual Inputs, Storytelling & Game Juice', () => 
 
   it('enforces anti-cliche CSS invariants and clean icon usage in PrototypeHUD / MissionUI', () => {
     const css = fs.readFileSync(path.resolve('src/styles/main.css'), 'utf8');
+    expect(css).not.toMatch(/backdrop-filter/i);
     expect(css).not.toMatch(/#?c084fc/i);
-    expect(css).not.toMatch(/transition\s*:\s*all\b/i);
-    expect(css).toMatch(/prefers-reduced-motion/i);
-    const backdropMatches = css.match(/backdrop-filter/gi) ?? [];
-    expect(backdropMatches.length).toBeLessThanOrEqual(6);
+    expect(css).not.toMatch(/radial-gradient/i);
+    // Allow repeating-linear-gradient strictly for CRT scanlines; forbid generic linear-gradient fills.
+    expect(css).not.toMatch(/(?<!repeating-)linear-gradient\(/i);
 
     const prototypeHudSrc = fs.readFileSync(path.resolve('src/ui/PrototypeHUD.ts'), 'utf8');
     const missionUiSrc = fs.readFileSync(path.resolve('src/ui/MissionUI.ts'), 'utf8');

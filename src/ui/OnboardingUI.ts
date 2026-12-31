@@ -80,7 +80,7 @@ export class OnboardingUI {
     const subtitle = isSaved ? i18n.t('onboarding.subtitleResume') : i18n.t('onboarding.subtitleNew');
 
     this.container.innerHTML = `
-      <div class="onboarding-overlay ${this.open ? '' : 'hidden'}" id="onboarding-overlay" role="dialog" aria-labelledby="onboarding-title">
+      <div class="onboarding-overlay ${this.open ? '' : 'hidden'}" id="onboarding-overlay" role="dialog" aria-label="${escapeHtml(i18n.t('hud.title'))}">
         <div class="punch-card" id="onboarding-punch-card">
           <div class="punch-card-stripe">
             <span class="punch-card-brand">${escapeHtml(i18n.t('hud.badge'))}</span>
@@ -88,7 +88,8 @@ export class OnboardingUI {
           </div>
 
           <div class="punch-card-body">
-            <h1 class="punch-card-title" id="onboarding-title">${escapeHtml(i18n.t('hud.title'))}</h1>
+            <div class="punch-card-hole" aria-hidden="true"></div>
+            <h1 class="punch-card-title">${escapeHtml(i18n.t('hud.title'))}</h1>
             <p class="punch-card-sub">${escapeHtml(subtitle)}</p>
 
             <div class="punch-card-ledger">
