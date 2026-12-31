@@ -99,6 +99,8 @@ import {
   type RestroomEasterEgg,
   RESTROOM_CLEANER_POS,
   RESTROOM_CLEANER_YAW,
+  FART_SHOCK_TOTAL_SEC,
+  FART_HEARD_AT_SEC,
 } from '../world/RestroomBuilder';
 import { RoadTrafficSystem } from '../world/RoadTrafficSystem';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
@@ -1764,6 +1766,12 @@ export class GameEngine {
       sfx.playQuickReverbFart();
       this.syncOverlayState();
     });
+    this.eventBus.on('restroom:fartHeard', () => {
+      // The whole store heard it: customers freeze in shock while the
+      // camera zooms out to them, and the music ducks under the silence.
+      this.customerAI.triggerFartShock(FART_SHOCK_TOTAL_SEC - FART_HEARD_AT_SEC + 0.4);
+      this.syncOverlayState();
+    });
     this.eventBus.on('restroom:stallExited', () => this.syncOverlayState());
     this.eventBus.on('restroom:postExitFresheningComplete', () => this.syncOverlayState());
 
@@ -2424,7 +2432,10 @@ export class GameEngine {
       if (prevStallCamera !== nextStallCamera) {
         this.syncOverlayState();
       }
-      const isStallOccupied = this.restroomEasterEgg.getStallState() === 'occupied';
+      // No exit prompt during the shock cutaway: exit is held until it lands.
+      const isStallOccupied =
+        this.restroomEasterEgg.getStallState() === 'occupied' &&
+        !this.restroomEasterEgg.isFartShockActive();
       if (isStallOccupied) {
         this.eventBus.emit('interaction:promptChanged', {
           prompt: i18n.getLanguage() === 'he'
@@ -3545,6 +3556,7 @@ export class GameEngine {
     music.setDucked(
       this.dialogue.isActive() ||
         this.cinematicController.isCutsceneActive() ||
+        this.restroomEasterEgg.isFartShockActive() ||
         this.pauseMenu.isVisible(),
     );
   }

@@ -208,6 +208,7 @@ describe('Interaction, Dialogue, Camera & Mission Audit Regression Suite', () =>
     for (let i = 0; i < 60 && egg.getStallState() !== 'occupied'; i++) {
       egg.update(pos, 2, 0.05);
     }
+    for (let i = 0; i < 200 && egg.isFartShockActive(); i++) egg.update(pos, 2, 0.05);
     egg.requestExit();
     for (let i = 0; i < 60 && egg.getStallState() !== 'closed'; i++) {
       egg.update(pos, 2, 0.05);

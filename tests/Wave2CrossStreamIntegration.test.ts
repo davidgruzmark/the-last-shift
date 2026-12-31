@@ -160,6 +160,10 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
       expect(pose.lookAt.x).toBeCloseTo(41.8, 1);
 
       // 2. Kfir exits, the door closes, and mission 10 receives one exit event.
+      // (after the post-fart shock cutaway lands)
+      for (let i = 0; i < 200 && egg.isFartShockActive(); i++) {
+        egg.update(playerPos, 2, 0.05);
+      }
       egg.toggleDoor();
       for (let i = 0; i < 50 && egg.getStallState() !== 'closed'; i++) {
         egg.update(playerPos, 2, 0.05);

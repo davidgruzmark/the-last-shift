@@ -537,6 +537,20 @@ export class CustomerAISystem {
   private readonly occupiedSeats = new Set<string>();
   private readonly collision: CollisionManager;
   private checkoutLaneCursor = 0;
+  /**
+   * Post-fart shock cutaway (מצוקקה): staged extras guaranteed in frame
+   * outside the Floor 2 restroom, plus every roaming customer frozen
+   * mid-routine, turned toward the restroom in shock. Extras only exist
+   * while the cutaway camera is away from the stall, so they appear and
+   * vanish off-screen; real customers resume their routines untouched.
+   */
+  private readonly shockExtras: Array<{
+    rig: NpcModelResult;
+    mark: THREE.Group;
+    phase: number;
+  }> = [];
+  private shockTimer = 0;
+  private shockElapsed = 0;
 
   /**
    * Six checkout lanes aligned with the physical registers. Queues stay on each counter's
@@ -721,6 +735,134 @@ export class CustomerAISystem {
       }
       this.actors.push(actor);
     }
+
+    // Staged shock extras west of the Floor 2 restroom entrance (x=35),
+    // facing it. Hidden until the fart cutaway; see triggerFartShock.
+    const shockMarkMat = new THREE.MeshStandardMaterial({
+      color: 0xffd21f,
+      emissive: 0x8a6d00,
+      emissiveIntensity: 0.55,
+      roughness: 0.4,
+      flatShading: true,
+    });
+    const shockSpots: Array<{
+      x: number;
+      z: number;
+      cart: boolean;
+      visual: NpcVisualConfig;
+    }> = [
+      {
+        x: 29.6,
+        z: 14.2,
+        cart: false,
+        visual: {
+          variant: 'female', casual: true, hairStyle: 'ponytail',
+          skinColor: 0xedc6a4, hairColor: 0x2d241e,
+          shirtColor: 0xe11d48, pantsColor: 0x1e293b,
+        },
+      },
+      {
+        x: 31.3,
+        z: 16.1,
+        cart: false,
+        visual: {
+          variant: 'default', casual: true,
+          skinColor: 0xe6be9c, hairColor: 0x4b3621,
+          shirtColor: 0x0d9488, pantsColor: 0x334155,
+        },
+      },
+      {
+        x: 30.1,
+        z: 18.5,
+        cart: false,
+        visual: {
+          variant: 'default', casual: true, beardColor: 0x282428,
+          skinColor: 0xdcb28f, hairColor: 0x222024,
+          shirtColor: 0xf59e0b, pantsColor: 0x27272a,
+        },
+      },
+      {
+        x: 32.7,
+        z: 19.7,
+        cart: false,
+        visual: {
+          variant: 'female', casual: true, hairStyle: 'short',
+          skinColor: 0xe8c3a5, hairColor: 0x6b3e26,
+          shirtColor: 0x2563eb, pantsColor: 0x1e293b,
+        },
+      },
+    ];
+    shockSpots.forEach((spot, idx) => {
+      const rig = createNpcModel(palette, spot.visual);
+      rig.root.name = `FartShockExtra_${idx}`;
+      const yaw = Math.atan2(35.0 - spot.x, 17.2 - spot.z);
+      rig.root.position.set(spot.x, 5.8, spot.z);
+      rig.root.rotation.y = yaw;
+      rig.root.visible = false;
+      this.group.add(rig.root);
+      if (spot.cart) {
+        const cart = createShoppingCart(palette).group;
+        cart.name = 'FartShockExtraCart';
+        cart.scale.setScalar(0.94);
+        cart.position.set(
+          spot.x + Math.sin(yaw) * CART_LEAD_DIST,
+          5.8,
+          spot.z + Math.cos(yaw) * CART_LEAD_DIST,
+        );
+        cart.rotation.y = yaw;
+        cart.visible = false;
+        rig.root.userData.shockCart = cart;
+        this.group.add(cart);
+      }
+      // Chunky "!" above the head: bar + dot, readable at cutaway distance.
+      const mark = new THREE.Group();
+      mark.name = `FartShockMark_${idx}`;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.11), shockMarkMat);
+      bar.position.y = 0.16;
+      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), shockMarkMat);
+      dot.position.y = -0.14;
+      mark.add(bar, dot);
+      mark.position.set(spot.x, 5.8 + 2.15, spot.z);
+      mark.visible = false;
+      this.group.add(mark);
+      this.shockExtras.push({ rig, mark, phase: idx * 1.37 });
+    });
+  }
+
+  /** Freeze every customer in shock at the stall fart; extras fill the frame. */
+  triggerFartShock(durationSec: number): void {
+    this.shockTimer = Math.max(this.shockTimer, durationSec);
+    this.shockElapsed = 0;
+    for (const extra of this.shockExtras) {
+      extra.rig.root.visible = true;
+      extra.mark.visible = true;
+      const cart = extra.rig.root.userData.shockCart as THREE.Group | undefined;
+      if (cart) cart.visible = true;
+    }
+  }
+
+  isFartShockActive(): boolean {
+    return this.shockTimer > 0;
+  }
+
+  getFartShockExtraCount(): number {
+    return this.shockExtras.filter((e) => e.rig.root.visible).length;
+  }
+
+  private applyShockPose(rig: NpcModelResult, elapsed: number, phase: number): void {
+    // Startled hop in the first beat, then frozen: hands to mouth/nose,
+    // head pulled back, slight tremble. One pose, held — the joke is the
+    // whole store stopping, not a dance.
+    const hop = elapsed < 0.32 ? Math.sin((elapsed / 0.32) * Math.PI) * 0.09 : 0;
+    rig.hips.position.y = 0.78 + hop;
+    const tremble = Math.sin(elapsed * 26 + phase) * 0.02;
+    rig.leftArm.rotation.set(-2.05 + tremble, 0, -0.42);
+    rig.rightArm.rotation.set(-1.92 - tremble, 0, 0.42);
+    rig.leftLeg.rotation.x = 0.12;
+    rig.rightLeg.rotation.x = -0.12;
+    rig.leftKnee.rotation.x = 0.08;
+    rig.rightKnee.rotation.x = 0.08;
+    rig.headGroup.rotation.set(-0.22, tremble * 2, 0.06);
   }
 
   getCustomerCount(): number {
@@ -847,6 +989,51 @@ export class CustomerAISystem {
     dialogueClearance?: DialogueClearanceZone | null,
   ): void {
     const safeDt = Math.min(Math.max(dt, 0), 0.1);
+    if (this.shockTimer > 0) {
+      this.shockTimer -= safeDt;
+      this.shockElapsed += safeDt;
+      const done = this.shockTimer <= 0;
+      for (const extra of this.shockExtras) {
+        this.applyShockPose(extra.rig, this.shockElapsed, extra.phase);
+        // "!" pops in staggered, then holds.
+        const pop = THREE.MathUtils.clamp(
+          (this.shockElapsed - extra.phase * 0.09) / 0.18,
+          0,
+          1,
+        );
+        extra.mark.scale.setScalar(Math.max(0.001, pop));
+        extra.mark.rotation.y = Math.sin(this.shockElapsed * 3 + extra.phase) * 0.25;
+        if (done) {
+          extra.rig.root.visible = false;
+          extra.mark.visible = false;
+          const cart = extra.rig.root.userData.shockCart as THREE.Group | undefined;
+          if (cart) cart.visible = false;
+        }
+      }
+      if (!done) {
+        // Everyone heard it: roaming customers stop mid-routine and turn
+        // toward the restroom. Escalator riders keep riding (no freezing
+        // mid-slope); seated diners just throw their hands up.
+        for (const actor of this.actors) {
+          if (actor.escalatorPhase !== 'none') {
+            this.stepActor(actor, safeDt, playerPos, playerFloor, employeeNpcs, dialogueClearance);
+            continue;
+          }
+          if (!actor.seated) {
+            const targetYaw = Math.atan2(35.0 - actor.position.x, 17.2 - actor.position.z);
+            actor.facingYaw = lerpAngle(actor.facingYaw, targetYaw, Math.min(1, 7 * safeDt), 3.2 * safeDt);
+            actor.rig.root.rotation.y = actor.facingYaw;
+            this.applyShockPose(actor.rig, this.shockElapsed, actor.headSwayPhase);
+          } else {
+            actor.rig.leftArm.rotation.set(-2.4, 0, -0.5);
+            actor.rig.rightArm.rotation.set(-2.4, 0, 0.5);
+            actor.rig.headGroup.rotation.set(-0.25, 0, 0);
+          }
+        }
+        return;
+      }
+      // Shock over: fall through and routines resume this same frame.
+    }
     for (const actor of this.actors) {
       const distSq =
         (actor.position.x - playerPos.x) ** 2 + (actor.position.z - playerPos.z) ** 2;
@@ -2550,6 +2737,11 @@ export class CustomerAISystem {
 
   private animateCustomer(actor: CustomerActor, dt: number, moving: boolean): void {
     actor.rig.hips.position.y = 0.78;
+    // Clear any shock-pose residue (arm splay / head tilt) as routines resume.
+    actor.rig.leftArm.rotation.z *= Math.max(0, 1 - dt * 8);
+    actor.rig.rightArm.rotation.z *= Math.max(0, 1 - dt * 8);
+    actor.rig.headGroup.rotation.x *= Math.max(0, 1 - dt * 8);
+    actor.rig.headGroup.rotation.z *= Math.max(0, 1 - dt * 8);
     if (moving) {
       actor.walkCycle += dt * (actor.effectiveSpeed * 3.6);
       const swing = Math.sin(actor.walkCycle) * 0.42;

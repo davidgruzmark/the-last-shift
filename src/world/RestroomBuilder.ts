@@ -59,6 +59,8 @@ export interface RestroomEasterEgg {
   requestExit(): boolean;
   /** Returns true while the stall entering cinematic or exterior holding camera is active. */
   isStallCameraActive(): boolean;
+  /** True during the post-fart zoom-out to the shocked customers and back. */
+  isFartShockActive(): boolean;
   /** Returns true during the automatic post-exit walk, wash, and mirror sequence. */
   isPostExitSequenceActive(): boolean;
   /** Returns true specifically while the post-exit mirror/cleaner dialogue is active. */
@@ -654,6 +656,23 @@ const DOOR_ANIMATION_DURATION = 0.4;
 const STALL_CAMERA_POSITION = new THREE.Vector3(39.2, RESTROOM_FLOOR_Y + 1.65, 17.15);
 const STALL_CAMERA_LOOK_AT = new THREE.Vector3(41.8, RESTROOM_FLOOR_Y + 1.25, 17.15);
 
+/**
+ * Post-fart shock cutaway: a beat on the stall door, then the camera pulls
+ * west out through the restroom entrance and arcs south for a wide shot of
+ * the customers frozen in shock outside, holds, and returns the same way.
+ */
+export const FART_SHOCK_BEAT_SEC = 0.65;
+export const FART_SHOCK_ZOOM_OUT_SEC = 1.5;
+export const FART_SHOCK_HOLD_SEC = 2.4;
+export const FART_SHOCK_ZOOM_BACK_SEC = 1.3;
+export const FART_SHOCK_TOTAL_SEC =
+  FART_SHOCK_BEAT_SEC + FART_SHOCK_ZOOM_OUT_SEC + FART_SHOCK_HOLD_SEC + FART_SHOCK_ZOOM_BACK_SEC;
+/** When the fart lands in the store and customers freeze (just after the sound). */
+export const FART_HEARD_AT_SEC = 0.35;
+const FART_SHOCK_WAYPOINT = new THREE.Vector3(30.4, RESTROOM_FLOOR_Y + 2.7, 17.15);
+const FART_SHOCK_WIDE_POSITION = new THREE.Vector3(31.3, RESTROOM_FLOOR_Y + 3.9, 24.6);
+const FART_SHOCK_WIDE_LOOK_AT = new THREE.Vector3(32.6, RESTROOM_FLOOR_Y + 1.15, 16.4);
+
 type StallState = 'closed' | 'entering' | 'occupied' | 'exiting';
 type StallSequencePhase = 'camera' | 'open' | 'step' | 'close' | 'return';
 
@@ -697,6 +716,11 @@ export function setupRestroomInteractions(
   const lastPlayerPosition = new THREE.Vector3(40.75, RESTROOM_FLOOR_Y, 17.15);
   let doorStartYaw = DOOR_CLOSED_YAW;
   let doorTargetYaw = DOOR_CLOSED_YAW;
+  // Seconds since the stall door closed on Kfir (fart + shock cutaway clock).
+  let shockElapsed = Number.POSITIVE_INFINITY;
+  let fartHeardEmitted = false;
+  const isFartShockActive = (): boolean =>
+    state === 'occupied' && shockElapsed < FART_SHOCK_TOTAL_SEC;
   const doorBasePosition = doorPivot?.position.clone() ?? new THREE.Vector3(41.8, RESTROOM_FLOOR_Y + 0.18, 16.1);
 
   const setPhase = (nextPhase: StallSequencePhase): void => {
@@ -726,13 +750,15 @@ export function setupRestroomInteractions(
       return true;
     }
     if (state === 'occupied') {
+      // Let the shock cutaway land before the door can open again.
+      if (isFartShockActive()) return false;
       beginSequence('exiting', lastPlayerPosition);
       return false;
     }
     return false;
   };
   const requestExit = (): boolean => {
-    if (state !== 'occupied') return false;
+    if (state !== 'occupied' || isFartShockActive()) return false;
     beginSequence('exiting', lastPlayerPosition);
     return true;
   };
@@ -752,7 +778,9 @@ export function setupRestroomInteractions(
         : i18n.getLanguage() === 'he'
           ? '[E] היכנס לתא'
           : '[E] Enter stall',
-    canInteract: () => !dialogue.isActive() && (state === 'closed' || state === 'occupied'),
+    canInteract: () =>
+      !dialogue.isActive() &&
+      (state === 'closed' || (state === 'occupied' && !isFartShockActive())),
     onInteract: () => {
       toggleDoor();
     },
@@ -961,6 +989,8 @@ export function setupRestroomInteractions(
             collision?.setColliderEnabled('f2-restroom-stall-door-2', true);
             inStall = true;
             state = 'occupied';
+            shockElapsed = 0;
+            fartHeardEmitted = false;
             eventBus?.emit('restroom:stallEntered', {});
             eventBus?.emit('restroom:stallClosed', {});
           }
@@ -989,6 +1019,11 @@ export function setupRestroomInteractions(
         }
       }
       if (state === 'occupied') {
+        shockElapsed += Math.max(0, dt);
+        if (!fartHeardEmitted && shockElapsed >= FART_HEARD_AT_SEC) {
+          fartHeardEmitted = true;
+          eventBus?.emit('restroom:fartHeard', {});
+        }
         playerFacingYaw = -Math.PI / 2;
         if (doorClosed && doorPivot) {
           stallRattleTime += Math.max(0, dt);
@@ -1018,10 +1053,36 @@ export function setupRestroomInteractions(
     requestExit,
     isStallCameraActive: () => state !== 'closed',
     isStallCameraReturning: () => state === 'exiting' && phase === 'return',
+    isFartShockActive,
     getStallCameraPose: () => {
+      if (!isFartShockActive()) {
+        return {
+          position: STALL_CAMERA_POSITION.clone(),
+          lookAt: STALL_CAMERA_LOOK_AT.clone(),
+        };
+      }
+      // 0 = stall door framing, 1 = wide shot of the shocked customers.
+      const t = shockElapsed;
+      const zoomOutEnd = FART_SHOCK_BEAT_SEC + FART_SHOCK_ZOOM_OUT_SEC;
+      const holdEnd = zoomOutEnd + FART_SHOCK_HOLD_SEC;
+      let blend: number;
+      if (t < FART_SHOCK_BEAT_SEC) blend = 0;
+      else if (t < zoomOutEnd) blend = (t - FART_SHOCK_BEAT_SEC) / FART_SHOCK_ZOOM_OUT_SEC;
+      else if (t < holdEnd) blend = 1;
+      else blend = 1 - (t - holdEnd) / FART_SHOCK_ZOOM_BACK_SEC;
+      const eased = THREE.MathUtils.smoothstep(THREE.MathUtils.clamp(blend, 0, 1), 0, 1);
+      // Two-segment path: west through the entrance first, then arc south,
+      // so the camera never clips the restroom walls.
+      const position =
+        eased < 0.45
+          ? STALL_CAMERA_POSITION.clone().lerp(FART_SHOCK_WAYPOINT, eased / 0.45)
+          : FART_SHOCK_WAYPOINT.clone().lerp(
+              FART_SHOCK_WIDE_POSITION,
+              (eased - 0.45) / 0.55,
+            );
       return {
-        position: STALL_CAMERA_POSITION.clone(),
-        lookAt: STALL_CAMERA_LOOK_AT.clone(),
+        position,
+        lookAt: STALL_CAMERA_LOOK_AT.clone().lerp(FART_SHOCK_WIDE_LOOK_AT, eased),
       };
     },
     sinkInteractable,
