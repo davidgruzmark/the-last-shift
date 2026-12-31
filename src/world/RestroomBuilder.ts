@@ -669,9 +669,12 @@ export const FART_SHOCK_TOTAL_SEC =
   FART_SHOCK_BEAT_SEC + FART_SHOCK_ZOOM_OUT_SEC + FART_SHOCK_HOLD_SEC + FART_SHOCK_ZOOM_BACK_SEC;
 /** When the fart lands in the store and customers freeze (just after the sound). */
 export const FART_HEARD_AT_SEC = 0.35;
-const FART_SHOCK_WAYPOINT = new THREE.Vector3(30.4, RESTROOM_FLOOR_Y + 2.7, 17.15);
-const FART_SHOCK_WIDE_POSITION = new THREE.Vector3(31.3, RESTROOM_FLOOR_Y + 3.9, 24.6);
-const FART_SHOCK_WIDE_LOOK_AT = new THREE.Vector3(32.6, RESTROOM_FLOOR_Y + 1.15, 16.4);
+// Framing stays tight on the shocked customers and the restroom entrance:
+// pulling further south/higher exposed the blue escalator, WC sign and
+// restaurant band plus a wall of grey (player report, PR #12 follow-up).
+const FART_SHOCK_WAYPOINT = new THREE.Vector3(30.6, RESTROOM_FLOOR_Y + 2.4, 17.15);
+const FART_SHOCK_WIDE_POSITION = new THREE.Vector3(28.6, RESTROOM_FLOOR_Y + 2.4, 21.6);
+const FART_SHOCK_WIDE_LOOK_AT = new THREE.Vector3(32.6, RESTROOM_FLOOR_Y + 1.05, 17.4);
 
 type StallState = 'closed' | 'entering' | 'occupied' | 'exiting';
 type StallSequencePhase = 'camera' | 'open' | 'step' | 'close' | 'return';
