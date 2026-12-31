@@ -81,7 +81,7 @@ describe('Interaction, Dialogue, Camera & Mission Audit Regression Suite', () =>
       'employee-maya': 'MAYA',
       'employee-yossi': 'YOSSI',
       'npc-giant': 'GIANT',
-      'employee-noa': 'NOA',
+      'employee-noa': 'CASHIER',
       'guard-avi': 'AVI',
       'guard-omer': 'OMER',
     };
@@ -97,7 +97,7 @@ describe('Interaction, Dialogue, Camera & Mission Audit Regression Suite', () =>
     }
   });
 
-  it('keeps saleswoman Noa pinned behind the restaurant counter during dialogue clearance', () => {
+  it('keeps the cashier pinned behind the restaurant counter during dialogue clearance', () => {
     const palette = createPalette(new AssetManager());
     const collision = new CollisionManager();
     const dialogue = new DialogueManager();

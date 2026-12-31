@@ -1462,6 +1462,8 @@ export class CustomerAISystem {
     actor.rig.hips.position.y = 0.78;
     actor.rig.leftLeg.rotation.x = 0;
     actor.rig.rightLeg.rotation.x = 0;
+    actor.rig.leftKnee.rotation.x = 0;
+    actor.rig.rightKnee.rotation.x = 0;
     actor.rig.leftArm.rotation.x = 0;
     actor.rig.rightArm.rotation.x = 0;
     if (actor.activeSeatId) {
@@ -2281,6 +2283,8 @@ export class CustomerAISystem {
     actor.rig.hips.position.y = 0.5;
     actor.rig.leftLeg.rotation.x = -1.35;
     actor.rig.rightLeg.rotation.x = -1.35;
+    actor.rig.leftKnee.rotation.x = 1.25;
+    actor.rig.rightKnee.rotation.x = 1.25;
     actor.rig.leftArm.rotation.x = -0.55;
     actor.rig.rightArm.rotation.x = -0.55;
     actor.rig.headGroup.rotation.y = Math.sin(actor.walkCycle) * 0.22;
@@ -2293,6 +2297,8 @@ export class CustomerAISystem {
       const swing = Math.sin(actor.walkCycle) * 0.42;
       actor.rig.leftLeg.rotation.x = swing;
       actor.rig.rightLeg.rotation.x = -swing;
+      actor.rig.leftKnee.rotation.x = Math.max(0, -Math.cos(actor.walkCycle)) * 0.4;
+      actor.rig.rightKnee.rotation.x = Math.max(0, Math.cos(actor.walkCycle)) * 0.4;
       if (actor.cartGroup) {
         actor.rig.leftArm.rotation.x = -0.82 + Math.sin(actor.walkCycle * 2) * 0.04;
         actor.rig.rightArm.rotation.x = -0.82 + Math.sin(actor.walkCycle * 2) * 0.04;
@@ -2309,6 +2315,8 @@ export class CustomerAISystem {
     actor.walkCycle += dt * (1.15 + actor.headSwayFreq * 0.6);
     actor.rig.leftLeg.rotation.x *= 1 - blend;
     actor.rig.rightLeg.rotation.x *= 1 - blend;
+    actor.rig.leftKnee.rotation.x *= 1 - blend;
+    actor.rig.rightKnee.rotation.x *= 1 - blend;
     if (actor.cartGroup) {
       actor.rig.leftArm.rotation.x = THREE.MathUtils.lerp(actor.rig.leftArm.rotation.x, -0.58, blend);
       actor.rig.rightArm.rotation.x = THREE.MathUtils.lerp(actor.rig.rightArm.rotation.x, -0.58, blend);

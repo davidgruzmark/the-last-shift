@@ -9,8 +9,14 @@ export interface KfirRig {
   headGroup: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
+  /** Elbow joints (children of the shoulder arm groups) for natural bends. */
+  leftForearm: THREE.Group;
+  rightForearm: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
+  /** Knee pivots (children of the leg pivots): rotate +x to bend the shin back. */
+  leftKnee: THREE.Group;
+  rightKnee: THREE.Group;
   holsteredPistol: THREE.Group;
   /** Belt-mounted walkie-talkie; hidden while Kfir holds the radio in hand. */
   beltRadio: THREE.Group;
@@ -308,8 +314,12 @@ export function createKfirModel(
   goatee.userData.noSelfShadow = true;
   headGroup.add(goatee);
 
-  // Arms pivoted at shoulders (short polo sleeves + fair forearms/hands)
-  const buildArm = (xOffset: number): THREE.Group => {
+  // Arms pivoted at shoulders (short polo sleeves + fair forearms/hands).
+  // Each arm has a real elbow joint 0.21 below the shoulder so held-prop
+  // poses (radio to mouth, phone at chest) bend naturally instead of
+  // swinging one rigid plank into the face. Segment lengths are unchanged:
+  // hand centre still sits 0.465 below the shoulder when straight.
+  const buildArm = (xOffset: number): { arm: THREE.Group; forearm: THREE.Group } => {
     const arm = new THREE.Group();
     arm.position.set(xOffset, 0.48, 0);
 
@@ -321,23 +331,34 @@ export function createKfirModel(
     sleeveCuff.position.y = -0.195;
     arm.add(sleeveCuff);
 
-    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.25, 0.11), skinMat);
-    forearm.position.y = -0.325;
+    const forearm = new THREE.Group();
+    forearm.position.y = -0.21;
     arm.add(forearm);
 
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.095, 0.1), skinMat);
-    hand.position.y = -0.465;
-    arm.add(hand);
+    // Elbow block fills the joint so a bent arm never shows a gap/chop.
+    const elbow = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.11, 0.108), skinMat);
+    elbow.position.y = -0.01;
+    forearm.add(elbow);
 
-    return arm;
+    const forearmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.25, 0.11), skinMat);
+    forearmMesh.position.y = -0.115;
+    forearm.add(forearmMesh);
+
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.095, 0.1), skinMat);
+    hand.position.y = -0.255;
+    forearm.add(hand);
+
+    return { arm, forearm };
   };
 
-  const leftArm = buildArm(0.33);
-  const rightArm = buildArm(-0.33);
+  const left = buildArm(0.33);
+  const right = buildArm(-0.33);
+  const leftArm = left.arm;
+  const rightArm = right.arm;
   torso.add(leftArm, rightArm);
 
   // Legs pivoted at hips (beige work trousers + dark work shoes)
-  const buildLeg = (xOffset: number): THREE.Group => {
+  const buildLeg = (xOffset: number): { leg: THREE.Group; knee: THREE.Group } => {
     const leg = new THREE.Group();
     leg.position.set(xOffset, -0.05, 0);
 
@@ -345,19 +366,23 @@ export function createKfirModel(
     thigh.position.y = -0.18;
     leg.add(thigh);
 
+    // Knee pivot so seated poses bend naturally instead of legs through sofa.
+    const knee = new THREE.Group();
+    knee.position.y = -0.36;
     const shin = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.28, 0.16), pantsMat);
-    shin.position.y = -0.48;
-    leg.add(shin);
+    shin.position.y = -0.12;
+    knee.add(shin);
 
     const boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.24), bootsMat);
-    boot.position.set(0, -0.665, 0.035);
-    leg.add(boot);
+    boot.position.set(0, -0.305, 0.035);
+    knee.add(boot);
+    leg.add(knee);
 
-    return leg;
+    return { leg, knee };
   };
 
-  const leftLeg = buildLeg(0.12);
-  const rightLeg = buildLeg(-0.12);
+  const { leg: leftLeg, knee: leftKnee } = buildLeg(0.12);
+  const { leg: rightLeg, knee: rightKnee } = buildLeg(-0.12);
   hips.add(leftLeg, rightLeg);
 
   enableShadows(root);
@@ -369,8 +394,12 @@ export function createKfirModel(
     headGroup,
     leftArm,
     rightArm,
+    leftForearm: left.forearm,
+    rightForearm: right.forearm,
     leftLeg,
     rightLeg,
+    leftKnee,
+    rightKnee,
     holsteredPistol,
     beltRadio: radioGroup,
     badge,

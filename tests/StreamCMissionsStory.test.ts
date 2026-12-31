@@ -142,10 +142,10 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       expect(ALL_CAMPAIGN_MISSIONS.some((m) => m.id === 'mission-10')).toBe(true);
 
       i18n.setLanguage('he');
-      expect(i18n.t('m10.title')).toBe('מצוקקה');
+      expect(i18n.t('m10.title')).toBe('מצוקקה (פנו דרך)');
 
       i18n.setLanguage('en');
-      expect(i18n.t('m10.title')).toBe('CODE BROWN');
+      expect(i18n.t('m10.title')).toBe('CODE BROWN (MAKE WAY)');
 
       expect(getCampaignOrdinal('mission-10')).toBe(4);
       expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([

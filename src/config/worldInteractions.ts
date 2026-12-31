@@ -84,12 +84,15 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
     ],
   },
   {
-    // Restaurant saleswoman behind the Floor 2 counter. In mission-07 she
+    // Restaurant cashier behind the Floor 2 counter. In mission-07 she
     // (not the Shift Manager) tells Kfir about the kitchen emergency.
+    // She is talked to from the customer side: the interaction point sits
+    // in front of the counter so its collider never blocks the talk LOS.
     id: 'employee-noa',
-    name: 'Noa',
+    name: 'The Cashier',
     nameKey: 'npc.Noa',
     position: new THREE.Vector3(37.6, 5.8, -13.25),
+    interactionPoint: new THREE.Vector3(37.6, 5.8, -11.35),
     floor: 2,
     facingYaw: 0,
     pinned: true,
@@ -100,11 +103,11 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
       hairStyle: 'ponytail',
       shirtColor: 0xffda1a,
       pantsColor: 0x1f2b3a,
-      badgeLabel: 'NOA',
+      badgeLabel: 'CASHIER',
     },
     lines: [
       {
-        speaker: 'NOA (RESTAURANT)',
+        speaker: 'THE CASHIER (RESTAURANT)',
         speakerKey: 'speaker.NOA (RESTAURANT)',
         text: 'Hungry, Kfir? Meatballs are fresh, and the ribeye special is Medium or nothing in my kitchen.',
         textKey: 'ambient.noa.1',
@@ -112,7 +115,7 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
       {
         speaker: 'KFIR',
         speakerKey: 'speaker.KFIR',
-        text: 'Careful, Noa. Talk like that and I will move in behind the counter.',
+        text: 'Careful. Talk like that and I will move in behind the counter.',
         textKey: 'ambient.noa.2',
       },
     ],

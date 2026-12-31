@@ -59,21 +59,21 @@ describe('Stream A: Audio, Environment 3D, Restroom, Traffic & Day-Night Shift',
       try {
         const testSfx = new SoundEffects();
         testSfx.setAmbience('store');
+        testSfx.setAmbience('warehouse');
+        testSfx.setAmbience('stairs');
+        testSfx.setAmbience('none');
 
-        // Target gain must be inaudible (0.0001) instead of loud static
-        expect(setTargetAtTimeSpy).toHaveBeenCalledWith(0.0001, expect.any(Number), expect.any(Number));
-
-        // Buffer channel data must be completely silent (all zeros)
+        // Ambience never starts a loop source and never raises a gain:
+        // no white noise, and no silent orphan loop either.
+        expect(mockBufferSource.start).not.toHaveBeenCalled();
+        expect(testSfx.isAmbienceActive()).toBe(false);
+        for (const call of setTargetAtTimeSpy.mock.calls) {
+          expect(call[0]).toBe(0.0001);
+        }
         if (createdBufferData) {
           const maxAmp = (createdBufferData as Float32Array).reduce((m, val) => Math.max(m, Math.abs(val)), 0);
           expect(maxAmp).toBe(0);
         }
-
-        testSfx.setAmbience('warehouse');
-        expect(setTargetAtTimeSpy).toHaveBeenLastCalledWith(0.0001, expect.any(Number), expect.any(Number));
-
-        testSfx.setAmbience('none');
-        expect(setTargetAtTimeSpy).toHaveBeenLastCalledWith(0.0001, expect.any(Number), expect.any(Number));
       } finally {
         if (prevWindow === undefined) {
           delete (globalThis as { window?: unknown }).window;

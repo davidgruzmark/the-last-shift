@@ -31,7 +31,6 @@ const M9_KEYS = [
   'm9.obj.stella',
   'm9.stella.take.1',
   'm9.stella.have.1',
-  'ending.kfir.stella',
   'm9.obj.leave',
   'm9.obj.car',
   'm9.obj.home',

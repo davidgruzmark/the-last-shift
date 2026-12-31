@@ -150,7 +150,8 @@ describe('Part F polish — aim shoulder, police camera, siren, footsteps, music
   });
 
   it('NPC footsteps attenuate with distance and vanish far away', () => {
-    expect(footstepGainForDistance(0.5)).toBe(1);
+    // Capped below the player's own step even point-blank (no double steps).
+    expect(footstepGainForDistance(0.5)).toBe(0.55);
     expect(footstepGainForDistance(5)).toBeLessThan(0.45);
     expect(footstepGainForDistance(10)).toBeLessThan(0.15);
     expect(footstepGainForDistance(14)).toBe(0);

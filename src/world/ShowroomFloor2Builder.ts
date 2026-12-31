@@ -299,7 +299,7 @@ export function buildShowroomFloor2(
   placeProp(group, collision, 'f2-rest-table-3', createRestaurantTable(palette), 34.0, -3.6, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-rest-table-4', createRestaurantTable(palette), 40.6, -3.6, 0, FLOOR2_Y);
 
-  // Restaurant saleswoman (Noa) is an interactive NPC (employee-noa in
+  // Restaurant cashier is an interactive NPC (employee-noa in
   // worldInteractions) standing behind this counter; no static rig here.
 
   // POS Register on counter in front of cashier

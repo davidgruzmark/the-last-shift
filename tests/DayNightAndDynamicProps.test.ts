@@ -205,16 +205,16 @@ describe('Stage W3: Outdoor Day/Night Sky & DynamicPropSystem', () => {
       expect(createBufferSourceSpy).not.toHaveBeenCalled();
       expect(startSpy).not.toHaveBeenCalled();
 
-      // Transitioning from store -> stairs must stop the store loop and not start stairs noise
+      // No zone kind ever starts an ambience loop (silent orphan included)
       localSfx.setAmbience('store');
-      expect(createBufferSourceSpy).toHaveBeenCalledTimes(1);
-      expect(startSpy).toHaveBeenCalledTimes(1);
-
+      localSfx.setAmbience('warehouse');
       localSfx.setAmbience('stairs');
-      expect(stopSpy).toHaveBeenCalledTimes(1);
-      expect(disconnectSpy).toHaveBeenCalledTimes(1);
-      expect(createBufferSourceSpy).toHaveBeenCalledTimes(1);
-      expect(setTargetSpy).toHaveBeenLastCalledWith(0.0001, 0, 0.08);
+      localSfx.setAmbience('none');
+      expect(createBufferSourceSpy).not.toHaveBeenCalled();
+      expect(startSpy).not.toHaveBeenCalled();
+      expect(stopSpy).not.toHaveBeenCalled();
+      expect(disconnectSpy).not.toHaveBeenCalled();
+      expect(localSfx.isAmbienceActive()).toBe(false);
     } finally {
       if (prevWindow === undefined) {
         delete (globalThis as { window?: unknown }).window;

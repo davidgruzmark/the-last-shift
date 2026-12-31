@@ -250,20 +250,20 @@ describe('Audio & Footsteps Audit', () => {
     });
   });
 
-  it('keeps setAmbience completely silent with zero white noise', () => {
+  it('setAmbience never starts a loop source for any zone kind', () => {
     const env = createMockAudioEnv('running');
     withMockWindowAudio(env.AudioContextCtor, () => {
       const sfx = new SoundEffects();
       sfx.unlock();
       sfx.setAmbience('store');
       sfx.setAmbience('warehouse');
+      sfx.setAmbience('stairs');
+      sfx.setAmbience('none');
 
-      // Every ambience loop buffer must be all zeros, and every gain target must be 0.0001
-      for (const started of env.bufferSourceStarts) {
-        expect(started.maxSample).toBe(0);
-      }
+      // No silent-buffer orphan loop either: nothing was ever started.
+      expect(env.bufferSourceStarts.length).toBe(0);
+      expect(sfx.isAmbienceActive()).toBe(false);
       const targetOps = env.gainOps.filter((op) => op.method === 'setTargetAtTime');
-      expect(targetOps.length).toBeGreaterThan(0);
       for (const op of targetOps) {
         expect(op.value).toBe(0.0001);
       }

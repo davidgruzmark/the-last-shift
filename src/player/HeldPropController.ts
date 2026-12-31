@@ -30,18 +30,50 @@ export function resolveHeldProp(request: HeldPropRequest): HeldPropId {
 interface ArmPose {
   leftX: number;
   leftZ: number;
+  leftElbowX: number;
+  leftElbowZ: number;
   rightX: number;
   rightZ: number;
+  rightElbowX: number;
+  rightElbowZ: number;
   headX: number;
+  /** Slight head turn toward the prop (radians, + turns toward his left). */
+  headY: number;
 }
 
+/**
+ * Held poses use the elbow joints: the upper arm stays low and tucked while
+ * the forearm folds up, so the hand (and prop) ends beside the mouth/chest
+ * instead of one rigid arm spearing across the face. Angles were solved
+ * against the rig geometry (shoulder at torso-local (±0.33, 0.48, 0),
+ * elbow 0.21 down the upper arm, hand 0.255 past the elbow):
+ * - radio: hand at ~(0.34, 0.54, 0.20) — beside the chin, clear of the
+ *   cheek/ear (head half-width 0.17 + ear), radio upright at mouth height.
+ * - phone: hand at ~(-0.21, 0.30, 0.25) — chest height, screen tilted up.
+ * - bag: hand low by the hip, bag hanging plumb.
+ */
 const POSES: Record<Exclude<HeldPropId, 'none'>, ArmPose> = {
-  // Left hand brings the walkie-talkie up to Kfir's mouth/ear.
-  radio: { leftX: -2.42, leftZ: -0.42, rightX: 0.04, rightZ: -0.11, headX: 0.06 },
-  // Right hand holds the phone up at chest height, head tilted down at it.
-  phone: { leftX: 0.04, leftZ: 0.11, rightX: -1.18, rightZ: 0.34, headX: 0.34 },
-  // Right hand carries the Wolt bag down by his side.
-  bag: { leftX: 0.04, leftZ: 0.11, rightX: -0.52, rightZ: 0.14, headX: 0.1 },
+  radio: {
+    leftX: -0.55, leftZ: 0.42, leftElbowX: -2.24, leftElbowZ: -0.06,
+    rightX: 0.04, rightZ: -0.11, rightElbowX: -0.08, rightElbowZ: 0,
+    headX: 0.05, headY: 0.14,
+  },
+  phone: {
+    leftX: 0.04, leftZ: 0.11, leftElbowX: -0.08, leftElbowZ: 0,
+    rightX: -0.3, rightZ: -0.22, rightElbowX: -1.74, rightElbowZ: 0.71,
+    headX: 0.42, headY: -0.08,
+  },
+  bag: {
+    leftX: 0.04, leftZ: 0.11, leftElbowX: -0.08, leftElbowZ: 0,
+    rightX: -0.42, rightZ: -0.14, rightElbowX: -0.15, rightElbowZ: -0.05,
+    headX: 0.08, headY: 0,
+  },
+};
+
+const REST_POSE: ArmPose = {
+  leftX: 0, leftZ: 0.11, leftElbowX: 0, leftElbowZ: 0,
+  rightX: 0, rightZ: -0.11, rightElbowX: 0, rightElbowZ: 0,
+  headX: 0, headY: 0,
 };
 
 function mat(color: number, roughness = 0.75): THREE.MeshStandardMaterial {
@@ -51,27 +83,38 @@ function mat(color: number, roughness = 0.75): THREE.MeshStandardMaterial {
 function buildHeldRadio(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'kfir-held-radio';
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.15, 0.075), mat(0x20262e, 0.6));
-  body.position.y = 0.03;
-  const speaker = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.01), mat(0x8f9aa5, 0.5));
-  speaker.position.set(0, 0.045, 0.042);
+  // Chunky walkie-talkie, gripped at its base (group origin = hand centre):
+  // body rises past the fingers to mouth height, antenna clear above it.
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.19, 0.055), mat(0x333e4a, 0.5));
+  body.position.y = 0.075;
+  const speaker = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.095, 0.012), mat(0xb8c4d0, 0.4));
+  speaker.position.set(0, 0.095, 0.03);
+  for (let i = 0; i < 3; i++) {
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.009, 0.006), mat(0x14181d, 0.6));
+    slot.position.set(0, 0.072 + i * 0.024, 0.037);
+    group.add(slot);
+  }
+  const ptt = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.05, 0.03), mat(0xd97706, 0.5));
+  ptt.position.set(-0.044, 0.1, 0);
+  const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.025, 8), mat(0x14181d, 0.6));
+  knob.position.set(0.02, 0.18, 0);
   const led = new THREE.Mesh(
-    new THREE.BoxGeometry(0.014, 0.014, 0.01),
+    new THREE.BoxGeometry(0.016, 0.016, 0.01),
     new THREE.MeshStandardMaterial({
       color: 0x2ecc71,
       emissive: 0x2ecc71,
-      emissiveIntensity: 0.9,
+      emissiveIntensity: 1.1,
       roughness: 0.3,
     }),
   );
-  led.position.set(0.016, 0.095, 0.042);
+  led.position.set(-0.02, 0.155, 0.03);
   const antenna = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.006, 0.009, 0.15, 6),
+    new THREE.CylinderGeometry(0.007, 0.011, 0.21, 6),
     mat(0x14181d, 0.7),
   );
-  antenna.position.set(-0.014, 0.17, -0.02);
-  antenna.rotation.z = 0.12;
-  group.add(body, speaker, led, antenna);
+  antenna.position.set(-0.024, 0.26, -0.01);
+  antenna.rotation.z = 0.06;
+  group.add(body, speaker, ptt, knob, led, antenna);
   group.traverse((child) => {
     if (child instanceof THREE.Mesh) child.castShadow = true;
   });
@@ -89,7 +132,7 @@ function buildHeldPhone(): THREE.Group {
     new THREE.MeshStandardMaterial({
       color: 0x009de0,
       emissive: 0x009de0,
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.85,
       roughness: 0.35,
     }),
   );
@@ -146,27 +189,35 @@ export class HeldPropController {
   private readonly phoneProp: THREE.Group;
   private readonly bagProp: THREE.Group;
   private current: HeldPropId = 'none';
-  private pose: ArmPose = { leftX: 0, leftZ: 0.11, rightX: 0, rightZ: -0.11, headX: 0 };
+  private pose: ArmPose = { ...REST_POSE };
   private talkTime = 0;
 
   constructor(rig: KfirRig) {
     this.rig = rig;
+    // Props ride the forearm groups at the hand (0.255 past the elbow).
+    // Their local rotations counter the solved pose angles so each prop
+    // sits upright in world space once the pose settles: radio vertical
+    // with speaker facing forward, phone screen tilted up at his face,
+    // bag hanging plumb from the grip.
     this.radioProp = buildHeldRadio();
-    this.radioProp.position.set(0, -0.47, 0.03);
-    this.radioProp.rotation.set(0.5, 0, 0.15);
+    this.radioProp.position.set(0, -0.27, 0.01);
+    this.radioProp.scale.setScalar(1.15);
+    this.radioProp.rotation.set(2.647, -0.15, -0.336);
     this.radioProp.visible = false;
-    rig.leftArm.add(this.radioProp);
+    rig.leftForearm.add(this.radioProp);
 
     this.phoneProp = buildHeldPhone();
-    this.phoneProp.position.set(0, -0.47, 0.04);
-    this.phoneProp.rotation.set(-0.9, 0, 0);
+    this.phoneProp.position.set(0, -0.27, 0.01);
+    this.phoneProp.rotation.set(-0.623, 0.292, 2.411);
+    this.phoneProp.scale.setScalar(1.25);
     this.phoneProp.visible = false;
-    rig.rightArm.add(this.phoneProp);
+    rig.rightForearm.add(this.phoneProp);
 
     this.bagProp = buildWoltBag(0.92);
-    this.bagProp.position.set(0, -0.5, 0.02);
+    this.bagProp.position.set(0, -0.29, 0.01);
+    this.bagProp.rotation.set(0.563, 0.084, 0.17);
     this.bagProp.visible = false;
-    rig.rightArm.add(this.bagProp);
+    rig.rightForearm.add(this.bagProp);
   }
 
   getCurrentProp(): HeldPropId {
@@ -183,6 +234,15 @@ export class HeldPropController {
    * Advances the held pose. `speaking` adds a small talk bob (radio/phone
    * scenes while Kfir's own line is showing); listening stays steadier.
    */
+  /** Hide every held prop without touching the pose (cinematic ending owns Kfir). */
+  hideAll(): void {
+    this.current = 'none';
+    this.radioProp.visible = false;
+    this.phoneProp.visible = false;
+    this.bagProp.visible = false;
+    if (this.rig.beltRadio) this.rig.beltRadio.visible = true;
+  }
+
   update(dt: number, prop: HeldPropId, speaking = false): void {
     this.current = prop;
     this.radioProp.visible = prop === 'radio';
@@ -191,32 +251,43 @@ export class HeldPropController {
     if (this.rig.beltRadio) {
       this.rig.beltRadio.visible = prop !== 'radio';
     }
-    if (prop === 'none') return;
-
     this.talkTime += Math.max(0, dt);
-    const target = { ...POSES[prop] };
+    const target = prop === 'none' ? { ...REST_POSE } : { ...POSES[prop] };
     if (speaking && (prop === 'radio' || prop === 'phone')) {
-      const bob = Math.sin(this.talkTime * 7.5) * 0.035;
-      if (prop === 'radio') target.leftX += bob;
-      else target.rightX += bob;
+      const bob = Math.sin(this.talkTime * 7.5) * 0.03;
+      if (prop === 'radio') target.leftElbowX += bob;
+      else target.rightElbowX += bob;
       target.headX += Math.sin(this.talkTime * 7.5 + 0.6) * 0.02;
     }
-    const blend = dt > 0 ? 1 - Math.exp(-16 * dt) : 1;
+    // Smooth in/out: releasing a prop eases the elbows/head back to rest
+    // instead of snapping, then PlayerAnimation (which runs first and owns
+    // the shoulders) takes over cleanly. While a prop is held this
+    // controller owns both arms, elbows and the head tilt/turn.
+    const blend = dt > 0 ? 1 - Math.exp(-10 * dt) : 1;
     const damp = (from: number, to: number) => from + (to - from) * blend;
-    this.pose = {
-      leftX: damp(this.pose.leftX, target.leftX),
-      leftZ: damp(this.pose.leftZ, target.leftZ),
-      rightX: damp(this.pose.rightX, target.rightX),
-      rightZ: damp(this.pose.rightZ, target.rightZ),
-      headX: damp(this.pose.headX, target.headX),
-    };
-    // Only the prop arm is fully posed; the free arm keeps its animated
-    // swing unless the prop pose explicitly parks it (radio/phone/bag all
-    // park the free arm near idle so the silhouette reads clearly).
+    const next = { ...this.pose };
+    (Object.keys(target) as Array<keyof ArmPose>).forEach((key) => {
+      next[key] = damp(this.pose[key], target[key]);
+    });
+    this.pose = next;
+    if (prop === 'none') {
+      // Only unwind the joints PlayerAnimation does not own.
+      this.rig.leftForearm.rotation.x = this.pose.leftElbowX;
+      this.rig.leftForearm.rotation.z = this.pose.leftElbowZ;
+      this.rig.rightForearm.rotation.x = this.pose.rightElbowX;
+      this.rig.rightForearm.rotation.z = this.pose.rightElbowZ;
+      this.rig.headGroup.rotation.y = this.pose.headY;
+      return;
+    }
     this.rig.leftArm.rotation.x = this.pose.leftX;
     this.rig.leftArm.rotation.z = this.pose.leftZ;
+    this.rig.leftForearm.rotation.x = this.pose.leftElbowX;
+    this.rig.leftForearm.rotation.z = this.pose.leftElbowZ;
     this.rig.rightArm.rotation.x = this.pose.rightX;
     this.rig.rightArm.rotation.z = this.pose.rightZ;
+    this.rig.rightForearm.rotation.x = this.pose.rightElbowX;
+    this.rig.rightForearm.rotation.z = this.pose.rightElbowZ;
     this.rig.headGroup.rotation.x = this.pose.headX;
+    this.rig.headGroup.rotation.y = this.pose.headY;
   }
 }

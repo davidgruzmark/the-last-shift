@@ -209,7 +209,7 @@ describe('Wolt bridge (mission-07 intro)', () => {
     expect(resolveHeldProp({ radio: false, phone: false, bag: false, gunDrawn: false })).toBe('none');
   });
 
-  it('held radio pose raises the left arm to the face and hides the belt radio', () => {
+  it('held radio pose bends the elbow, radio beside the mouth clear of the head', () => {
     const palette = createPalette(new AssetManager());
     const rig = createKfirModel(palette);
     const held = new HeldPropController(rig);
@@ -221,15 +221,26 @@ describe('Wolt bridge (mission-07 intro)', () => {
     expect(held.isPropVisible('phone')).toBe(false);
     expect(held.isPropVisible('bag')).toBe(false);
     expect(rig.beltRadio.visible).toBe(false);
-    // Left arm up by the mouth/ear, not hanging at his side.
-    expect(rig.leftArm.rotation.x).toBeLessThan(-2.1);
-    expect(rig.leftArm.rotation.z).toBeLessThan(-0.25);
+    // Natural bend: upper arm stays low/tucked, forearm folds up so the
+    // hand ends beside the chin, clear of the cheek/ear (head half-width
+    // 0.17 + ear ~0.20) and in front of the face plane.
+    expect(rig.leftArm.rotation.x).toBeGreaterThan(-0.9);
+    expect(rig.leftForearm.rotation.x).toBeLessThan(-1.9);
+    rig.root.updateMatrixWorld(true);
+    const radioPos = new THREE.Vector3();
+    rig.leftForearm.children
+      .find((c) => c.name === 'kfir-held-radio')
+      ?.getWorldPosition(radioPos);
+    expect(radioPos.x).toBeGreaterThan(0.26);
+    expect(radioPos.y).toBeGreaterThan(1.3);
+    expect(radioPos.y).toBeLessThan(1.55);
+    expect(radioPos.z).toBeGreaterThan(0.12);
 
     for (let i = 0; i < 30; i++) held.update(1 / 30, 'phone', false);
     expect(held.isPropVisible('phone')).toBe(true);
     expect(held.isPropVisible('radio')).toBe(false);
     expect(rig.beltRadio.visible).toBe(true);
-    expect(rig.rightArm.rotation.x).toBeLessThan(-0.9);
+    expect(rig.rightForearm.rotation.x).toBeLessThan(-1.2);
     expect(rig.headGroup.rotation.x).toBeGreaterThan(0.2);
 
     for (let i = 0; i < 30; i++) held.update(1 / 30, 'bag', false);
@@ -237,9 +248,13 @@ describe('Wolt bridge (mission-07 intro)', () => {
     expect(rig.rightArm.rotation.x).toBeLessThan(-0.3);
     expect(rig.rightArm.rotation.x).toBeGreaterThan(-0.8);
 
-    held.update(1 / 30, 'none');
+    // Releasing eases the elbows back to rest instead of snapping/chopping.
+    for (let i = 0; i < 60; i++) held.update(1 / 30, 'none');
     expect(held.isPropVisible('bag')).toBe(false);
     expect(rig.beltRadio.visible).toBe(true);
+    expect(Math.abs(rig.leftForearm.rotation.x)).toBeLessThan(0.05);
+    expect(Math.abs(rig.rightForearm.rotation.x)).toBeLessThan(0.05);
+    expect(Math.abs(rig.headGroup.rotation.y)).toBeLessThan(0.05);
   });
 
   it('migrates pre-Wolt mid-Steak saves onto sensible new stages', () => {

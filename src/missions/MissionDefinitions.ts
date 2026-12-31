@@ -390,19 +390,19 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'One bottle, slightly shaken. Check the window situation with your insurance, and maybe stop leaving valuables on display in row B.',
+              text: 'That Jimmy Choo again... maybe those bastards actually did him a favor.',
               textKey: 'm0.return.2',
             },
             {
               speaker: 'LIOR',
               speakerKey: 'speaker.LIOR',
-              text: 'You are a legend, brother. Seriously. I owe you lunch, coffee, whatever you want.',
+              text: 'A favor? Kfir, they broke into my car for a bottle of perfume. Who does that?',
               textKey: 'm0.return.3',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Coffee. And next time, the bottle stays home. Deal?',
+              text: 'Someone who knows what it means to you, apparently. Insurance covers the window, the bottle is back — you got off cheap.',
               textKey: 'm0.return.4',
             },
           ],
@@ -414,13 +414,13 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'SHIFT MANAGER',
               speakerKey: 'speaker.SHIFT MANAGER',
-              text: 'Kfir, police confirmed the pickup. Lior just walked past Checkout holding that bottle like a trophy. Outstanding work.',
+              text: 'Kfir, police confirmed the pickup. All three are in the patrol car. Clean work.',
               textKey: 'm0.return.5',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Copy that. One bottle saved, one friend calmed down. Standing by for the next call.',
+              text: 'Copy that. Lior is calm, the bottle is home... well, with Lior. Standing by for the next call.',
               textKey: 'm0.return.6',
             },
             {
@@ -1313,19 +1313,20 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm7-reach-kitchen',
         type: 'talk_npc',
-        title: 'Head to the Floor 2 restaurant counter and talk to Noa',
+        title: 'Head to the Floor 2 restaurant counter and talk to the cashier',
         titleKey: 'm7.obj.reach',
         phaseTitle: 'LUNCH BREAK',
         phaseTitleKey: 'm7.phase.lunch',
         targetIds: ['employee-noa'],
         floor: 2,
         targetNpcPositions: {
-          'employee-noa': new THREE.Vector3(37.6, 5.8, -13.25),
+          // Customer side of the counter, where Kfir actually talks to her.
+          'employee-noa': new THREE.Vector3(37.6, 5.8, -11.35),
         },
         npcDialogues: {
           'employee-noa': [
             {
-              speaker: 'NOA (RESTAURANT)',
+              speaker: 'THE CASHIER (RESTAURANT)',
               speakerKey: 'speaker.NOA (RESTAURANT)',
               text: 'Kfir, perfect timing — and I mean that in the worst possible way. Our grill cook ran to the stockroom and left a thick ribeye smoking on the skillet!',
               textKey: 'm7.saleswoman.1',
@@ -1337,7 +1338,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
               textKey: 'm7.saleswoman.2',
             },
             {
-              speaker: 'NOA (RESTAURANT)',
+              speaker: 'THE CASHIER (RESTAURANT)',
               speakerKey: 'speaker.NOA (RESTAURANT)',
               text: 'Seconds. And you look like a man whose lunch just betrayed him. Save that steak to Medium and lunch is on the house.',
               textKey: 'm7.saleswoman.3',
@@ -1345,7 +1346,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'My Wolt portion vanished, so the universe owes me a ribeye. Stand back, Noa — I have got the skillet.',
+              text: 'My Wolt portion vanished, so the universe owes me a ribeye. Stand back — I have got the skillet.',
               textKey: 'm7.saleswoman.4',
             },
           ],
@@ -1370,7 +1371,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
               textKey: 'm7.done.1',
             },
             {
-              speaker: 'NOA (RESTAURANT)',
+              speaker: 'THE CASHIER (RESTAURANT)',
               speakerKey: 'speaker.NOA (RESTAURANT)',
               text: 'You saved our kitchen, Kfir—lunch is on the house, and the Golden Steak trophy is yours!',
               textKey: 'm7.done.2',
@@ -1623,7 +1624,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
   {
     id: 'mission-10',
     number: 10,
-    title: 'CODE BROWN',
+    title: 'CODE BROWN (MAKE WAY)',
     titleKey: 'm10.title',
     description:
       'A sudden stomach emergency strikes! Rush to the Floor 2 restroom before catastrophe strikes.',
@@ -1650,7 +1651,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm10-use-stall',
         type: 'interact',
-        title: 'Rush to the Floor 2 restroom and enter the closed stall ([E])',
+        title: 'Rush to the Floor 2 restroom and enter the stall ([E])',
         titleKey: 'm10.obj.stall',
         targetId: 'restroom-usable-stall-door',
         targetPos: new THREE.Vector3(40.75, 5.8, 17.15),
@@ -1804,7 +1805,7 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
     id: 'mission-10',
     number: 10,
     titleKey: 'm10.title',
-    fallbackTitle: 'CODE BROWN',
+    fallbackTitle: 'CODE BROWN (MAKE WAY)',
     status: 'campaign',
     playable: true,
     launchKind: 'story',
