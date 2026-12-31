@@ -364,8 +364,11 @@ export class HeldPropController {
 
     this.coffeeProp = buildHeldCoffeeCup();
     this.coffeeProp.position.set(0, -0.27, 0.01);
-    this.coffeeProp.rotation.set(-0.5, 0.2, 2.2);
-    this.coffeeProp.scale.setScalar(1.15);
+    // Counter-rotation solved against the coffee arm pose so the mug sits
+    // upright in his hand (the old angles laid it on its side, reading as
+    // a white/black ball in dialogue close-ups).
+    this.coffeeProp.rotation.set(1.22, -0.23, 0.07);
+    this.coffeeProp.scale.setScalar(1.3);
     this.coffeeProp.visible = false;
     rig.rightForearm.add(this.coffeeProp);
     // Perfume bottles ride the right hand at the same scale as the drawer

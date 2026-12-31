@@ -1859,7 +1859,7 @@ export class MissionManager {
           {
             speaker: 'KFIR',
             speakerKey: 'speaker.KFIR',
-            text: 'Wait, I already took the Stella from the staff fridge earlier. Good. Couch beer secured.',
+            text: 'Wait, I already grabbed that earlier. Good — time to head home.',
             textKey: 'm9.stella.have.1',
           },
         ];

@@ -696,7 +696,7 @@ export class GameEngine {
     }> = [
       {
         id: 'chair-f2-restaurant-1',
-        position: new THREE.Vector3(34.0, 5.8, -7.52),
+        position: new THREE.Vector3(34.45, 5.8, -7.52),
         floor: 2,
         facingYaw: Math.PI,
       },
@@ -704,7 +704,7 @@ export class GameEngine {
         id: 'chair-f2-staff-lunch',
         position: new THREE.Vector3(33.4, 5.8, -1.35),
         floor: 2,
-        facingYaw: Math.PI / 2,
+        facingYaw: -Math.PI / 2,
       },
       {
         id: 'chair-f3-break-1',
@@ -734,6 +734,8 @@ export class GameEngine {
           !this.cinematicController.isCutsceneActive() &&
           !this.vehicleManager.isInVehicle(),
         onInteract: () => {
+          // No sitting with the pistol out.
+          this.weaponController.forceHolster();
           this.playerController.setSeated(true, def.position, def.facingYaw);
         },
       });
@@ -1434,6 +1436,7 @@ export class GameEngine {
         this.state.activeOverlay !== 'none' ||
         this.dialogue.isActive() ||
         this.vehicleManager.isInVehicle() ||
+        this.playerController.isSeated() ||
         this.footballMiniGame.isMatchActive()
       ) {
         return;
@@ -1451,6 +1454,7 @@ export class GameEngine {
         this.state.activeOverlay !== 'none' ||
         this.dialogue.isActive() ||
         this.vehicleManager.isInVehicle() ||
+        this.playerController.isSeated() ||
         this.footballMiniGame.isMatchActive()
       ) {
         return;
@@ -1468,6 +1472,7 @@ export class GameEngine {
         this.state.activeOverlay !== 'none' ||
         this.dialogue.isActive() ||
         this.vehicleManager.isInVehicle() ||
+        this.playerController.isSeated() ||
         this.footballMiniGame.isMatchActive()
       ) {
         return;
@@ -1486,6 +1491,7 @@ export class GameEngine {
         this.state.activeOverlay !== 'none' ||
         this.dialogue.isActive() ||
         this.vehicleManager.isInVehicle() ||
+        this.playerController.isSeated() ||
         this.footballMiniGame.isMatchActive()
       ) {
         return;
@@ -1518,6 +1524,7 @@ export class GameEngine {
         this.state.activeOverlay !== 'none' ||
         this.dialogue.isActive() ||
         this.vehicleManager.isInVehicle() ||
+        this.playerController.isSeated() ||
         this.footballMiniGame.isMatchActive()
       ) {
         return;
@@ -2161,6 +2168,7 @@ export class GameEngine {
         this.state.activeOverlay !== 'none' ||
         this.dialogue.isActive() ||
         this.vehicleManager.isInVehicle() ||
+        this.playerController.isSeated() ||
         this.footballMiniGame.isMatchActive() ||
         this.steakMiniGame.isActive()
       ) {

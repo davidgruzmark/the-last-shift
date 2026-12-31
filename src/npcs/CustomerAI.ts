@@ -1185,6 +1185,20 @@ export class CustomerAISystem {
     return floor === 2 ? ESCALATOR_RISE : 0;
   }
 
+  /**
+   * Escalator exit lanes on both landings (up lane x~21.6, down lane
+   * x~24.4): customers must keep moving here, but browsing elsewhere on
+   * the landing apron is fine.
+   */
+  private isOnEscalatorLanding(pos: THREE.Vector3): boolean {
+    const inExitLane =
+      (pos.x >= 20.4 && pos.x <= 22.8) || (pos.x >= 23.2 && pos.x <= 25.6);
+    if (!inExitLane) return false;
+    if (pos.y > 4.5 && pos.z >= -1.6 && pos.z <= 2.2) return true;
+    if (pos.y < 1.3 && pos.z >= 11.8 && pos.z <= 15.0) return true;
+    return false;
+  }
+
   private stepActor(
     actor: CustomerActor,
     dt: number,
@@ -1434,10 +1448,16 @@ export class CustomerAISystem {
 
     actor.midPauseTimer -= dt;
     if (actor.midPauseTimer <= 0) {
-      actor.midPauseTimer = 7.5 + Math.random() * 14.5;
-      actor.pauseTimer = randomBrowsingPause(actor.def.pauseDuration * actor.browseDurationBias);
-      this.animateCustomer(actor, dt, false);
-      return;
+      if (this.isOnEscalatorLanding(actor.position)) {
+        // Never browse-pause on an escalator landing (blocks the exit);
+        // defer the pause until the customer has cleared it.
+        actor.midPauseTimer = 0.5;
+      } else {
+        actor.midPauseTimer = 7.5 + Math.random() * 14.5;
+        actor.pauseTimer = randomBrowsingPause(actor.def.pauseDuration * actor.browseDurationBias);
+        this.animateCustomer(actor, dt, false);
+        return;
+      }
     }
 
     if (distToTarget < 0.44) {
@@ -1480,7 +1500,10 @@ export class CustomerAISystem {
           return;
         }
       }
-      actor.pauseTimer = randomBrowsingPause(actor.def.pauseDuration * actor.browseDurationBias);
+      // Arrival pause, except on an escalator landing (keep clearing it).
+      actor.pauseTimer = this.isOnEscalatorLanding(actor.position)
+        ? 0
+        : randomBrowsingPause(actor.def.pauseDuration * actor.browseDurationBias);
       this.animateCustomer(actor, dt, false);
       return;
     }

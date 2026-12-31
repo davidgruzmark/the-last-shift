@@ -282,7 +282,7 @@ describe('Part D — final mission order, perfume drawer, Lior rewrite, house lo
     expect(TRANSLATIONS.he['m0.title']).toBe('האבידה של הבוכרי');
     expect(TRANSLATIONS.he['m0.return.7']).toBe('הבוכרי הזה.');
     expect(TRANSLATIONS.he['m0.perfumeDone.1']).toBe(
-      'שוב ה-jimmy Choo הזה… אולי החלאות האלה בעצם עשו לו טובה.',
+      'שוב ה-Jimmy Choo הזה… אולי החלאות האלה בעצם עשו לו טובה.',
     );
     expect(TRANSLATIONS.en['m0.perfumeDone.1']).toContain('Jimmy Choo');
   });

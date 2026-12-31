@@ -151,6 +151,9 @@ export class CinematicController {
   private dialogueBlendElapsed = 0;
   private dialogueBlendDuration = 0.72;
   private dialogueCamInitialized = false;
+  // Soft key light that rides with the dialogue camera so the speaker's face
+  // stays readable in dark corners (fridge corridor, break room at night).
+  private readonly dialogueFillLight: THREE.PointLight | null = null;
 
   // Fade-to-black curtain state
   private fadePhase: FadePhase = 'idle';
@@ -177,6 +180,13 @@ export class CinematicController {
 
   constructor(deps: CinematicControllerDeps) {
     this.deps = deps;
+
+    if (deps.scene) {
+      const fill = new THREE.PointLight(0xfff1d6, 0, 8, 1.6);
+      fill.name = 'dialogue-fill-light';
+      deps.scene.add(fill);
+      this.dialogueFillLight = fill;
+    }
 
     // Register player as default 'KFIR' speaker
     this.deps.dialogue.registerSpeaker(
@@ -432,6 +442,7 @@ export class CinematicController {
   }
 
   endDialogueCinematic(): void {
+    if (this.dialogueFillLight) this.dialogueFillLight.intensity = 0;
     if (this.mode === 'dialogue') {
       this.mode = 'idle';
       this.dialogueActive = false;
@@ -517,46 +528,81 @@ export class CinematicController {
     idealDist: number,
     idealSideOffset: number,
     camY: number,
+    avoidPos?: THREE.Vector3 | null,
   ): THREE.Vector3 {
-    const candidates: Array<{ dist: number; side: number }> = [
-      { dist: idealDist, side: idealSideOffset },
-      { dist: idealDist, side: -idealSideOffset },
-      { dist: idealDist, side: 0 },
-      { dist: Math.max(0.95, idealDist * 0.78), side: idealSideOffset * 0.75 },
-      { dist: Math.max(0.95, idealDist * 0.78), side: -idealSideOffset * 0.75 },
-      { dist: Math.max(0.85, idealDist * 0.68), side: 0 },
-    ];
-
-    const collision = this.getCollision();
+    // Candidate placements, best first: the preferred over-the-shoulder spot,
+    // its mirror, dead-center, then progressively wider angles around the
+    // speaker. The wide angles matter when the speaker faces a wall/fridge
+    // at close range (e.g. Kfir at the staff fridge): every forward spot is
+    // inside the geometry, so the camera swings to a 3/4 side view instead
+    // of ending up inside the wall staring at darkness.
+    const candidates: THREE.Vector3[] = [];
     const buildPos = (dist: number, side: number): THREE.Vector3 =>
       new THREE.Vector3(
         lookAt.x + forward.x * dist + right.x * side,
         camY,
         lookAt.z + forward.z * dist + right.z * side,
       );
+    const buildAngled = (dist: number, angleDeg: number): THREE.Vector3 => {
+      const a = (angleDeg * Math.PI) / 180;
+      const dirX = forward.x * Math.cos(a) + right.x * Math.sin(a);
+      const dirZ = forward.z * Math.cos(a) + right.z * Math.sin(a);
+      return new THREE.Vector3(lookAt.x + dirX * dist, camY, lookAt.z + dirZ * dist);
+    };
+    const sideSign = idealSideOffset < 0 ? -1 : 1;
+    candidates.push(
+      buildPos(idealDist, idealSideOffset),
+      buildPos(idealDist, -idealSideOffset),
+      buildPos(idealDist, 0),
+      buildAngled(idealDist, 32 * sideSign),
+      buildAngled(idealDist, -32 * sideSign),
+      buildAngled(idealDist * 0.92, 52 * sideSign),
+      buildAngled(idealDist * 0.92, -52 * sideSign),
+      buildAngled(idealDist * 0.88, 72 * sideSign),
+      buildAngled(idealDist * 0.88, -72 * sideSign),
+      buildAngled(idealDist * 0.95, 90 * sideSign),
+      buildAngled(idealDist * 0.95, -90 * sideSign),
+      buildPos(Math.max(1.55, idealDist * 0.78), idealSideOffset * 0.8),
+      buildPos(Math.max(1.55, idealDist * 0.78), -idealSideOffset * 0.8),
+    );
 
+    // Never park the camera inside/against the other character's body —
+    // that is what put Kfir's gold chain gigantic in frame when Lior spoke.
+    // 1.8m (not just body clearance) also keeps the non-speaker's head from
+    // looming huge in the foreground when the pair stands ~1.2m apart: the
+    // straight over-shoulder candidates are rejected and a wider 3/4 angle
+    // around the speaker wins instead.
+    const tooCloseToOther = (pos: THREE.Vector3): boolean =>
+      avoidPos != null &&
+      Math.abs(pos.y - avoidPos.y) < 2.2 &&
+      Math.hypot(pos.x - avoidPos.x, pos.z - avoidPos.z) < 1.8;
+
+    const collision = this.getCollision();
     if (!collision) {
-      return buildPos(idealDist, idealSideOffset);
+      return candidates.find((c) => !tooCloseToOther(c)) ?? candidates[0];
     }
 
     let bestClamped: THREE.Vector3 | null = null;
     let bestClearance = -1;
 
-    for (const c of candidates) {
-      const desired = buildPos(c.dist, c.side);
-      const clamped = collision.raycastCamera(lookAt, desired, 0.22, 0.65);
-      // Unobstructed candidate: use immediately
+    for (const desired of candidates) {
+      if (tooCloseToOther(desired)) continue;
+      // minDistance stays small on purpose: the old 0.65 floor pushed the
+      // camera THROUGH a wall that was closer than 0.65m to the speaker,
+      // leaving it inside the geometry. Clamping before the wall and
+      // scoring by clearance lets a wider-angle candidate win instead.
+      const clamped = collision.raycastCamera(lookAt, desired, 0.22, 0.3);
       if (clamped.distanceTo(desired) < 0.025) {
         return clamped;
       }
       const clearance = clamped.distanceTo(lookAt);
-      if (clearance > bestClearance) {
+      if (clearance > bestClearance && !tooCloseToOther(clamped)) {
         bestClearance = clearance;
         bestClamped = clamped;
       }
     }
 
-    return bestClamped ?? buildPos(idealDist, idealSideOffset);
+    return bestClamped ?? candidates[0];
   }
 
   /**
@@ -577,9 +623,11 @@ export class CinematicController {
     const npcTarget = isRadioLine ? null : this.resolveConversationPartner();
 
     if (isKfirSpeaker(speakerName, speakerKey) || isRadioLine) {
+      // Medium close-up: aim at chest/neck height from ~2.3m so the head
+      // sits in the upper third instead of filling the whole frame.
       const headY = kfirPos.y + 1.54;
-      const lookAt = new THREE.Vector3(kfirPos.x, headY, kfirPos.z);
-      const camY = headY - 0.04;
+      const lookAt = new THREE.Vector3(kfirPos.x, kfirPos.y + 1.52, kfirPos.z);
+      const camY = headY + 0.02;
 
       if (npcTarget) {
         const toNpc = npcTarget.position.clone().sub(kfirPos).setY(0);
@@ -587,15 +635,17 @@ export class CinematicController {
         const dirToNpc =
           distToNpc > 0.05 ? toNpc.divideScalar(distToNpc) : forwardFromYaw(kfirYaw);
         const right = new THREE.Vector3(-dirToNpc.z, 0, dirToNpc.x);
-        const camDist =
-          distToNpc > 0.05 ? Math.min(1.52, Math.max(1.05, distToNpc * 0.72)) : 1.45;
+        // Keep the full medium-close-up distance even when the partner
+        // stands close; the wide side offset keeps the partner's shoulder
+        // at the frame edge instead of shrinking into Kfir's face.
         const position = this.resolveUnobstructedCameraPosition(
           lookAt,
           dirToNpc,
           right,
-          camDist,
-          0.42,
+          2.6,
+          0.8,
           camY,
+          npcTarget.position,
         );
         return { position, lookAt };
       }
@@ -607,8 +657,8 @@ export class CinematicController {
         lookAt,
         forward,
         right,
-        1.48,
-        0.38,
+        2.35,
+        0.45,
         camY,
       );
       return { position, lookAt };
@@ -624,8 +674,8 @@ export class CinematicController {
       const npcPos = target.position;
       const eyeH = target.eyeHeight ?? (target.seated ? 1.36 : 1.56);
       const headY = npcPos.y + eyeH * 0.96;
-      const lookAt = new THREE.Vector3(npcPos.x, headY, npcPos.z);
-      const camY = headY - 0.04;
+      const lookAt = new THREE.Vector3(npcPos.x, headY - 0.04, npcPos.z);
+      const camY = headY + 0.02;
 
       // Always frame in front of the NPC's actual facing direction (+sin, +cos)
       const npcForward =
@@ -641,18 +691,18 @@ export class CinematicController {
       const toKfir = kfirPos.clone().sub(npcPos).setY(0);
       const kfirAlongForward = toKfir.dot(npcForward);
       const kfirLateral = toKfir.dot(right);
-      let idealDist = 1.34;
-      let sideOffset = -0.34;
+      let idealDist = 2.55;
+      let sideOffset = -0.55;
       if (target.seated && kfirAlongForward < 0.15) {
         // Seated operator facing a console/desk (e.g. Avi at Station B): frame cleanly from 3/4 side-front
-        sideOffset = kfirLateral >= 0 ? 0.72 : -0.72;
-        idealDist = 1.12;
-      } else if (kfirAlongForward > 0.4 && kfirAlongForward < 1.9 && Math.abs(kfirLateral) < 0.75) {
-        // Place camera slightly off to the opposite shoulder of Kfir and avoid sitting behind Kfir's head
-        sideOffset = kfirLateral >= 0 ? -0.44 : 0.44;
-        if (kfirAlongForward < 1.45) {
-          idealDist = Math.max(0.96, kfirAlongForward - 0.22);
-        }
+        sideOffset = kfirLateral >= 0 ? 0.85 : -0.85;
+        idealDist = 1.95;
+      } else if (kfirAlongForward > 0.4 && kfirAlongForward < 2.2 && Math.abs(kfirLateral) < 0.9) {
+        // Kfir stands close in front of the NPC: swing wide to the opposite
+        // shoulder at full distance. The old behaviour shrank the distance
+        // to just in front of Kfir, parking the camera against his body
+        // (giant gold chain in frame) and inside the NPC's face.
+        sideOffset = kfirLateral >= 0 ? -0.95 : 0.95;
       }
 
       const position = this.resolveUnobstructedCameraPosition(
@@ -662,22 +712,23 @@ export class CinematicController {
         idealDist,
         sideOffset,
         camY,
+        kfirPos,
       );
       return { position, lookAt };
     }
 
     // Unregistered / remote speaker (e.g. Shift Manager radio call): frame Kfir's front face
     const headY = kfirPos.y + 1.54;
-    const lookAt = new THREE.Vector3(kfirPos.x, headY, kfirPos.z);
+    const lookAt = new THREE.Vector3(kfirPos.x, kfirPos.y + 1.52, kfirPos.z);
     const forward = forwardFromYaw(kfirYaw);
     const right = new THREE.Vector3(-forward.z, 0, forward.x);
     const position = this.resolveUnobstructedCameraPosition(
       lookAt,
       forward,
       right,
-      1.52,
-      0.38,
-      headY - 0.04,
+      2.35,
+      0.45,
+      headY + 0.02,
     );
     return { position, lookAt };
   }
@@ -747,6 +798,13 @@ export class CinematicController {
     }
 
     this.deps.thirdPersonCamera.applyCinematic(this.camPos, this.camLookAt);
+
+    // Ride the fill light with the camera so the speaker stays lit even
+    // against a dark wall / in the fridge corridor.
+    if (this.dialogueFillLight) {
+      this.dialogueFillLight.position.set(this.camPos.x, this.camPos.y + 0.4, this.camPos.z);
+      this.dialogueFillLight.intensity = 3.2;
+    }
   }
 
   // --- Steak Completion Eating Cutscene (Task 3) ---
@@ -769,7 +827,8 @@ export class CinematicController {
     this.steakTablePos.copy(baseTable);
 
     // South chair of the restaurant table
-    this.steakSeatPos.set(this.steakTablePos.x, this.steakTablePos.y, this.steakTablePos.z + 0.68);
+    // South-east chair of the table (chairs sit at table.x +/- 0.45).
+    this.steakSeatPos.set(this.steakTablePos.x + 0.45, this.steakTablePos.y, this.steakTablePos.z + 0.68);
     this.steakSeatYaw = Math.PI; // Facing north toward the table
 
     this.deps.eventBus?.emit('cinematic:stateChanged', { active: true, mode: 'steak_eating' });
@@ -785,7 +844,7 @@ export class CinematicController {
       // Shot 1: Smoothly glide from the skillet camera into the celebration framing
       const kfirPos = this.deps.playerController.position;
       const camPos = new THREE.Vector3(kfirPos.x + 0.85, kfirPos.y + 1.85, kfirPos.z + 1.65);
-      const camLook = new THREE.Vector3(kfirPos.x, kfirPos.y + 1.48, kfirPos.z);
+      const camLook = new THREE.Vector3(kfirPos.x, kfirPos.y + 1.52, kfirPos.z);
       this.deps.thirdPersonCamera.smoothCinematic(dt, camPos, camLook, 4.5);
 
       // Begin fading to black just before cutting to the dining table

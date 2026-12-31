@@ -145,7 +145,7 @@ export class InteractionUI {
       <div class="hud-panel dialogue-panel hidden" id="dialogue-panel" role="dialog" aria-label="NPC Dialogue">
         <div class="dialogue-header">
           <span class="dialogue-speaker" id="dialogue-speaker">EMPLOYEE</span>
-          <span class="dialogue-progress" id="dialogue-progress">1 / 3</span>
+          <span class="dialogue-progress" id="dialogue-progress" dir="ltr">1 / 3</span>
         </div>
         <div class="dialogue-text" id="dialogue-text"></div>
         <div class="dialogue-auto-advance-bar" id="dialogue-auto-advance-bar" aria-hidden="true">
