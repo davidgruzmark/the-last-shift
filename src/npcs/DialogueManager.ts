@@ -2,6 +2,14 @@ import * as THREE from 'three';
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
 
+export interface DialogueChoice {
+  id: string;
+  text: string;
+  textKey?: string;
+  /** Lines spliced in right after the choice line once this option is picked. */
+  responseLines?: DialogueLine[];
+}
+
 export interface DialogueLine {
   speaker: string;
   text: string;
@@ -10,6 +18,8 @@ export interface DialogueLine {
   speakerPrefix?: string;
   /** 'radio' = remote voice over Kfir's walkie-talkie, not face-to-face. */
   channel?: 'radio';
+  /** When present, the line waits for the player to pick an option (no auto-advance). */
+  choices?: DialogueChoice[];
 }
 
 export interface SpeakerTarget {
@@ -98,6 +108,8 @@ export class DialogueManager {
   private lines: DialogueLine[] = [];
   private index = 0;
   private onCloseCallback: (() => void) | null = null;
+  private onChoiceCallback: ((choiceId: string) => void) | null = null;
+  private lastChoiceId: string | null = null;
   private readonly eventBus?: EventBus<GameEvents>;
 
   // Auto-advance timer (base 4.5s, scaled 3.5s - 6.5s by text length)
@@ -131,6 +143,10 @@ export class DialogueManager {
       ...raw,
       speaker: raw.speakerKey ? i18n.t(raw.speakerKey) : raw.speaker,
       text: raw.textKey ? i18n.t(raw.textKey) : raw.text,
+      choices: raw.choices?.map((choice) => ({
+        ...choice,
+        text: choice.textKey ? i18n.t(choice.textKey) : choice.text,
+      })),
     };
   }
 
@@ -181,6 +197,7 @@ export class DialogueManager {
 
   update(dt: number): void {
     if (!this.active || !this.autoAdvanceEnabled) return;
+    if (this.getCurrentLine()?.choices?.length) return;
     this.autoAdvanceTimer += Math.max(0, dt);
     const progress = this.getAutoAdvanceProgress();
     this.emitProgress(progress);
@@ -229,21 +246,60 @@ export class DialogueManager {
 
   // --- Conversation flow ---
 
-  start(npcName: string, lines: DialogueLine[], onClose?: () => void): void {
+  start(
+    npcName: string,
+    lines: DialogueLine[],
+    onClose?: () => void,
+    onChoice?: (choiceId: string) => void,
+  ): void {
     if (lines.length === 0) return;
     this.active = true;
     this.npcName = npcName;
-    this.lines = lines;
+    this.lines = [...lines];
     this.index = 0;
     this.onCloseCallback = onClose ?? null;
+    this.onChoiceCallback = onChoice ?? null;
+    this.lastChoiceId = null;
     this.autoAdvanceTimer = 0;
     this.autoAdvanceDuration = this.calculateLineDuration(this.getCurrentLine()?.text ?? '');
     this.emitState();
     this.emitProgress(0);
   }
 
+  /** Picks an option on the current choice line, splices its response lines, and moves on. */
+  choose(choiceId: string): boolean {
+    if (!this.active) return false;
+    const raw = this.lines[this.index];
+    const choice = raw?.choices?.find((c) => c.id === choiceId);
+    if (!raw || !choice) return false;
+    this.lastChoiceId = choiceId;
+    const response = choice.responseLines ?? [];
+    this.lines = [
+      ...this.lines.slice(0, this.index + 1),
+      ...response,
+      ...this.lines.slice(this.index + 1),
+    ];
+    this.onChoiceCallback?.(choiceId);
+    // Step past the choice line itself (advance() would refuse while choices remain).
+    this.autoAdvanceTimer = 0;
+    if (this.index + 1 < this.lines.length) {
+      this.index += 1;
+      this.autoAdvanceDuration = this.calculateLineDuration(this.getCurrentLine()?.text ?? '');
+      this.emitState();
+      this.emitProgress(0);
+    } else {
+      this.close();
+    }
+    return true;
+  }
+
+  getLastChoiceId(): string | null {
+    return this.lastChoiceId;
+  }
+
   advance(): boolean {
     if (!this.active) return false;
+    if (this.lines[this.index]?.choices?.length) return false;
     this.autoAdvanceTimer = 0;
     if (this.index + 1 < this.lines.length) {
       this.index += 1;
@@ -264,6 +320,7 @@ export class DialogueManager {
     this.lines = [];
     this.index = 0;
     this.onCloseCallback = null;
+    this.onChoiceCallback = null;
     this.autoAdvanceTimer = 0;
     this.emitState();
     this.emitProgress(0);
@@ -280,6 +337,7 @@ export class DialogueManager {
       index: this.index,
       total: this.lines.length,
       channel: current?.channel,
+      choices: current?.choices?.map((choice) => ({ id: choice.id, text: choice.text })),
     });
   }
 

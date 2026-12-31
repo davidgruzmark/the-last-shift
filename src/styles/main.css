@@ -573,33 +573,6 @@ body.slowmo-active::after {
   white-space: nowrap;
 }
 
-.mission-money-badge {
-  font-size: 11.5px;
-  font-weight: 800;
-  color: #7ee2a8;
-  background: #14261c;
-  border: 1px solid #2b4e3b;
-  padding: 1px 6px;
-  border-radius: 1px;
-}
-
-.mission-money-badge.pay-bump {
-  animation: payBump 0.42s ease-out;
-}
-
-@keyframes payBump {
-  0% {
-    background: var(--signal-green);
-    color: #ffffff;
-    transform: scale(1.1);
-  }
-  100% {
-    background: #14261c;
-    color: #7ee2a8;
-    transform: scale(1);
-  }
-}
-
 .mission-objective-line {
   padding: 7px 10px;
   font-size: 12.5px;
@@ -1608,6 +1581,34 @@ body.onboarding-active #minimap-layer {
   padding: 6px 14px 12px;
 }
 
+.dialogue-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 14px 8px;
+}
+
+.dialogue-choices.hidden {
+  display: none;
+}
+
+.dialogue-choice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 180px;
+  justify-content: center;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 800;
+  border: 1.5px solid var(--ikea-yellow, #ffda1a);
+}
+
+.dialogue-choice-btn:hover,
+.dialogue-choice-btn:focus-visible {
+  background: rgba(255, 218, 26, 0.16);
+}
+
 /* F3 Debug Overlay (Developer Only) */
 .hud-debug {
   padding: 10px 12px;
@@ -1942,6 +1943,112 @@ body.onboarding-active #minimap-layer {
   }
   50%, 100% {
     opacity: 0.25;
+  }
+}
+
+/* CCTV zoom controls + replay chrome (part E) */
+.cctv-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-family: var(--font-mono);
+}
+
+.cctv-zoom-btn {
+  min-width: 34px;
+  padding: 4px 10px;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.cctv-zoom-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.cctv-zoom-label {
+  min-width: 44px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ikea-yellow, #ffda1a);
+}
+
+.cctv-zoom-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.cctv-replay-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  background: #2a1608;
+  border: 1px solid #b45309;
+  font-family: var(--font-mono);
+}
+
+.cctv-replay-bar.hidden {
+  display: none;
+}
+
+.cctv-replay-caption {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.cctv-replay-progress {
+  width: 130px;
+  height: 6px;
+  background: rgba(253, 230, 138, 0.18);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.cctv-replay-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: #f59e0b;
+  transition: width 0.12s linear;
+}
+
+.cctv-replay-skip-btn {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* Tape-rewind tracking noise while the feed runs backwards */
+.cctv-feed-screen.cctv-rewinding .cctv-main-canvas {
+  animation: cctvRewindJitter 0.18s steps(2) infinite;
+  filter: saturate(0.55) contrast(1.15);
+}
+
+.cctv-feed-screen.cctv-rewinding .cctv-scanlines {
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.32) 0px,
+    rgba(0, 0, 0, 0.32) 2px,
+    transparent 2px,
+    transparent 5px
+  );
+}
+
+@keyframes cctvRewindJitter {
+  0% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+  100% {
+    transform: translateY(2px);
   }
 }
 

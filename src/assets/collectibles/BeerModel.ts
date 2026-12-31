@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type BeerVariant = 'stella-artois' | 'heineken' | 'weihenstephaner' | 'maccabi';
+export type BeerVariant = 'stella-artois' | 'heineken' | 'weihenstephaner' | 'goldstar';
 
 export interface BeerModelRig {
   group: THREE.Group;
@@ -33,12 +33,12 @@ const BEER_PALETTES: Record<
     emblem: 0xfef3c7,
     collar: 0xfef3c7,
   },
-  maccabi: {
-    glass: 0x92400e, // classic amber-brown bottle
-    label: 0xfef3c7,
-    cap: 0xd4af37,
-    emblem: 0x1e3a8a,
-    collar: 0x1e3a8a,
+  goldstar: {
+    glass: 0x3b2314, // dark brown bottle
+    label: 0x172554, // deep navy label
+    cap: 0xd4af37, // gold cap
+    emblem: 0xfacc15, // gold star emblem band
+    collar: 0x172554,
   },
 };
 

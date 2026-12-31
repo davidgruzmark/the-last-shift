@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 export type PerfumeVariant =
+  | 'acqua-di-gio'
   | 'jpg-le-male'
   | 'armani-code'
   | 'dior-sauvage'
@@ -22,10 +23,23 @@ interface BottleStyle {
   titleLine1: string;
   titleLine2: string;
   subtitle: string;
-  silhouette: 'torso' | 'tall-rounded' | 'cylinder-ribbed' | 'smoked-flask';
+  silhouette: 'torso' | 'tall-rounded' | 'cylinder-ribbed' | 'smoked-flask' | 'frosted-flask';
 }
 
 const BOTTLE_STYLES: Record<PerfumeVariant, BottleStyle> = {
+  'acqua-di-gio': {
+    glassColor: 0xbfe3e0,
+    emissiveColor: 0x2c4a4c,
+    coreColor: 0x7fb5b2,
+    accentHex: '#134e4a',
+    accentColor: 0x99d5cf,
+    capColor: 0xd7dee2,
+    sparkleColor: 0x67e8f9,
+    titleLine1: 'ACQUA',
+    titleLine2: 'DI GIO',
+    subtitle: 'GIORGIO ARMANI',
+    silhouette: 'frosted-flask',
+  },
   'jpg-le-male': {
     glassColor: 0x161922,
     emissiveColor: 0x0b0e16,
@@ -222,6 +236,22 @@ export function createPerfumeBottle(variant: PerfumeVariant): PerfumeBottleRig {
     const rectCap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.115), capMat);
     rectCap.position.y = 0.495;
     group.add(baseTrim, body, innerTint, silverBand, neck, rectCap);
+  } else if (style.silhouette === 'frosted-flask') {
+    // Acqua di Gio: frosted pale-aqua rounded flask + pale stone cap
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.34, 12), glassMat);
+    body.scale.set(1.05, 1.0, 0.72);
+    body.position.y = 0.19;
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.28, 10), darkCoreMat);
+    core.scale.set(1.05, 1.0, 0.72);
+    core.position.y = 0.18;
+    const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.145, 0.06, 12), glassMat);
+    shoulder.scale.set(1.05, 1.0, 0.72);
+    shoulder.position.y = 0.39;
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.05, 10), trimMat);
+    neck.position.y = 0.44;
+    const stoneCap = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.09, 0.11, 12), capMat);
+    stoneCap.position.y = 0.515;
+    group.add(body, core, shoulder, neck, stoneCap);
   } else {
     // Armani Code Parfum: tall rounded-square matte-black architectural flacon + silver cap/band
     const baseTrim = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.045, 0.17), trimMat);
@@ -257,7 +287,9 @@ export function createPerfumeBottle(variant: PerfumeVariant): PerfumeBottleRig {
         ? 0.116
         : style.silhouette === 'smoked-flask'
           ? 0.078
-          : 0.095;
+          : style.silhouette === 'frosted-flask'
+            ? 0.112
+            : 0.095;
   const frontLabel = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.01), labelMat);
   frontLabel.position.set(0, 0.21, labelZ);
   const backLabel = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.01), labelMat);

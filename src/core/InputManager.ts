@@ -45,6 +45,8 @@ export class InputManager {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleWindowBlur);
+    window.addEventListener('pagehide', this.handleWindowBlur);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
     document.addEventListener('pointerlockchange', this.handlePointerLockChange);
     document.addEventListener('mousemove', this.handleMouseMove);
     this.targetElement.addEventListener('mousedown', this.handleMouseDown);
@@ -186,6 +188,8 @@ export class InputManager {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleWindowBlur);
+    window.removeEventListener('pagehide', this.handleWindowBlur);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
     document.removeEventListener('mousemove', this.handleMouseMove);
     this.targetElement.removeEventListener('mousedown', this.handleMouseDown);
@@ -246,6 +250,13 @@ export class InputManager {
     if (event.code === 'KeyE' && isFreshPress) {
       this.eventBus.emit('input:interact', {});
     }
+    // CCTV feed zoom (holding the key keeps stepping through zoom levels).
+    if (event.code === 'Equal' || event.code === 'NumpadAdd') {
+      this.eventBus.emit('input:cctvZoomIn', {});
+    }
+    if (event.code === 'Minus' || event.code === 'NumpadSubtract') {
+      this.eventBus.emit('input:cctvZoomOut', {});
+    }
     if (event.code === 'KeyP' && isFreshPress) {
       this.eventBus.emit('input:phone', {});
     }
@@ -290,7 +301,13 @@ export class InputManager {
       event.preventDefault();
       this.eventBus.emit('debug:toggled', { visible: true });
     }
-    this.pressedKeys.add(event.code);
+    // Only a fresh press registers as held. OS key-repeat must not re-add a
+    // key after clearKeys() (overlay open, blur, dialogue): the player may
+    // release Shift while the overlay is up and the repeat stream would
+    // otherwise latch sprint on with no matching keyup.
+    if (!event.repeat) {
+      this.pressedKeys.add(event.code);
+    }
   };
 
   private handleKeyUp = (event: KeyboardEvent): void => {
@@ -298,14 +315,24 @@ export class InputManager {
   };
 
   private handleWindowBlur = (): void => {
-    this.pressedKeys.clear();
-    this.isDragging = false;
-    this.isAimingHeld = false;
-    this.jumpQueued = false;
+    // Focus loss can swallow keyup/pointerup: clear *everything*, touch
+    // sprint/move included, so sprint can never latch across it.
+    this.clearKeys();
+  };
+
+  private handleVisibilityChange = (): void => {
+    if (document.hidden) {
+      this.clearKeys();
+    }
   };
 
   private handlePointerLockChange = (): void => {
     this.pointerLocked = document.pointerLockElement === this.targetElement;
+    if (!this.pointerLocked) {
+      // Esc / browser-chrome exit: a Shift released outside the page would
+      // never deliver keyup here, so drop held keys on lock loss.
+      this.clearKeys();
+    }
     this.eventBus.emit('pointerlock:changed', { locked: this.pointerLocked });
   };
 

@@ -11,6 +11,15 @@ import type { MissionManager } from '../missions/MissionManager';
 import type { DialogueManager } from '../npcs/DialogueManager';
 import type { PhoneManager } from './PhoneManager';
 
+/** Format shift-clock seconds as HH:MM:SS, clamped to the 06:00-17:00 shift. */
+export function formatCctvTimestamp(totalSeconds: number): string {
+  const clamped = Math.max(6 * 3600, Math.min(17 * 3600, Math.floor(totalSeconds)));
+  const hh = String(Math.floor(clamped / 3600)).padStart(2, '0');
+  const mm = String(Math.floor((clamped % 3600) / 60)).padStart(2, '0');
+  const ss = String(clamped % 60).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -41,6 +50,7 @@ export class InteractionUI {
   private dialogueProgressEl!: HTMLElement;
   private dialogueAutoAdvanceFillEl!: HTMLElement;
   private dialogueNextBtnEl!: HTMLButtonElement;
+  private dialogueChoicesEl!: HTMLElement;
   private dialogueCloseBtnEl!: HTMLButtonElement;
   private cinematicBarTopEl!: HTMLElement;
   private cinematicBarBottomEl!: HTMLElement;
@@ -59,6 +69,18 @@ export class InteractionUI {
   private cctvLabelEl!: HTMLElement;
   private cctvStatusEl!: HTMLElement;
   private cctvTimestampEl!: HTMLElement;
+  private cctvFeedTagEl!: HTMLElement;
+  private cctvZoomOutBtnEl!: HTMLButtonElement;
+  private cctvZoomInBtnEl!: HTMLButtonElement;
+  private cctvZoomLabelEl!: HTMLElement;
+  private cctvZoomHintEl!: HTMLElement;
+  private cctvReplayBarEl!: HTMLElement;
+  private cctvReplayCaptionEl!: HTMLElement;
+  private cctvReplayProgressFillEl!: HTMLElement;
+  private cctvReplaySkipBtnEl!: HTMLButtonElement;
+  private cctvReplayActive = false;
+  private cctvReplayZoom = 1;
+  private readonly onSkipCctvReplay?: () => void;
   private phoneEl!: HTMLElement;
   private phoneTabShiranEl!: HTMLButtonElement;
   private phoneTabFriendsEl!: HTMLButtonElement;
@@ -83,6 +105,7 @@ export class InteractionUI {
     computer: ComputerInteraction,
     phone: PhoneManager,
     missions?: MissionManager,
+    onSkipCctvReplay?: () => void,
   ) {
     this.container = document.createElement('div');
     this.container.id = 'interaction-ui-layer';
@@ -93,6 +116,7 @@ export class InteractionUI {
     this.computer = computer;
     this.phone = phone;
     this.missions = missions;
+    this.onSkipCctvReplay = onSkipCctvReplay;
 
     this.render();
     this.bindEvents();
@@ -127,6 +151,7 @@ export class InteractionUI {
         <div class="dialogue-auto-advance-bar" id="dialogue-auto-advance-bar" aria-hidden="true">
           <div class="dialogue-auto-advance-fill" id="dialogue-auto-advance-fill"></div>
         </div>
+        <div class="dialogue-choices hidden" id="dialogue-choices"></div>
         <div class="dialogue-actions">
           <button type="button" class="hud-btn active" id="btn-dialogue-next"></button>
           <button type="button" class="hud-btn" id="btn-dialogue-close"></button>
@@ -162,7 +187,7 @@ export class InteractionUI {
             </div>
 
             <div class="smartphone-statusbar">
-              <span class="statusbar-time" id="phone-status-time">08:07</span>
+              <span class="statusbar-time" id="phone-status-time">06:02</span>
               <div class="statusbar-icons" aria-hidden="true">
                 <svg width="14" height="10" viewBox="0 0 14 10" fill="currentColor">
                   <rect x="0" y="7" width="2.2" height="3" rx="0.6" />
@@ -236,6 +261,7 @@ export class InteractionUI {
     this.dialogueTextEl = this.container.querySelector('#dialogue-text')!;
     this.dialogueProgressEl = this.container.querySelector('#dialogue-progress')!;
     this.dialogueAutoAdvanceFillEl = this.container.querySelector('#dialogue-auto-advance-fill')!;
+    this.dialogueChoicesEl = this.container.querySelector('#dialogue-choices')!;
     this.dialogueNextBtnEl = this.container.querySelector('#btn-dialogue-next')!;
     this.dialogueCloseBtnEl = this.container.querySelector('#btn-dialogue-close')!;
     this.terminalBadgeEl = this.container.querySelector('#terminal-badge')!;
@@ -270,6 +296,16 @@ export class InteractionUI {
       this.phone.setActiveThread('work');
     });
 
+    this.container.addEventListener('keydown', (e) => {
+      const choices = this.dialogue.getCurrentLine()?.choices;
+      if (!choices?.length) return;
+      const idx = Number(e.key) - 1;
+      if (Number.isInteger(idx) && choices[idx]) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.dialogue.choose(choices[idx].id);
+      }
+    });
     this.dialogueNextBtnEl.addEventListener('click', (e) => {
       (e.currentTarget as HTMLButtonElement).blur?.();
       this.dialogue.advance();
@@ -319,12 +355,52 @@ export class InteractionUI {
     };
   }
 
-  updateSurveillanceClock(): void {
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-    const ss = String(now.getSeconds()).padStart(2, '0');
-    this.cctvTimestampEl.textContent = `${hh}:${mm}:${ss}`;
+  /**
+   * Feed timestamp on the shift clock (06:00-17:00 schedule), never the
+   * player's real wall-clock time. GameEngine passes the current shift
+   * seconds — or the rewound replay timestamp while a replay runs.
+   */
+  updateSurveillanceClock(totalSeconds: number = 6 * 3600): void {
+    this.cctvTimestampEl.textContent = formatCctvTimestamp(totalSeconds);
+  }
+
+  /**
+   * Show/hide the CCTV replay chrome (caption, progress, skip button) and
+   * swap the LIVE tag for REPLAY. Called by GameEngine while the Lior
+   * break-in replay runs; pass null when it ends/skips/cancels.
+   */
+  setCctvReplayUi(
+    state: {
+      phase: 'rewinding' | 'playing';
+      progress: number;
+      captionKey: string;
+      zoom?: number;
+    } | null,
+  ): void {
+    this.cctvReplayActive = state !== null;
+    this.cctvReplayZoom = state?.zoom ?? 1;
+    this.updateZoomUi();
+    this.cctvReplayBarEl.classList.toggle('hidden', state === null);
+    this.cctvScreenEl.classList.toggle('cctv-rewinding', state?.phase === 'rewinding');
+    this.cctvFeedTagEl.textContent = i18n.t(state ? 'cam.replayTag' : 'cam.liveFeed');
+    if (state) {
+      this.cctvReplayCaptionEl.textContent = i18n.t(state.captionKey);
+      const pct = Math.max(0, Math.min(100, state.progress * 100));
+      this.cctvReplayProgressFillEl.style.width = `${pct.toFixed(1)}%`;
+    }
+  }
+
+  isCctvReplayUiActive(): boolean {
+    return this.cctvReplayActive;
+  }
+
+  private updateZoomUi(): void {
+    // During the replay the feed auto-zooms; the label shows the effective
+    // magnification (auto-zoom x the player's own zoom step).
+    const zoom = Math.min(6, this.cctvReplayZoom * this.computer.getZoom());
+    this.cctvZoomLabelEl.textContent = `${zoom.toFixed(1)}×`;
+    this.cctvZoomInBtnEl.disabled = !this.computer.canZoomIn();
+    this.cctvZoomOutBtnEl.disabled = !this.computer.canZoomOut();
   }
 
   private syncDialoguePhoneLayout(): void {
@@ -337,6 +413,13 @@ export class InteractionUI {
     this.terminalTitleEl.textContent = i18n.t('terminal.title');
     this.terminalCloseBtnEl.textContent = i18n.t('terminal.close');
     this.phoneClosePillEl.textContent = i18n.t('phone.close');
+    this.cctvZoomHintEl.textContent = i18n.t('cam.zoomHint');
+    this.cctvZoomInBtnEl.title = i18n.t('cam.zoomIn');
+    this.cctvZoomOutBtnEl.title = i18n.t('cam.zoomOut');
+    this.cctvReplaySkipBtnEl.textContent = i18n.t('cam.replay.skip');
+    if (!this.cctvReplayActive) {
+      this.cctvFeedTagEl.textContent = i18n.t('cam.liveFeed');
+    }
     this.updateComputerSelection(this.computer.getActiveCamera());
   }
 
@@ -395,6 +478,24 @@ export class InteractionUI {
             ? `📻 ${payload.speaker} · ${i18n.t('dialogue.radioTag')}`
             : payload.speaker;
           this.dialogueTextEl.textContent = payload.text;
+          const choices = payload.choices ?? [];
+          this.dialogueChoicesEl.classList.toggle('hidden', choices.length === 0);
+          this.dialogueNextBtnEl.classList.toggle('hidden', choices.length > 0);
+          this.dialogueChoicesEl.innerHTML = choices
+            .map(
+              (choice, i) =>
+                `<button type="button" class="hud-btn dialogue-choice-btn" data-choice-id="${escapeHtml(choice.id)}"><kbd class="kbd-cap">${i + 1}</kbd><span>${escapeHtml(choice.text)}</span></button>`,
+            )
+            .join('');
+          this.dialogueChoicesEl
+            .querySelectorAll<HTMLButtonElement>('[data-choice-id]')
+            .forEach((btn) => {
+              btn.addEventListener('click', () => {
+                btn.blur?.();
+                sfx.playUiTick();
+                this.dialogue.choose(btn.dataset.choiceId ?? '');
+              });
+            });
           this.dialogueProgressEl.textContent = `${payload.index + 1} / ${payload.total}`;
           const nextRaw =
             payload.index + 1 < payload.total ? i18n.t('dialogue.next') : i18n.t('dialogue.finish');
@@ -479,7 +580,7 @@ export class InteractionUI {
   private updateStatusClock(): void {
     const messages = this.phone.getMessages();
     const last = messages[messages.length - 1];
-    this.phoneTimeEl.textContent = last ? last.time : '08:07';
+    this.phoneTimeEl.textContent = last ? last.time : '06:02';
   }
 
   private initSurveillanceDom(): void {
@@ -515,12 +616,25 @@ export class InteractionUI {
         <div class="cctv-scanlines" aria-hidden="true"></div>
         <div class="cctv-feed-header">
           <span><span class="cctv-rec">● REC</span> <span id="cctv-label"></span></span>
-          <span id="cctv-timestamp">08:07:00</span>
+          <span id="cctv-timestamp">06:02:00</span>
         </div>
         <div class="cctv-feed-footer">
           <span id="cctv-status"></span>
-          <span>LIVE 3D FEED</span>
+          <span id="cctv-feed-tag">LIVE 3D FEED</span>
         </div>
+      </div>
+      <div class="cctv-controls">
+        <button type="button" class="hud-btn cctv-zoom-btn" id="btn-cctv-zoom-out" aria-label="Zoom out">−</button>
+        <span class="cctv-zoom-label" id="cctv-zoom-label">1.0×</span>
+        <button type="button" class="hud-btn cctv-zoom-btn" id="btn-cctv-zoom-in" aria-label="Zoom in">+</button>
+        <span class="cctv-zoom-hint" id="cctv-zoom-hint"></span>
+      </div>
+      <div class="cctv-replay-bar hidden" id="cctv-replay-bar">
+        <span class="cctv-replay-caption" id="cctv-replay-caption"></span>
+        <div class="cctv-replay-progress" aria-hidden="true">
+          <div class="cctv-replay-progress-fill" id="cctv-replay-progress-fill"></div>
+        </div>
+        <button type="button" class="hud-btn cctv-replay-skip-btn" id="btn-cctv-replay-skip"></button>
       </div>
     `;
 
@@ -529,9 +643,45 @@ export class InteractionUI {
     this.cctvLabelEl = this.camFeedEl.querySelector('#cctv-label')!;
     this.cctvStatusEl = this.camFeedEl.querySelector('#cctv-status')!;
     this.cctvTimestampEl = this.camFeedEl.querySelector('#cctv-timestamp')!;
+    this.cctvFeedTagEl = this.camFeedEl.querySelector('#cctv-feed-tag')!;
+    this.cctvZoomOutBtnEl = this.camFeedEl.querySelector('#btn-cctv-zoom-out')!;
+    this.cctvZoomInBtnEl = this.camFeedEl.querySelector('#btn-cctv-zoom-in')!;
+    this.cctvZoomLabelEl = this.camFeedEl.querySelector('#cctv-zoom-label')!;
+    this.cctvZoomHintEl = this.camFeedEl.querySelector('#cctv-zoom-hint')!;
+    this.cctvReplayBarEl = this.camFeedEl.querySelector('#cctv-replay-bar')!;
+    this.cctvReplayCaptionEl = this.camFeedEl.querySelector('#cctv-replay-caption')!;
+    this.cctvReplayProgressFillEl = this.camFeedEl.querySelector('#cctv-replay-progress-fill')!;
+    this.cctvReplaySkipBtnEl = this.camFeedEl.querySelector('#btn-cctv-replay-skip')!;
+
+    this.cctvZoomInBtnEl.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).blur?.();
+      sfx.playUiTick();
+      this.computer.zoomIn();
+    });
+    this.cctvZoomOutBtnEl.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).blur?.();
+      sfx.playUiTick();
+      this.computer.zoomOut();
+    });
+    this.cctvReplaySkipBtnEl.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).blur?.();
+      sfx.playUiTick();
+      this.onSkipCctvReplay?.();
+    });
+    // Mouse wheel over the feed zooms, like a real CCTV viewer.
+    this.cctvScreenEl.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        if (e.deltaY < 0) this.computer.zoomIn();
+        else if (e.deltaY > 0) this.computer.zoomOut();
+      },
+      { passive: false },
+    );
   }
 
   private updateComputerSelection(activeCam: number): void {
+    this.updateZoomUi();
     const activeObj = this.missions?.getActiveObjective();
     const isM8Sweep =
       this.missions?.getActiveMission()?.id === 'mission-08' && activeObj?.id === 'm8-cctv-sweep';

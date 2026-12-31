@@ -3,6 +3,23 @@ import type { WorldZoneId } from '../config/constants';
 
 export type TimeOfDay = 'day' | 'night';
 
+/** Shift bounds in minutes after midnight: 06:00 start, 17:00 end. */
+export const SHIFT_START_MINUTES = 6 * 60;
+export const SHIFT_END_MINUTES = 17 * 60;
+/** Dusk only begins in the final half hour of the shift (16:30). */
+export const DUSK_START_MINUTES = 16 * 60 + 30;
+
+/**
+ * Night/dusk blend for a shift-clock time: full daylight from 06:00 through
+ * lunch and the afternoon, ramping to night only across 16:30-17:00 (the
+ * final mission / leaving). Never driven by elapsed real minutes.
+ */
+export function nightFactorForClockMinutes(clockMinutes: number): number {
+  if (clockMinutes <= DUSK_START_MINUTES) return 0;
+  if (clockMinutes >= SHIFT_END_MINUTES) return 1;
+  return (clockMinutes - DUSK_START_MINUTES) / (SHIFT_END_MINUTES - DUSK_START_MINUTES);
+}
+
 const DAY_SKY_COLOR = new THREE.Color(0x9bc7f0);
 const NIGHT_SKY_COLOR = new THREE.Color(0x0b1530);
 
@@ -115,11 +132,11 @@ export class DayNightSystem {
   private mode: TimeOfDay = 'day';
   private nightFactor = 0;
   private lampsScanned = false;
-  private autoTransitionDone = false;
   private manualOverride = false;
-  private elapsedShiftTimeSec = 0;
-  private shiftTransitioning = false;
-  private readonly transitionDurationSec = 16.0;
+  /** Current shift-clock time driving the lighting (minutes after midnight). */
+  private clockMinutes = SHIFT_START_MINUTES;
+  /** Explicit target when setMode() is used (e.g. the main-menu backdrop). */
+  private modeOverrideTarget: number | null = null;
 
   constructor() {
     this.skyGroup.name = 'SkyDomeRoot';
@@ -191,57 +208,61 @@ export class DayNightSystem {
     addNightPool(0xe2ecff, 47.4, 8.4, 22.2, 16, 1.7);
   }
 
+  /**
+   * Explicit day/night override, used only for non-gameplay backdrops
+   * (main menu). Gameplay lighting goes through setClockMinutes() so it is
+   * tied to the mission/shift clock, never to elapsed real minutes.
+   */
   setMode(mode: TimeOfDay, immediate = false, isManual = false): void {
     this.mode = mode;
+    this.modeOverrideTarget = mode === 'night' ? 1 : 0;
     if (isManual) {
       this.manualOverride = true;
-      this.shiftTransitioning = false;
     }
     if (immediate) {
-      this.shiftTransitioning = false;
-      this.nightFactor = mode === 'night' ? 1 : 0;
+      this.nightFactor = this.modeOverrideTarget;
       this.nightDomeMat.opacity = this.nightFactor;
       this.syncLampVisuals();
     }
   }
 
   /**
-   * One-time shift day-to-night auto transition:
-   * Transitions from day to night after 300 seconds (5 minutes) of gameplay
-   * OR after >= 6 completed missions, and NEVER auto-switches back or again.
+   * Drive lighting from the shift clock (mission schedule). Daylight holds
+   * until dusk at 16:30; the blend reaches night at the 17:00 shift end.
+   * Clears any backdrop/manual override so the schedule is authoritative
+   * during gameplay.
    */
-  checkShiftAutoTransition(dt: number, completedMissionsCount: number): boolean {
-    if (this.autoTransitionDone || this.manualOverride || this.mode !== 'day') {
-      return false;
+  setClockMinutes(clockMinutes: number, immediate = false): void {
+    this.clockMinutes = Math.max(
+      SHIFT_START_MINUTES,
+      Math.min(SHIFT_END_MINUTES, clockMinutes),
+    );
+    this.modeOverrideTarget = null;
+    this.manualOverride = false;
+    const target = nightFactorForClockMinutes(this.clockMinutes);
+    this.mode = target > 0 ? 'night' : 'day';
+    if (immediate) {
+      this.nightFactor = target;
+      this.nightDomeMat.opacity = this.nightFactor;
+      this.syncLampVisuals();
     }
-    this.elapsedShiftTimeSec += Math.max(0, dt);
-    if (this.elapsedShiftTimeSec >= 300 || completedMissionsCount >= 6) {
-      this.autoTransitionDone = true;
-      this.mode = 'night';
-      this.shiftTransitioning = true;
-      return true;
-    }
-    return false;
   }
 
-  isAutoTransitionDone(): boolean {
-    return this.autoTransitionDone;
+  getClockMinutes(): number {
+    return this.clockMinutes;
+  }
+
+  /** Target night blend for the current clock/override (0 = day, 1 = night). */
+  getTargetNightFactor(): number {
+    return this.modeOverrideTarget ?? nightFactorForClockMinutes(this.clockMinutes);
   }
 
   isManualOverride(): boolean {
     return this.manualOverride;
   }
 
-  getElapsedShiftTime(): number {
-    return this.elapsedShiftTimeSec;
-  }
-
   resetShift(): void {
-    this.autoTransitionDone = false;
-    this.manualOverride = false;
-    this.elapsedShiftTimeSec = 0;
-    this.shiftTransitioning = false;
-    this.setMode('day', true, false);
+    this.setClockMinutes(SHIFT_START_MINUTES, true);
   }
 
   getMode(): TimeOfDay {
@@ -284,24 +305,11 @@ export class DayNightSystem {
       this.registerOutdoorLampRoot(lampRoot);
     }
 
-    const targetNight = this.mode === 'night' ? 1 : 0;
-    if (this.shiftTransitioning) {
-      const step = dt / this.transitionDurationSec;
-      if (this.nightFactor < targetNight) {
-        this.nightFactor = Math.min(targetNight, this.nightFactor + step);
-      } else {
-        this.nightFactor = Math.max(targetNight, this.nightFactor - step);
-      }
-      if (Math.abs(this.nightFactor - targetNight) < 0.002) {
-        this.nightFactor = targetNight;
-        this.shiftTransitioning = false;
-      }
-    } else {
-      const skyBlend = 1 - Math.exp(-3.8 * dt);
-      this.nightFactor += (targetNight - this.nightFactor) * skyBlend;
-      if (Math.abs(this.nightFactor - targetNight) < 0.002) {
-        this.nightFactor = targetNight;
-      }
+    const targetNight = this.getTargetNightFactor();
+    const skyBlend = 1 - Math.exp(-3.8 * dt);
+    this.nightFactor += (targetNight - this.nightFactor) * skyBlend;
+    if (Math.abs(this.nightFactor - targetNight) < 0.002) {
+      this.nightFactor = targetNight;
     }
 
     this.nightDomeMat.opacity = this.nightFactor;

@@ -161,13 +161,13 @@ export const FRIEND_NPCS: NpcDefinition[] = [
       {
         speaker: 'DAVID',
         speakerKey: 'speaker.DAVID',
-        text: "Sorry, I didn't have time",
+        text: "Sorry, I didn't have time.",
         textKey: 'ambient.david.2',
       },
       {
         speaker: 'KFIR',
         speakerKey: 'speaker.KFIR',
-        text: 'Yet you have time for soft-serve ice cream',
+        text: 'Yet you have time for soft-serve ice cream.',
         textKey: 'ambient.david.3',
       },
     ],

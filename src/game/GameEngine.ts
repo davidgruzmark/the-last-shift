@@ -16,12 +16,12 @@ import {
 import { GRAPHICS_PRESETS, type GraphicsQuality } from '../config/graphicsPresets';
 import { AssetManager } from '../core/AssetManager';
 import { music, type MusicMood } from '../audio/MusicSystem';
-import { sfx, type FootstepSurface } from '../audio/SoundEffects';
+import { footstepGainForDistance, sfx, type FootstepSurface } from '../audio/SoundEffects';
 import { bindContextAwareNpcDialogues } from '../config/worldInteractions';
 import { AchievementManager } from '../core/AchievementManager';
 import { EventBus, type GameEvents } from '../core/EventBus';
 import { InputManager, type InputState } from '../core/InputManager';
-import { CAMPAIGN_REVISION, SaveManager } from '../core/SaveManager';
+import { SaveManager } from '../core/SaveManager';
 import { i18n } from '../i18n/LocalizationManager';
 import type { ComputerInteraction } from '../interaction/ComputerInteraction';
 import type { DoorInteraction } from '../interaction/DoorInteraction';
@@ -37,13 +37,18 @@ import { HomeSweetHomeEnding } from '../missions/HomeSweetHomeEnding';
 import { BreachIntruderSystem } from '../missions/BreachIntruderSystem';
 import {
   CAMPAIGN_MISSIONS,
+  formatShiftClock,
   getMissionById,
+  getMissionClockMinutes,
   MISSION_TEST_CATALOG,
   resolveNextSkipMissionId,
+  SHIFT_END_MINUTES,
+  SHIFT_START_MINUTES,
 } from '../missions/MissionDefinitions';
 import { MissionManager } from '../missions/MissionManager';
 import { MissionPropsController } from '../missions/MissionPropsController';
 import { ObjectiveMarker } from '../missions/ObjectiveMarker';
+import { LiorCctvReplay } from '../missions/LiorCctvReplay';
 import { ParkingLotIntroSystem } from '../missions/ParkingLotIntroSystem';
 import { PolicePickupSystem } from '../missions/PolicePickupSystem';
 import { ControlRoomStaffingSystem } from '../npcs/ControlRoomStaffingSystem';
@@ -180,6 +185,9 @@ export class GameEngine {
   private readonly missionProps: MissionPropsController;
   private readonly breachSystem: BreachIntruderSystem;
   private readonly parkingIntroSystem: ParkingLotIntroSystem;
+  private readonly liorCctvReplay: LiorCctvReplay;
+  /** Seconds the CCTV terminal has been open (ticks the shift-clock stamp). */
+  private cctvClockElapsedSec = 0;
   private readonly policePickupSystem: PolicePickupSystem;
   private readonly liorNpc: NPCInteraction | null;
   private liorPinned = false;
@@ -219,6 +227,12 @@ export class GameEngine {
   } | null = null;
   private lastDrivePos: THREE.Vector3 | null = null;
   private footstepPhaseLast = 0;
+  /** Police-arrest cutscene mouse-look offset + edge detection for camera return. */
+  private policeLookYaw = 0;
+  private policeLookPitch = 0;
+  private wasPolicePickupActive = false;
+  /** Per-intruder stride accumulation for attenuated Security Breach footsteps. */
+  private readonly intruderStepTrack = new Map<string, { x: number; z: number; accum: number }>();
   private lastAudioZone = '';
   private lastHandbrake = false;
   private menuClock = 0;
@@ -389,7 +403,6 @@ export class GameEngine {
         beers: this.beerCollection,
         collision: this.collision,
         onJimmyChooCollected: () => this.phone.deliverFriendsMilestone('jimmy-choo-found'),
-        isMission03Active: () => this.missionManager?.getActiveMission()?.id === 'mission-03',
       },
     );
     this.scene.add(this.collectionProps.group);
@@ -445,6 +458,7 @@ export class GameEngine {
       releaseCustody: () => this.parkingIntroSystem.releaseCustody(),
       onStateChange: () => this.syncOverlayState(),
       onNotice: (msg) => this.hud.showVehicleNotice(msg),
+      getListenerPosition: () => this.playerController.position,
     });
     this.missionManager.setDynamicMarkerResolver(
       (obj) =>
@@ -469,6 +483,8 @@ export class GameEngine {
     this.scene.add(this.missionProps.group);
     this.scene.add(this.breachSystem.group);
     this.scene.add(this.parkingIntroSystem.group);
+    this.liorCctvReplay = new LiorCctvReplay(this.worldManager.palette);
+    this.scene.add(this.liorCctvReplay.group);
     this.scene.add(this.policePickupSystem.group);
     this.scene.add(this.objectiveMarker.group);
 
@@ -478,7 +494,7 @@ export class GameEngine {
       this.missionManager,
       this.eventBus,
       this.collision,
-      { collectibles: this.collectibles, phone: this.phone },
+      { collectibles: this.collectibles, phone: this.phone, beers: this.beerCollection },
     );
     this.footballMiniGame.setOnKickoff(() => {
       if (!this.vehicleManager.isInVehicle()) {
@@ -550,6 +566,7 @@ export class GameEngine {
       this.computer,
       this.phone,
       this.missionManager,
+      () => this.finishLiorCctvReplay(),
     );
     this.missionUI = new MissionUI(hudRoot, this.eventBus, this.missionManager);
     this.onboardingUI = new OnboardingUI(hudRoot, () => this.handleClockIn());
@@ -678,7 +695,7 @@ export class GameEngine {
       this.state.graphicsQuality,
       () => this.syncOverlayState(),
     );
-    this.worldManager.setTimeOfDay(this.settingsUI.getTimeOfDay(), true);
+    this.worldManager.setShiftClockMinutes(SHIFT_START_MINUTES, true);
     this.weaponController.setAimMode(this.settingsUI.getAimMode());
     this.state.aimMode = this.settingsUI.getAimMode();
     this.applyAudioSettings(this.settingsUI.getAudioState());
@@ -737,22 +754,14 @@ export class GameEngine {
     this.syncVisuals(0);
   }
 
-  private resolveShiftClockText(missionId: string | null): string {
-    if (this.missionManager.getStatus() === 'campaign_complete') return '16:15';
-    switch (missionId) {
-      case 'mission-00':
-        return '08:05';
-      case 'mission-07':
-        return '12:15';
-      case 'mission-10':
-        return '12:55';
-      case 'mission-08':
-        return '14:15';
-      case 'mission-09':
-        return '15:45';
-      default:
-        return '08:05';
-    }
+  /**
+   * Tie the HUD clock and daylight to the mission's shift-clock slot
+   * (06:00-17:00; dusk only from 16:30). Never elapsed real minutes.
+   */
+  private applyShiftClock(missionId: string | null, immediate = false): void {
+    const minutes = getMissionClockMinutes(missionId, this.missionManager.getStatus());
+    this.state.shiftClockText = formatShiftClock(minutes);
+    this.worldManager.setShiftClockMinutes(minutes, immediate);
   }
 
   private handleClockIn(): void {
@@ -848,25 +857,25 @@ export class GameEngine {
       // Fresh shift from Main Menu NEW GAME: show diegetic Shift Punch-Card before starting Mission 1.
       this.sessionActive = true;
       this.pendingFreshStartBriefing = true;
-      this.state.shiftClockText = '08:05';
+      this.applyShiftClock(null, true);
       this.onboardingUI.show({
         isSavedShift: false,
         missionOrdinal: 1,
         missionTitle: null,
-        shiftClockText: '08:05',
+        shiftClockText: formatShiftClock(SHIFT_START_MINUTES),
       });
     } else {
       this.sessionActive = false;
       const saved = this.saveManager.load();
       if (saved && this.missionManager.restoreSaveState(saved)) {
         this.parkingIntroSystem.restoreStoppedIds(
-          (saved.campaignRevision ?? 1) < CAMPAIGN_REVISION && saved.activeMissionId === 'mission-00'
+          (saved.campaignRevision ?? 1) < 2 && saved.activeMissionId === 'mission-00'
             ? []
             : (saved.m0StoppedSuspects ?? []),
         );
         this.breachSystem.restoreNeutralizedIds(saved.m8NeutralizedIntruders ?? []);
         const snap = this.missionManager.getSnapshot();
-        this.state.shiftClockText = this.resolveShiftClockText(snap.missionId);
+        this.applyShiftClock(snap.missionId, true);
         // World pickups (perfumes, watches, keycard, ...) used to vanish on
         // reload — only mission rewards and beers were persisted. Restore
         // the full collected set and hide the world props again. Old saves
@@ -992,10 +1001,6 @@ export class GameEngine {
       this.setGraphicsQuality(quality);
     });
 
-    this.eventBus.on('timeOfDay:changed', ({ mode, manual }) => {
-      this.worldManager.setTimeOfDay(mode, false, manual ?? false);
-    });
-
     this.eventBus.on('aimMode:changed', ({ mode }) => {
       this.state.aimMode = mode;
       this.weaponController.setAimMode(mode);
@@ -1096,10 +1101,11 @@ export class GameEngine {
       );
       const prevSlowMo = this.state.slowMoUnlocked;
       this.syncCollectionProgress();
+      this.collectionProps.syncWithCollectibles(this.collectibles);
       const tier =
         id === 'keycard-spare'
           ? 'gear'
-          : id === 'watch-rolex-daytona' || id === 'perfume-armani-code'
+          : id === 'perfume-armani-code'
             ? 'legendary'
             : 'standard';
       sfx.playCollectPickup(tier);
@@ -1174,7 +1180,6 @@ export class GameEngine {
     });
 
     this.eventBus.on('mission:stateChanged', (snap) => {
-      this.state.money = snap.money;
       this.state.activeMissionId = snap.missionId;
       this.state.activeMissionNumber = snap.missionNumber;
       this.state.activeCampaignOrdinal = snap.campaignOrdinal;
@@ -1183,7 +1188,7 @@ export class GameEngine {
       this.state.completedMissions = snap.completedMissions;
       this.state.missionTestingMode = snap.testingMode;
       this.state.activeTestActivityId = snap.testingActivityId;
-      this.state.shiftClockText = this.resolveShiftClockText(snap.missionId);
+      this.applyShiftClock(snap.missionId);
       const activeObjId = this.missionManager.getActiveObjective()?.id;
       if (
         (snap.missionId === 'mission-00' && activeObjId === 'm0-stop-suspects') ||
@@ -1245,6 +1250,10 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:confirm', () => {
+      if (this.computer.isOpen() && this.liorCctvReplay.isActive()) {
+        this.finishLiorCctvReplay();
+        return;
+      }
       if (this.phone.getActiveCall()) return;
       if (this.onboardingUI.isOpen()) {
         this.onboardingUI.confirmClockIn();
@@ -1260,9 +1269,27 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:cameraDigit', ({ index }) => {
+      const choices = this.dialogue.getCurrentLine()?.choices;
+      if (choices?.length && choices[index]) {
+        sfx.playUiTick();
+        this.dialogue.choose(choices[index].id);
+        return;
+      }
       if (this.computer.isOpen() && index >= 0 && index < 4) {
         sfx.playUiTick();
         this.computer.selectCamera(index);
+      }
+    });
+
+    this.eventBus.on('input:cctvZoomIn', () => {
+      if (this.computer.isOpen()) {
+        this.computer.zoomIn();
+      }
+    });
+
+    this.eventBus.on('input:cctvZoomOut', () => {
+      if (this.computer.isOpen()) {
+        this.computer.zoomOut();
       }
     });
 
@@ -1289,6 +1316,10 @@ export class GameEngine {
       }
       if (this.policePickupSystem.isActive() && !this.dialogue.isActive()) {
         this.policePickupSystem.skip();
+        return;
+      }
+      if (this.computer.isOpen() && this.liorCctvReplay.isActive()) {
+        this.finishLiorCctvReplay();
         return;
       }
       if (this.dialogue.isActive()) {
@@ -1677,10 +1708,17 @@ export class GameEngine {
       }
       this.syncOverlayState();
     });
-    this.eventBus.on('computer:changed', ({ open, activeCam }) => {
-      if (open) {
+    this.eventBus.on('computer:changed', ({ open, activeCam, reason }) => {
+      // Thieves are hidden in the lot until the CCTV check, but visible on
+      // the camera feed itself while the terminal is open.
+      this.parkingIntroSystem.setCctvPreviewActive(open);
+      if (!open) {
+        // Closing mid-replay cancels it without completing the objective;
+        // reopening CAM 02 simply rewinds and plays it again.
+        this.cancelLiorCctvReplay();
+      } else if (reason !== 'zoom') {
         this.shownCctvTip = true;
-        this.missionManager.notifyCameraInspected(activeCam);
+        this.handleCctvCameraViewed(activeCam);
       }
       this.syncOverlayState();
     });
@@ -1707,6 +1745,74 @@ export class GameEngine {
       this.homeEnding.isActive() ||
       this.missionManager.getStatus() === 'completed_screen'
     );
+  }
+
+  /**
+   * A camera feed was opened/selected on the terminal. Normally that counts
+   * as inspecting it immediately — except CAM 02 during Lior's CCTV check,
+   * which first rewinds and replays the break-in; the objective completes
+   * when the replay finishes or is skipped.
+   */
+  private handleCctvCameraViewed(activeCam: number): void {
+    const isLiorCctvCheck =
+      this.missionManager.getActiveMission()?.id === 'mission-00' &&
+      this.missionManager.getStatus() === 'active' &&
+      this.missionManager.getActiveObjective()?.id === 'm0-check-cctv' &&
+      activeCam === 1;
+    if (isLiorCctvCheck) {
+      if (!this.liorCctvReplay.isActive()) {
+        this.computer.resetZoom();
+        this.parkingIntroSystem.setCctvReplayActive(true);
+        this.liorCctvReplay.start(this.getShiftClockSeconds());
+        sfx.playCctvRewind();
+        this.syncLiorCctvReplayUi();
+      }
+      return;
+    }
+    // Switching away mid-replay cancels it (no completion, no softlock).
+    if (this.liorCctvReplay.isActive()) {
+      this.cancelLiorCctvReplay();
+    }
+    this.missionManager.notifyCameraInspected(activeCam);
+  }
+
+  /** Replay finished or was skipped: now the CCTV check counts. */
+  private finishLiorCctvReplay(): void {
+    if (!this.liorCctvReplay.isActive()) return;
+    this.liorCctvReplay.skip();
+    this.parkingIntroSystem.setCctvReplayActive(false);
+    this.interactionUI.setCctvReplayUi(null);
+    this.missionManager.notifyCameraInspected(1);
+  }
+
+  private cancelLiorCctvReplay(): void {
+    if (!this.liorCctvReplay.isActive()) return;
+    this.liorCctvReplay.cancel();
+    this.parkingIntroSystem.setCctvReplayActive(false);
+    this.interactionUI.setCctvReplayUi(null);
+  }
+
+  private syncLiorCctvReplayUi(): void {
+    const phase = this.liorCctvReplay.getPhase();
+    if (phase !== 'rewinding' && phase !== 'playing') {
+      this.interactionUI.setCctvReplayUi(null);
+      return;
+    }
+    this.interactionUI.setCctvReplayUi({
+      phase,
+      progress: this.liorCctvReplay.getProgress(),
+      captionKey: this.liorCctvReplay.getCaptionKey(),
+      zoom: this.liorCctvReplay.getZoom(),
+    });
+  }
+
+  /** Current shift-clock time in seconds (06:00-17:00 mission schedule). */
+  private getShiftClockSeconds(): number {
+    const minutes = getMissionClockMinutes(
+      this.missionManager.getActiveMission()?.id ?? this.missionManager.getSnapshot().missionId,
+      this.missionManager.getStatus(),
+    );
+    return Math.min(SHIFT_END_MINUTES * 60, minutes * 60 + this.cctvClockElapsedSec);
   }
 
   private getActiveDialogueClearance(): DialogueClearanceZone | null {
@@ -1931,12 +2037,6 @@ export class GameEngine {
       );
       this.staffingSystem.update(worldDt);
       this.worldManager.update(worldDt);
-      if (this.sessionActive && !this.mainMenu.isVisible()) {
-        const completedCount = this.missionManager.getSnapshot().completedMissions.length;
-        if (this.worldManager.dayNight.checkShiftAutoTransition(worldDt, completedCount)) {
-          this.eventBus.emit('timeOfDay:changed', { mode: 'night', manual: false });
-        }
-      }
       this.footballMiniGame.update(
         worldDt,
         this.playerController.position,
@@ -2041,6 +2141,31 @@ export class GameEngine {
               const pose = this.restroomEasterEgg.getPostExitCameraPose();
               this.thirdPersonCamera.smoothCinematic(playerDt, pose.position, pose.lookAt);
             }
+          } else if (this.policePickupSystem.isActive()) {
+            // Arrest cutscene camera: anchor-framed on the police car /
+            // officer / thieves (not locked on Kfir's back), with a clamped
+            // mouse-drag look offset. Officer dialogue still advances, but
+            // its per-speaker camera does not fight the cutscene framing.
+            this.playerController.velocity.set(0, 0, 0);
+            if (firstStep) {
+              const look = this.input.getInputState();
+              this.policeLookYaw = THREE.MathUtils.clamp(
+                this.policeLookYaw - look.lookDeltaX * 0.0035,
+                -0.55,
+                0.55,
+              );
+              this.policeLookPitch = THREE.MathUtils.clamp(
+                this.policeLookPitch - look.lookDeltaY * 0.0035,
+                -0.3,
+                0.3,
+              );
+            }
+            if (this.dialogue.isActive()) this.dialogue.update(worldDt);
+            const pose = this.policePickupSystem.getCameraPose(
+              this.policeLookYaw,
+              this.policeLookPitch,
+            );
+            this.thirdPersonCamera.smoothCinematic(worldDt, pose.position, pose.lookAt, 2.4);
           } else if (this.dialogue.isActive()) {
             this.cinematicController.update(worldDt);
           } else {
@@ -2122,6 +2247,17 @@ export class GameEngine {
       ? undefined
       : this.playerController.getFloorState();
     const onFootInteractActive = controlsActive && !this.vehicleManager.isInVehicle();
+
+    const policeActiveNow = this.policePickupSystem.isActive();
+    if (this.wasPolicePickupActive && !policeActiveNow && this.sessionActive) {
+      // Cutscene ended/skipped: glide back behind Kfir instead of snapping.
+      this.policeLookYaw = 0;
+      this.policeLookPitch = 0;
+      if (!this.dialogue.isActive()) {
+        this.thirdPersonCamera.beginSmoothReturn(this.playerController.facingYaw, 0.7);
+      }
+    }
+    this.wasPolicePickupActive = policeActiveNow;
 
     const npcDt = worldFrozen ? 0 : rawDt * worldScale;
     this.syncLiorPin();
@@ -2255,19 +2391,53 @@ export class GameEngine {
     const isNight = this.worldManager.getTimeOfDay() === 'night';
 
     if (this.computer.isOpen()) {
-      const canvases = this.interactionUI.getSurveillanceCanvases();
-      this.surveillance.update(
-        rawDt,
-        this.renderer,
-        this.scene,
-        true,
-        this.computer.getActiveCamera(),
-        canvases.main,
-        canvases.thumbs,
-        cctvLights,
-        isNight,
-      );
-      this.interactionUI.updateSurveillanceClock();
+      this.cctvClockElapsedSec += rawDt;
+      let viewZoom = this.computer.getZoom();
+      let viewFocus: THREE.Vector3 | null = null;
+      let feedTimestampSec = this.getShiftClockSeconds();
+      if (this.liorCctvReplay.isActive()) {
+        // Watchdog: if the mission moved on underneath the replay (debug
+        // restart, restore), drop it rather than leaking ghost thieves.
+        const stillLiorCctvCheck =
+          this.missionManager.getActiveMission()?.id === 'mission-00' &&
+          this.missionManager.getActiveObjective()?.id === 'm0-check-cctv';
+        if (!stillLiorCctvCheck) {
+          this.cancelLiorCctvReplay();
+        } else if (this.liorCctvReplay.update(rawDt)) {
+          // Natural finish: completes the objective (dialogue closes the
+          // terminal, handled by the isOpen re-check below).
+          this.parkingIntroSystem.setCctvReplayActive(false);
+          this.interactionUI.setCctvReplayUi(null);
+          this.missionManager.notifyCameraInspected(1);
+        } else {
+          for (const beat of this.liorCctvReplay.consumeBeatEvents()) {
+            if (beat === 'glass') sfx.playGlassSmash();
+            else if (beat === 'bottle') sfx.playCollectPickup('standard');
+            else sfx.playSecurityAlert();
+          }
+          this.syncLiorCctvReplayUi();
+          // Auto-zoom onto the car/bottle; the player's own zoom multiplies.
+          viewZoom = Math.min(6, this.liorCctvReplay.getZoom() * this.computer.getZoom());
+          viewFocus = this.liorCctvReplay.getFocus();
+          feedTimestampSec = this.liorCctvReplay.getTimestampSec();
+        }
+      }
+      if (this.computer.isOpen()) {
+        const canvases = this.interactionUI.getSurveillanceCanvases();
+        this.surveillance.update(
+          rawDt,
+          this.renderer,
+          this.scene,
+          true,
+          this.computer.getActiveCamera(),
+          canvases.main,
+          canvases.thumbs,
+          cctvLights,
+          isNight,
+          { zoom: viewZoom, focus: viewFocus },
+        );
+        this.interactionUI.updateSurveillanceClock(feedTimestampSec);
+      }
     } else {
       const canvases = this.interactionUI.getSurveillanceCanvases();
       this.surveillance.update(
@@ -2578,9 +2748,10 @@ export class GameEngine {
   }
 
   /**
-   * Pins Lior by Checkout during the mission-00 talk/return objectives so he
-   * cannot patrol away (or upstairs) while the player needs him; patrol
-   * resumes for the middle objectives and after the mission.
+   * Lior placement during mission-00: at the talk objective he RUNS to Kfir
+   * (MissionManager drives the path; here we only keep patrol off), and at
+   * the return objective he waits pinned by Checkout. Patrol resumes for
+   * the middle objectives and after the mission.
    */
   private syncLiorPin(): void {
     const lior = this.liorNpc;
@@ -2589,11 +2760,17 @@ export class GameEngine {
       this.missionManager.getActiveMission()?.id === 'mission-00'
         ? this.missionManager.getActiveObjective()?.id
         : undefined;
-    const shouldPin = objId === 'm0-talk-lior' || objId === 'm0-return-lior';
+    if (objId === 'm0-talk-lior') {
+      this.liorPinned = true;
+      lior.setPatrolEnabled(false);
+      return;
+    }
+    const shouldPin = objId === 'm0-return-lior';
     if (shouldPin) {
       if (!this.liorPinned) {
         this.liorPinned = true;
         lior.setPatrolEnabled(false);
+        lior.setControlRoomAuthorized(false);
       }
       const pin = WORLD_ANCHORS.friends.lior.position;
       const driftSq = lior.getWorldPosition().distanceToSquared(pin);
@@ -2605,6 +2782,7 @@ export class GameEngine {
       }
     } else if (this.liorPinned) {
       this.liorPinned = false;
+      lior.setControlRoomAuthorized(false);
       lior.setPatrolEnabled(true);
     }
   }
@@ -2725,6 +2903,7 @@ export class GameEngine {
       this.state.watchesCollected,
       this.state.perfumesCollected,
       this.state.perfumesTotal,
+      this.state.watchesTotal,
     );
     if (this.homeEnding.isActive() || this.missionManager.getStatus() === 'ending') {
       this.achievements.noteReachedShiran();
@@ -2753,7 +2932,7 @@ export class GameEngine {
       this.missionsPanel.hide();
       this.collectionUI.close();
       this.settingsUI.close();
-      this.worldManager.setTimeOfDay(this.settingsUI.getTimeOfDay());
+      this.applyShiftClock(this.missionManager.getSnapshot().missionId);
       this.restoreGameplayPose(this.menuReturnPose);
       this.menuReturnPose = null;
       this.syncOverlayState();
@@ -2764,7 +2943,7 @@ export class GameEngine {
     if (saved && this.missionManager.getStatus() === 'idle') {
       if (this.missionManager.restoreSaveState(saved)) {
         this.parkingIntroSystem.restoreStoppedIds(
-          (saved.campaignRevision ?? 1) < CAMPAIGN_REVISION && saved.activeMissionId === 'mission-00'
+          (saved.campaignRevision ?? 1) < 2 && saved.activeMissionId === 'mission-00'
             ? []
             : (saved.m0StoppedSuspects ?? []),
         );
@@ -2776,7 +2955,7 @@ export class GameEngine {
       this.missionManager.startCampaign(0);
     }
     this.mainMenu.hide();
-    this.worldManager.setTimeOfDay(this.settingsUI.getTimeOfDay());
+    this.applyShiftClock(this.missionManager.getSnapshot().missionId);
     this.phone.deliverFriendsMilestone('shift-start');
     if (
       this.missionManager.getActiveObjective()?.id === 'm0-police-pickup' &&
@@ -3098,6 +3277,7 @@ export class GameEngine {
         }
       }
       this.footstepPhaseLast = cycleTime;
+      this.updateIntruderFootsteps();
     }
 
     const zone = this.state.currentZone;
@@ -3107,6 +3287,44 @@ export class GameEngine {
     }
 
     sfx.setSizzle(this.steakMiniGame.isActive());
+  }
+
+  /**
+   * Security Breach intruder footsteps: same single-source step sound as
+   * Kfir's, distance-attenuated, one per ~1.85m of intruder travel. No
+   * other mission spawns NPC footsteps, so there is never a second
+   * full-volume footstep track layered over the player's.
+   */
+  private updateIntruderFootsteps(): void {
+    if (this.missionManager.getActiveMission()?.id !== 'mission-08') {
+      this.intruderStepTrack.clear();
+      return;
+    }
+    const playerPos = this.playerController.position;
+    for (const intruder of this.breachSystem.getIntruders()) {
+      const pos = intruder.getWorldPosition();
+      const track = this.intruderStepTrack.get(intruder.id);
+      if (!track) {
+        this.intruderStepTrack.set(intruder.id, { x: pos.x, z: pos.z, accum: 0 });
+        continue;
+      }
+      const moved = Math.hypot(pos.x - track.x, pos.z - track.z);
+      track.x = pos.x;
+      track.z = pos.z;
+      if (!intruder.isVisible() || intruder.isNeutralized() || moved > 3) {
+        track.accum = 0;
+        continue;
+      }
+      track.accum += moved;
+      if (track.accum >= 1.85) {
+        track.accum = 0;
+        if (Math.abs(pos.y - playerPos.y) < 2.5 && this.state.activeOverlay === 'none') {
+          const dist = Math.hypot(pos.x - playerPos.x, pos.z - playerPos.z);
+          const gain = footstepGainForDistance(dist);
+          if (gain > 0.02) sfx.playFootstep('tile', false, gain);
+        }
+      }
+    }
   }
 
   private applyAudioSettings(state: {

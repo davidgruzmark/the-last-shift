@@ -57,8 +57,15 @@ export const SECURITY_CAMERA_FEEDS: readonly CameraFeedInfo[] = [
   },
 ] as const;
 
+/** Discrete CCTV zoom steps (multiplier over the base 62° feed FOV). */
+export const CCTV_ZOOM_STEPS: readonly number[] = [1, 1.5, 2, 3, 4];
+export const CCTV_MAX_ZOOM = CCTV_ZOOM_STEPS[CCTV_ZOOM_STEPS.length - 1];
+
+export type ComputerChangeReason = 'open' | 'camera' | 'zoom' | 'close';
+
 /**
  * Interactive security workstation computer in the Control Room.
+ * Owns the terminal UI state: open/closed, selected camera, and feed zoom.
  */
 export class ComputerInteraction implements Interactable {
   readonly id = 'control-room-computer';
@@ -70,6 +77,7 @@ export class ComputerInteraction implements Interactable {
   private readonly eventBus?: EventBus<GameEvents>;
   private open = false;
   private activeCam = 0;
+  private zoomIndex = 0;
 
   constructor(worldPos: THREE.Vector3, eventBus?: EventBus<GameEvents>) {
     this.worldPos = worldPos.clone();
@@ -88,6 +96,57 @@ export class ComputerInteraction implements Interactable {
     return this.activeCam;
   }
 
+  /** Current feed zoom multiplier (1 = full frame). */
+  getZoom(): number {
+    return CCTV_ZOOM_STEPS[this.zoomIndex];
+  }
+
+  canZoomIn(): boolean {
+    return this.zoomIndex < CCTV_ZOOM_STEPS.length - 1;
+  }
+
+  canZoomOut(): boolean {
+    return this.zoomIndex > 0;
+  }
+
+  zoomIn(): number {
+    if (this.canZoomIn()) {
+      this.zoomIndex += 1;
+      this.emitState('zoom');
+    }
+    return this.getZoom();
+  }
+
+  zoomOut(): number {
+    if (this.canZoomOut()) {
+      this.zoomIndex -= 1;
+      this.emitState('zoom');
+    }
+    return this.getZoom();
+  }
+
+  /** Snap to the nearest zoom step (clamped to the supported range). */
+  setZoom(zoom: number): number {
+    let best = 0;
+    for (let i = 0; i < CCTV_ZOOM_STEPS.length; i++) {
+      if (Math.abs(CCTV_ZOOM_STEPS[i] - zoom) < Math.abs(CCTV_ZOOM_STEPS[best] - zoom)) {
+        best = i;
+      }
+    }
+    if (best !== this.zoomIndex) {
+      this.zoomIndex = best;
+      this.emitState('zoom');
+    }
+    return this.getZoom();
+  }
+
+  resetZoom(): void {
+    if (this.zoomIndex !== 0) {
+      this.zoomIndex = 0;
+      this.emitState('zoom');
+    }
+  }
+
   canInteract(): boolean {
     return !this.open;
   }
@@ -98,25 +157,29 @@ export class ComputerInteraction implements Interactable {
 
   onInteract(): void {
     this.open = true;
-    this.emitState();
+    this.zoomIndex = 0;
+    this.emitState('open');
   }
 
   selectCamera(index: number): void {
     if (index < 0 || index >= SECURITY_CAMERA_FEEDS.length) return;
     this.activeCam = index;
-    this.emitState();
+    this.emitState('camera');
   }
 
   close(): void {
     if (!this.open) return;
     this.open = false;
-    this.emitState();
+    this.zoomIndex = 0;
+    this.emitState('close');
   }
 
-  private emitState(): void {
+  private emitState(reason: ComputerChangeReason): void {
     this.eventBus?.emit('computer:changed', {
       open: this.open,
       activeCam: this.activeCam,
+      zoom: this.getZoom(),
+      reason,
     });
   }
 }

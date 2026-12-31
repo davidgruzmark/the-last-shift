@@ -308,6 +308,11 @@ export class WorldManager {
     this.dayNight.setMode(mode, immediate, isManual);
   }
 
+  /** Tie gameplay lighting to the shift clock (06:00-17:00, dusk from 16:30). */
+  setShiftClockMinutes(clockMinutes: number, immediate = false): void {
+    this.dayNight.setClockMinutes(clockMinutes, immediate);
+  }
+
   getTimeOfDay(): TimeOfDay {
     return this.dayNight.getMode();
   }

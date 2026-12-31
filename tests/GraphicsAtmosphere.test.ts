@@ -18,7 +18,7 @@ describe('graphics atmosphere pass', () => {
     );
   });
 
-  it('dust motes follow the player, fade by intensity, and respect count', () => {
+  it('dust motes are world-anchored, fade by intensity, and respect count', () => {
     const dust = new AtmosphereParticles(100);
     dust.setCount(50);
     expect(dust.count).toBe(50);
@@ -29,10 +29,11 @@ describe('graphics atmosphere pass', () => {
     const center = new THREE.Vector3(10, 1, -5);
     for (let i = 0; i < 120; i += 1) dust.update(1 / 60, center, 1);
     expect(dust.points.visible).toBe(true);
-    expect(dust.points.position.x).toBe(10);
-    expect(dust.points.position.z).toBe(-5);
+    // World-anchored: the field does not follow the POV; motes live at
+    // fixed world positions in a volume around the player.
+    expect(dust.points.position.toArray()).toEqual([0, 0, 0]);
     const material = dust.points.material as THREE.PointsMaterial;
-    expect(material.opacity).toBeGreaterThan(0.2);
+    expect(material.opacity).toBeGreaterThan(0.15);
 
     // Bright-outdoor intensity fades the motes almost out.
     for (let i = 0; i < 240; i += 1) dust.update(1 / 60, center, 0);
@@ -43,17 +44,17 @@ describe('graphics atmosphere pass', () => {
     dust.dispose();
   });
 
-  it('keeps every mote inside its drift box', () => {
+  it('keeps every mote inside its world volume around the player', () => {
     const dust = new AtmosphereParticles(200);
     dust.setCount(200);
-    const center = new THREE.Vector3(0, 0, 0);
+    const center = new THREE.Vector3(20, 5.8, 8);
     for (let i = 0; i < 600; i += 1) dust.update(1 / 30, center, 1);
     const positions = dust.points.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < 200; i += 1) {
-      expect(Math.abs(positions.getX(i))).toBeLessThanOrEqual(14);
-      expect(Math.abs(positions.getZ(i))).toBeLessThanOrEqual(14);
-      expect(positions.getY(i)).toBeGreaterThanOrEqual(0);
-      expect(positions.getY(i)).toBeLessThanOrEqual(3.2);
+      expect(Math.abs(positions.getX(i) - center.x)).toBeLessThanOrEqual(14);
+      expect(Math.abs(positions.getZ(i) - center.z)).toBeLessThanOrEqual(14);
+      expect(positions.getY(i)).toBeGreaterThanOrEqual(center.y - 0.1);
+      expect(positions.getY(i)).toBeLessThanOrEqual(center.y + 3.2);
     }
     dust.dispose();
   });

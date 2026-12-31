@@ -5,6 +5,23 @@ import { i18n } from '../i18n/LocalizationManager';
 import type { Interactable } from '../interaction/Interactable';
 import type { FloorId } from '../world/CollisionManager';
 
+/**
+ * Collectible ids retired from the active game (Part C cleanup): the JPG
+ * display perfume, Casio G-Shock and Omega Seamaster were removed, and the
+ * Rolex Daytona is hidden for now (its catalog/model data is kept so it can
+ * return later). Old saves may still list these ids; they are stripped on
+ * restore and can never be (re-)granted, so counts can never exceed the
+ * obtainable total or make collect-all impossible.
+ */
+export const RETIRED_COLLECTIBLE_IDS: ReadonlySet<string> = new Set([
+  'flashlight-led',
+  'radio-battery',
+  'perfume-jpg-le-male',
+  'watch-gshock',
+  'watch-omega-seamaster',
+  'watch-rolex-daytona',
+]);
+
 export interface CollectibleDefinition {
   id: string;
   name: string;
@@ -43,7 +60,7 @@ function buildCollectibleMesh(def: CollectibleDefinition): THREE.Group {
     cap.position.y = 0.19;
     group.add(bottle, cap);
   } else if (def.kind === 'watch') {
-    const watchRig = createWatchModel('Common');
+    const watchRig = createWatchModel('Epic');
     watchRig.group.scale.setScalar(1.1);
     group.add(watchRig.group);
   } else {
@@ -199,8 +216,9 @@ export class CollectibleManager {
     return this.collectedIds.has(id);
   }
 
-  grantRewardItem(id: string, name: string): void {
-    if (this.collectedIds.has(id)) return;
+  grantRewardItem(id: string, name: string): boolean {
+    if (RETIRED_COLLECTIBLE_IDS.has(id)) return false;
+    if (this.collectedIds.has(id)) return false;
     this.collectedIds.add(id);
     this.eventBus?.emit('collectible:collected', {
       id,
@@ -208,6 +226,7 @@ export class CollectibleManager {
       collectedCount: this.collectedIds.size,
       totalCount: Math.max(this.items.length, this.collectedIds.size),
     });
+    return true;
   }
 
   revokeRewardItem(id: string): void {
@@ -215,10 +234,11 @@ export class CollectibleManager {
   }
 
   restoreCollectedIds(ids: ReadonlySet<string> | readonly string[]): void {
-    const retired = new Set(['flashlight-led', 'radio-battery']);
     this.collectedIds.clear();
-    for (const id of ids) {
-      if (!retired.has(id)) {
+    for (const rawId of ids) {
+      // Maccabi beer was replaced by Goldstar: keep old progress collected.
+      const id = rawId === 'beer-maccabi' ? 'beer-goldstar' : rawId;
+      if (!RETIRED_COLLECTIBLE_IDS.has(id)) {
         this.collectedIds.add(id);
       }
     }

@@ -117,14 +117,55 @@ const M0_PRE_CHASE_OBJECTIVES: ReadonlySet<string> = new Set([
 
 /**
  * Lior's broken-into car, Row B. East side faces CAM 02 (44.5, 9.2, 62 ->
- * lookAt 20, 1.4, 34), so the thieves huddle on the camera side of the car
- * and stay visible on the CCTV feed from mission start.
+ * lookAt 20, 1.4, 34), so the thieves huddle on the camera side of the car.
+ * They stay hidden in the lot until the control-room CCTV check is done
+ * (visible on the feed while the terminal is open), so Kfir cannot simply
+ * walk outside and see them standing there while Lior is still talking.
  */
 export const M0_LIOR_CAR_POSITION = new THREE.Vector3(24.0, 0, 43.0);
 export const M0_LIOR_CAR_YAW = 0;
 export const M0_LIOR_CAR_COLLIDER_ID = 'm0-lior-car';
 
 export type SuspectIntroPhase = 'huddle' | 'fleeing' | 'stopped';
+
+/** Shared black-clad thief looks (alpha, bravo, charlie). The CCTV replay
+ *  ghosts reuse these so the recording matches the men in the lot. */
+export const M0_THIEF_VISUALS: readonly NpcVisualConfig[] = [
+  {
+    variant: 'default',
+    casual: true,
+    hairStyle: 'highFade',
+    hairColor: 0x171717,
+    skinColor: 0xddb492,
+    shirtColor: 0x27272a,
+    jacketColor: 0x111318,
+    pantsColor: 0x090b0e,
+    buildScale: { width: 0.94, depth: 0.94, height: 1.04 },
+  },
+  {
+    variant: 'default',
+    casual: true,
+    hairStyle: 'short',
+    hairColor: 0x262626,
+    beardStyle: 'light',
+    beardColor: 0x1f2937,
+    skinColor: 0xd0a27d,
+    shirtColor: 0x1e293b,
+    jacketColor: 0x18181b,
+    pantsColor: 0x111827,
+    buildScale: { width: 1.09, depth: 1.08, height: 0.99 },
+  },
+  {
+    variant: 'default',
+    casual: true,
+    hairStyle: 'ponytail',
+    hairColor: 0x111827,
+    skinColor: 0xe6bf9f,
+    shirtColor: 0x0f1115,
+    pantsColor: 0x0a0d12,
+    buildScale: { width: 1.0, depth: 1.0, height: 1.01 },
+  },
+];
 
 interface SuspectActorConfig {
   id: 'm0-suspect-alpha' | 'm0-suspect-bravo' | 'm0-suspect-charlie';
@@ -246,8 +287,25 @@ export class ParkingLotSuspectActor implements Interactable, ShootableTarget {
     if (accessory === 'hoodie_shades') {
       const hoodBack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.3, 0.22), darkClothMat);
       hoodBack.position.set(0, 0.22, -0.06);
-      const shades = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.04), visorMat);
-      shades.position.set(0, 0.19, 0.16);
+      // Sunglasses as two lenses centred on the eyes (eye line y=0.19 in
+      // head-group space) with a bridge and temple arms running back to the
+      // hood. The old single floating bar read as a mustache on the
+      // forehead, especially in profile with the brows visible above it.
+      const shades = new THREE.Group();
+      shades.name = 'SuspectShades';
+      for (const side of [1, -1]) {
+        const lens = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.085, 0.035), visorMat);
+        lens.name = 'SuspectShadesLens';
+        lens.position.set(side * 0.073, 0.19, 0.162);
+        const temple = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.03, 0.24), visorMat);
+        temple.name = 'SuspectShadesTemple';
+        temple.position.set(side * 0.163, 0.205, 0.05);
+        shades.add(lens, temple);
+      }
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.025, 0.03), visorMat);
+      bridge.name = 'SuspectShadesBridge';
+      bridge.position.set(0, 0.205, 0.162);
+      shades.add(bridge);
       this.rig.headGroup.add(hoodBack, shades);
     } else if (accessory === 'beanie_sling') {
       const beanie = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.14, 0.33), charcoalTrimMat);
@@ -726,6 +784,10 @@ export class ParkingLotIntroSystem {
   /** Thieves have boarded the police car and left the lot. */
   private takenAway = false;
   private alarmTimer = 0;
+  /** CCTV terminal open: thieves render on the feed even before the check completes. */
+  private cctvPreviewActive = false;
+  /** Break-in replay playing: ghost actors own the feed, real thieves hide. */
+  private cctvReplayActive = false;
 
   constructor(options: {
     missions: MissionManager;
@@ -801,17 +863,7 @@ export class ParkingLotIntroSystem {
           new THREE.Vector3(7.5, 0, 29.2),
           new THREE.Vector3(20.5, 0, 35.5),
         ],
-        visual: {
-          variant: 'default',
-          casual: true,
-          hairStyle: 'highFade',
-          hairColor: 0x171717,
-          skinColor: 0xddb492,
-          shirtColor: 0x27272a,
-          jacketColor: 0x111318,
-          pantsColor: 0x090b0e,
-          buildScale: { width: 0.94, depth: 0.94, height: 1.04 },
-        },
+        visual: M0_THIEF_VISUALS[0],
         accessory: 'hoodie_shades',
       },
       {
@@ -826,19 +878,7 @@ export class ParkingLotIntroSystem {
           new THREE.Vector3(25.5, 0, 46.5),
           new THREE.Vector3(22.5, 0, 37.5),
         ],
-        visual: {
-          variant: 'default',
-          casual: true,
-          hairStyle: 'short',
-          hairColor: 0x262626,
-          beardStyle: 'light',
-          beardColor: 0x1f2937,
-          skinColor: 0xd0a27d,
-          shirtColor: 0x1e293b,
-          jacketColor: 0x18181b,
-          pantsColor: 0x111827,
-          buildScale: { width: 1.09, depth: 1.08, height: 0.99 },
-        },
+        visual: M0_THIEF_VISUALS[1],
         accessory: 'beanie_sling',
       },
       {
@@ -853,16 +893,7 @@ export class ParkingLotIntroSystem {
           new THREE.Vector3(32.5, 0, 49.5),
           new THREE.Vector3(21.5, 0, 43.5),
         ],
-        visual: {
-          variant: 'default',
-          casual: true,
-          hairStyle: 'ponytail',
-          hairColor: 0x111827,
-          skinColor: 0xe6bf9f,
-          shirtColor: 0x0f1115,
-          pantsColor: 0x0a0d12,
-          buildScale: { width: 1.0, depth: 1.0, height: 1.01 },
-        },
+        visual: M0_THIEF_VISUALS[2],
         accessory: 'cap_vest',
       },
     ];
@@ -1076,6 +1107,37 @@ export class ParkingLotIntroSystem {
     return this.phase;
   }
 
+  setCctvPreviewActive(active: boolean): void {
+    this.cctvPreviewActive = active;
+  }
+
+  setCctvReplayActive(active: boolean): void {
+    this.cctvReplayActive = active;
+  }
+
+  isCctvReplayActive(): boolean {
+    return this.cctvReplayActive;
+  }
+
+  /**
+   * Thieves are revealed once the CCTV-check objective is behind Kfir
+   * (head-outside onward), or while he is looking at the CCTV terminal.
+   * During talk-lior / check-cctv they are not standing visible in the lot.
+   */
+  areThievesRevealed(): boolean {
+    if (this.missions.getActiveMission()?.id !== 'mission-00') return false;
+    // During the rewind replay only the CCTV-layer ghosts are on the feed;
+    // the real thieves must not double up next to their recorded selves.
+    if (this.cctvReplayActive) return false;
+    if (this.cctvPreviewActive) return true;
+    const objId = this.missions.getActiveObjective()?.id;
+    return (
+      objId !== undefined &&
+      objId !== 'm0-talk-lior' &&
+      objId !== 'm0-check-cctv'
+    );
+  }
+
   getStoppedIds(): string[] {
     return this.suspects.filter((s) => s.isStopped()).map((s) => s.id);
   }
@@ -1119,6 +1181,7 @@ export class ParkingLotIntroSystem {
     this.fleeBurstTimer = 0;
     this.custodyMode = false;
     this.takenAway = false;
+    this.cctvReplayActive = false;
     this.liorCarGroup.visible = false;
     this.collision.setColliderEnabled(M0_LIOR_CAR_COLLIDER_ID, false);
     for (const suspect of this.suspects) {
@@ -1213,9 +1276,10 @@ export class ParkingLotIntroSystem {
       return;
     }
 
-    // Lior's car + thieves are present from mission start, so they are
-    // visible on CAM 02 during the CCTV stage. The car stays for the whole
-    // mission; its collider is only solid while the mission is active.
+    // Lior's broken-into car is present from mission start. The thieves
+    // themselves stay hidden until after the CCTV check (see
+    // areThievesRevealed); the car stays for the whole mission and its
+    // collider is only solid while the mission is active.
     this.liorCarGroup.visible = true;
     this.collision.setColliderEnabled(M0_LIOR_CAR_COLLIDER_ID, true);
     this.alarmTimer += dt;
@@ -1258,9 +1322,10 @@ export class ParkingLotIntroSystem {
     }
 
     const runSpeed = this.fleeBurstTimer > 0 ? 5.85 : 4.65;
+    const revealed = this.areThievesRevealed();
     for (const suspect of this.suspects) {
-      suspect.setVisible(!this.takenAway);
-      if (this.takenAway) continue;
+      suspect.setVisible(revealed && !this.takenAway);
+      if (this.takenAway || !revealed) continue;
       suspect.stepActor(dt, {
         phase: this.phase,
         playerPos,

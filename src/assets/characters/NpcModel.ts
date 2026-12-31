@@ -282,8 +282,10 @@ export function createNpcModel(
     head.name = 'NpcHead';
     head.position.y = 0.15;
     const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.04, 0.02), eyeMat);
+    eyeL.name = 'NpcEye';
     eyeL.position.set(0.06, 0.17, 0.142);
     const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.04, 0.02), eyeMat);
+    eyeR.name = 'NpcEye';
     eyeR.position.set(-0.06, 0.17, 0.142);
     const browL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.018), hairMat);
     browL.name = 'NpcBrow';
@@ -295,6 +297,7 @@ export function createNpcModel(
       new THREE.BoxGeometry(0.075, 0.022, 0.018),
       mat(0xb8666a, 0.65),
     );
+    lipAccent.name = 'NpcMouth';
     lipAccent.position.set(0, 0.075, 0.142);
 
     // Hair covers the crown and sits proud of the head faces so the hairline cannot z-fight.
@@ -540,16 +543,27 @@ export function createNpcModel(
     head.name = 'NpcHead';
     head.position.y = 0.17 * headScale;
     const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), eyeMat);
+    eyeL.name = 'NpcEye';
     eyeL.position.set(0.065 * headScale, 0.19 * headScale, 0.152 * headScale);
     const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), eyeMat);
+    eyeR.name = 'NpcEye';
     eyeR.position.set(-0.065 * headScale, 0.19 * headScale, 0.152 * headScale);
+    // Mouth line below the mustache line (0.108-0.118) so the lower face
+    // reads as a face; without it a dark bar at eye level (e.g. a thief's
+    // shades) reads as a mustache floating on the forehead.
+    const mouth = new THREE.Mesh(
+      new THREE.BoxGeometry(0.07 * headScale, 0.016 * headScale, 0.018 * headScale),
+      mat(0x8a5a52, 0.7),
+    );
+    mouth.name = 'NpcMouth';
+    mouth.position.set(0, 0.082 * headScale, 0.152 * headScale);
     const browL = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.017, 0.018), hairMat);
     browL.name = 'NpcBrow';
     browL.position.set(0.065 * headScale, 0.235 * headScale, 0.153 * headScale);
     const browR = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.017, 0.018), hairMat);
     browR.name = 'NpcBrow';
     browR.position.set(-0.065 * headScale, 0.235 * headScale, 0.153 * headScale);
-    headGroup.add(head, eyeL, eyeR, browL, browR);
+    headGroup.add(head, eyeL, eyeR, browL, browR, mouth);
 
     if (hairStyle === 'highFade') {
       // Cohesive low-poly high-fade haircut: sculpted dark crown + smooth two-step fade wrapping
@@ -665,6 +679,7 @@ export function createNpcModel(
           new THREE.BoxGeometry(0.135 * headScale, 0.022 * headScale, 0.022 * headScale),
           beardMat,
         );
+        mustache.name = 'NpcMustache';
         mustache.position.set(0, 0.108 * headScale, 0.154 * headScale);
         beard.add(chinTrim, sideJawL, sideJawR, mustache);
 
@@ -695,6 +710,7 @@ export function createNpcModel(
           new THREE.BoxGeometry(0.145 * headScale, 0.028 * headScale, 0.03 * headScale),
           beardMat,
         );
+        mustache.name = 'NpcMustache';
         mustache.position.set(0, 0.118 * headScale, 0.16 * headScale);
         beard.add(chinBeard, sideJawL, sideJawR, mustache);
 

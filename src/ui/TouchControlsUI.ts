@@ -45,7 +45,13 @@ export class TouchControlsUI {
   setVisible(visible: boolean): void {
     this.visible = visible;
     this.root.classList.toggle('hidden', !visible);
-    if (!visible) this.resetStick();
+    if (!visible) {
+      // Hiding mid-press (overlay/dialogue) can swallow the button's
+      // pointerup; never leave touch sprint/handbrake latched on.
+      this.resetStick();
+      this.input.setTouchSprint(false);
+      this.input.setTouchHandbrake(false);
+    }
   }
 
   setInVehicle(inVehicle: boolean): void {
@@ -58,6 +64,9 @@ export class TouchControlsUI {
 
   dispose(): void {
     this.unsubLang?.();
+    this.input.setTouchSprint(false);
+    this.input.setTouchHandbrake(false);
+    this.input.setTouchMove(0, 0);
     this.root.remove();
   }
 
@@ -124,9 +133,20 @@ export class TouchControlsUI {
 
   private bindButtons(): void {
     const sprint = this.root.querySelector<HTMLButtonElement>('#btn-touch-sprint')!;
-    sprint.addEventListener('pointerdown', () => this.input.setTouchSprint(true));
+    sprint.addEventListener('pointerdown', (e) => {
+      // Capture so sliding the finger off the button still delivers the
+      // release here instead of latching sprint on.
+      try {
+        sprint.setPointerCapture(e.pointerId);
+      } catch {
+        // Pointer capture is best-effort; leave/cancel handlers below cover it.
+      }
+      this.input.setTouchSprint(true);
+    });
     sprint.addEventListener('pointerup', () => this.input.setTouchSprint(false));
     sprint.addEventListener('pointercancel', () => this.input.setTouchSprint(false));
+    sprint.addEventListener('pointerleave', () => this.input.setTouchSprint(false));
+    sprint.addEventListener('lostpointercapture', () => this.input.setTouchSprint(false));
 
     this.root.querySelector('#btn-touch-jump')!.addEventListener('pointerdown', () => {
       if (this.inVehicle) this.input.setTouchHandbrake(true);

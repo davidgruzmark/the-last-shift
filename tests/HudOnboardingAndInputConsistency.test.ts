@@ -116,7 +116,7 @@ describe('HUD, Onboarding, Contextual Inputs, Storytelling & Game Juice', () => 
     i18n.setLanguage('en');
   });
 
-  it('removes unused prototype pickups while preserving keycard-spare, legacy restore safety, and 4/4 watches', () => {
+  it('removes unused prototype pickups while preserving keycard-spare, legacy restore safety, and the TAG-only watch', () => {
     const defIds = COLLECTIBLE_DEFS.map((d) => d.id);
     expect(defIds).toContain('keycard-spare');
     expect(defIds).not.toContain('flashlight-led');
@@ -133,13 +133,28 @@ describe('HUD, Onboarding, Contextual Inputs, Storytelling & Game Juice', () => 
       collectibles.addCollectible(def);
     }
 
-    collectibles.restoreCollectedIds(['keycard-spare', 'flashlight-led', 'radio-battery']);
+    collectibles.restoreCollectedIds([
+      'keycard-spare',
+      'flashlight-led',
+      'radio-battery',
+      'perfume-jpg-le-male',
+      'watch-gshock',
+      'watch-omega-seamaster',
+      'watch-rolex-daytona',
+      'beer-maccabi',
+    ]);
     expect(collectibles.hasCollected('keycard-spare')).toBe(true);
     expect(collectibles.hasCollected('flashlight-led')).toBe(false);
     expect(collectibles.hasCollected('radio-battery')).toBe(false);
-    expect(collectibles.getCollectedIds()).toEqual(['keycard-spare']);
+    expect(collectibles.hasCollected('perfume-jpg-le-male')).toBe(false);
+    expect(collectibles.hasCollected('watch-gshock')).toBe(false);
+    expect(collectibles.hasCollected('watch-omega-seamaster')).toBe(false);
+    expect(collectibles.hasCollected('watch-rolex-daytona')).toBe(false);
+    // Maccabi progress migrates to Goldstar.
+    expect(collectibles.hasCollected('beer-goldstar')).toBe(true);
+    expect(collectibles.getCollectedIds()).toEqual(['keycard-spare', 'beer-goldstar']);
 
-    expect(WATCH_CATALOG).toHaveLength(4);
+    expect(WATCH_CATALOG).toHaveLength(2);
     for (const watch of WATCH_CATALOG) {
       expect(watch.accentColor.toLowerCase()).not.toBe('#c084fc');
     }
@@ -161,9 +176,11 @@ describe('HUD, Onboarding, Contextual Inputs, Storytelling & Game Juice', () => 
     worldProps.group.traverse((obj) => {
       if (obj.name) meshNames.push(obj.name);
     });
-    expect(meshNames).toContain('CollectionProp_watch-gshock');
+    expect(meshNames).not.toContain('CollectionProp_watch-gshock');
     expect(meshNames).toContain('CollectionProp_watch-tag-carrera');
-    expect(meshNames).toContain('CollectionProp_watch-omega-seamaster');
+    expect(meshNames).not.toContain('CollectionProp_watch-omega-seamaster');
+    expect(meshNames).not.toContain('CollectionProp_watch-rolex-daytona');
+    expect(meshNames).not.toContain('CollectionProp_perfume-jpg-le-male');
   });
 
   it('provides authoritative contextual input hints, keycap formatting, and EN/HE prompt parsing', () => {
@@ -232,10 +249,10 @@ describe('HUD, Onboarding, Contextual Inputs, Storytelling & Game Juice', () => 
         isSavedShift: false,
         missionOrdinal: 1,
         missionTitle: null,
-        shiftClockText: '08:05',
+        shiftClockText: '06:00',
       });
       expect(ui.isOpen()).toBe(true);
-      expect(dom.getHtml()).toContain('08:05');
+      expect(dom.getHtml()).toContain('06:00');
       expect(dom.getHtml()).toContain('id="btn-clock-in"');
       expect(dom.getHtml()).toContain('CLOCK IN');
 

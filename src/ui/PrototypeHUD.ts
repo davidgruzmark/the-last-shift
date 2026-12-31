@@ -310,7 +310,7 @@ export class PrototypeHUD {
         <div class="hud-panel hud-top-left">
           <div class="hud-title-row">
             <span class="ikea-badge">${escapeHtml(i18n.t('hud.badge'))}</span>
-            <span class="hud-shift-clock mono-ltr" id="hud-shift-clock">08:05</span>
+            <span class="hud-shift-clock mono-ltr" id="hud-shift-clock">06:00</span>
           </div>
           <div class="hud-zone-row" id="hud-zone-row">
             <span class="hud-floor-tag mono-ltr" id="hud-floor-tag">${escapeHtml(i18n.t('hud.floorTag', { floor: 1 }))}</span>
@@ -352,7 +352,7 @@ export class PrototypeHUD {
       <div class="hud-top-right hud-utility-rail">
         <button type="button" class="hud-rail-btn" id="btn-collection">
           <span class="hud-rail-label">${escapeHtml(i18n.t('hud.controls.collection'))}</span>
-          <span class="hud-collection-badge mono-ltr" id="collection-count-badge">0/12</span>
+          <span class="hud-collection-badge mono-ltr" id="collection-count-badge">0/8</span>
           <kbd class="kbd-cap">C</kbd>
         </button>
         <button type="button" class="hud-rail-btn" id="btn-phone">

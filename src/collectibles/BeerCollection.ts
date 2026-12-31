@@ -68,12 +68,14 @@ export const BEER_CATALOG: readonly BeerDefinition[] = [
     accentColor: '#3b82f6',
   },
   {
-    id: 'beer-maccabi',
-    variant: 'maccabi',
-    nameKey: 'item.beer-maccabi',
-    descriptionKey: 'beer.maccabi.desc',
-    sourceKey: 'beer.maccabi.source',
-    flavorKey: 'beer.maccabi.flavor',
+    // Goldstar replaced Maccabi; it sits on the yard bench but can only be
+    // earned by beating Yossi 1-on-1 (see WorldCollectionProps/FootballMiniGame).
+    id: 'beer-goldstar',
+    variant: 'goldstar',
+    nameKey: 'item.beer-goldstar',
+    descriptionKey: 'beer.goldstar.desc',
+    sourceKey: 'beer.goldstar.source',
+    flavorKey: 'beer.goldstar.flavor',
     rarity: 'Epic',
     accentColor: '#f59e0b',
   },
@@ -167,8 +169,10 @@ export class BeerCollection {
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return;
-      for (const id of parsed) {
-        if (typeof id !== 'string') continue;
+      for (const rawId of parsed) {
+        if (typeof rawId !== 'string') continue;
+        // Maccabi was replaced by Goldstar: grandfather already-collected saves.
+        const id = rawId === 'beer-maccabi' ? 'beer-goldstar' : rawId;
         const def = BEER_CATALOG.find((b) => b.id === id);
         if (def && !this.collectibles.hasCollected(def.id)) {
           this.collectibles.grantRewardItem(def.id, i18n.t(def.nameKey));

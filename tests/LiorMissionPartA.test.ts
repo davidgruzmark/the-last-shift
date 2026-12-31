@@ -58,16 +58,17 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
     i18n.setLanguage('en');
   });
 
-  it('runs campaign 00,07,10,08,09 with ordinals 1-5 and archives mission-03 and mission-05 as excluded/playable', () => {
+  it('runs campaign 11,08,07,10,00,09 with ordinals 1-6 and archives mission-03 and mission-05 as excluded/playable', () => {
     expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
-      'mission-00',
+      'mission-11',
+      'mission-08',
       'mission-07',
       'mission-10',
-      'mission-08',
+      'mission-00',
       'mission-09',
     ]);
-    expect(CAMPAIGN_MISSIONS).toHaveLength(5);
-    expect(CAMPAIGN_MISSIONS.map((m) => getCampaignOrdinal(m.id))).toEqual([1, 2, 3, 4, 5]);
+    expect(CAMPAIGN_MISSIONS).toHaveLength(6);
+    expect(CAMPAIGN_MISSIONS.map((m) => getCampaignOrdinal(m.id))).toEqual([1, 2, 3, 4, 5, 6]);
     expect(getCampaignOrdinal('mission-03')).toBeNull();
     expect(getCampaignOrdinal('mission-05')).toBeNull();
     expect(SKIPPED_MISSION_IDS.has('mission-03')).toBe(true);
@@ -85,7 +86,7 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
     expect(ARCHIVED_M05_MISSION.reward.itemId).toBe('perfume-jpg-le-male');
   });
 
-  it('defines the 8-objective Lior flow with $850 money-only reward and bilingual titles', () => {
+  it('defines the 8-objective Lior flow with no cash reward and bilingual titles', () => {
     const m0 = getMissionById('mission-00')!;
     expect(m0.title).toBe("LIOR'S LOSS");
     i18n.setLanguage('he');
@@ -122,11 +123,11 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
     expect(perfume.dynamicTargetKey).toBe('m0_perfume');
     expect(ret.type).toBe('talk_npc');
     expect(ret.targetIds).toEqual(['friend-lior']);
-    expect(m0.reward).toEqual({ money: 850 });
+    expect(m0.reward).toEqual({});
     expect(m0.completionMessage).toContain('Jimmy Choo');
   });
 
-  it('plays through the full Lior flow in MissionManager and advances to mission-07', () => {
+  it('plays through the full Lior flow in MissionManager and advances to mission-09', () => {
     const scriptEvents: string[] = [];
     const bus = new EventBus<GameEvents>();
     const dlg = new DialogueManager(bus);
@@ -134,7 +135,7 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
     const mgr = new MissionManager(CAMPAIGN_MISSIONS, bus, dlg, phone);
     bus.on('mission:scriptEvent', ({ eventId }) => scriptEvents.push(eventId));
 
-    mgr.startCampaign(0);
+    mgr.startCampaign(4);
     expect(mgr.getActiveMission()?.id).toBe('mission-00');
     expect(mgr.getActiveObjective()?.id).toBe('m0-talk-lior');
     dlg.close(); // opening manager radio scene
@@ -171,12 +172,12 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
     mgr.notifyNpcTalked('friend-lior');
     dlg.close(); // manager radio thanks
     expect(mgr.getSnapshot().status).toBe('completed_screen');
-    expect(mgr.getSnapshot().money).toBe(850);
+    expect('money' in mgr.getSnapshot()).toBe(false);
     expect(mgr.hasCompletedMission('mission-00')).toBe(true);
 
     mgr.continueAfterCompletion();
-    expect(mgr.getActiveMission()?.id).toBe('mission-07');
-    expect(getCampaignOrdinal(mgr.getActiveMission()?.id)).toBe(2);
+    expect(mgr.getActiveMission()?.id).toBe('mission-09');
+    expect(getCampaignOrdinal(mgr.getActiveMission()?.id)).toBe(6);
   });
 
   it('resets mid-old-mission-00 saves to objective 0 and persists the current campaign revision', () => {
@@ -194,7 +195,7 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
     expect(exported.objectiveIndex).toBe(0);
     expect(exported.completedSubTargets).toEqual([]);
     expect(exported.campaignRevision).toBe(CAMPAIGN_REVISION);
-    expect(exported.money).toBe(120);
+    expect('money' in exported).toBe(false);
 
     // Current-revision mid-mission-00 saves resume exactly where they left off.
     const fresh = makeManager();
@@ -211,7 +212,7 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
     expect(fresh.mm.getActiveObjective()?.id).toBe('m0-question-suspects');
   });
 
-  it('advances active mission-05 saves to mission-07 (active and completed_screen)', () => {
+  it('advances active mission-05 saves to mission-08 (active and completed_screen)', () => {
     for (const status of ['active', 'completed_screen'] as const) {
       const { dialogue, mm } = makeManager();
       expect(
@@ -227,8 +228,8 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
         ),
       ).toBe(true);
       dialogue.close();
-      expect(mm.getActiveMission()?.id).toBe('mission-07');
-      expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
+      expect(mm.getActiveMission()?.id).toBe('mission-08');
+      expect(mm.getActiveObjective()?.id).toBe('m8-cctv-sweep');
       expect(mm.hasCompletedMission('mission-05')).toBe(false);
     }
   });
@@ -250,29 +251,29 @@ describe("Lior's Loss (mission-00) & archived Perfume Heist — Part A", () => {
     expect(loaded?.campaignRevision).toBe(CAMPAIGN_REVISION);
   });
 
-  it('makes JPG Le Male a Showroom world pickup instead of a campaign mission reward', () => {
-    const jpg = PERFUME_CATALOG.find((p) => p.id === 'perfume-jpg-le-male')!;
-    expect(jpg.sourceMissionId).toBeUndefined();
+  it('removes the floating JPG display collectible (model kept for the future drawer choice)', () => {
+    expect(PERFUME_CATALOG.find((p) => p.id === 'perfume-jpg-le-male')).toBeUndefined();
 
     const bus = new EventBus<GameEvents>();
     const cm = new CollectibleManager(bus);
     const perfumes = new PerfumeCollection(cm, bus);
-    const entry = perfumes.getEntries().find((e) => e.id === 'perfume-jpg-le-male')!;
-    expect(entry.acquisitionSource).toContain('Showroom');
-    i18n.setLanguage('he');
-    const heEntry = perfumes.getEntries().find((e) => e.id === 'perfume-jpg-le-male')!;
-    expect(heEntry.acquisitionSource).toContain('אולם התצוגה');
-    i18n.setLanguage('en');
+    expect(perfumes.getEntries().find((e) => e.id === 'perfume-jpg-le-male')).toBeUndefined();
+    expect(perfumes.getProgress()).toEqual({ collected: 0, total: 3 });
+    expect(perfumes.unlockPerfume('perfume-jpg-le-male')).toBe(false);
+    expect(cm.grantRewardItem('perfume-jpg-le-male', 'JPG')).toBe(false);
 
     const watches = new WatchCollection(cm, bus);
     const interactions = new InteractionManager(bus);
     const dialogue = new DialogueManager(bus);
     const palette = createPalette(new AssetManager());
-    new WorldCollectionProps(palette, interactions, cm, perfumes, watches, bus, { dialogue });
+    const props = new WorldCollectionProps(palette, interactions, cm, perfumes, watches, bus, {
+      dialogue,
+    });
+    expect(props.group.getObjectByName('CollectionProp_perfume-jpg-le-male')).toBeUndefined();
 
     const displayPos = WORLD_ANCHORS.showroom.m5EmptyDisplay.position.clone();
     interactions.update(0.25, displayPos, 0, true);
-    expect(interactions.interact()).toBe(true);
-    expect(perfumes.hasPerfume('perfume-jpg-le-male')).toBe(true);
+    expect(interactions.interact()).toBe(false);
+    expect(perfumes.hasPerfume('perfume-jpg-le-male')).toBe(false);
   });
 });

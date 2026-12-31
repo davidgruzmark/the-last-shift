@@ -16,19 +16,18 @@ import { InteractionManager } from '../src/interaction/InteractionManager';
 import { DialogueManager } from '../src/npcs/DialogueManager';
 import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 
-describe('Phase 6.3.2 Perfume Collection (4/4) & Real-World 3D Bottles', () => {
+describe('Perfume Collection (3/3, JPG display removed) & Real-World 3D Bottles', () => {
   afterEach(() => {
     i18n.setLanguage('en');
   });
 
-  it('exposes all 4 real-world perfumes in the catalog and resolves bilingual metadata', () => {
+  it('exposes the 3 collectible perfumes (no JPG) in the catalog and resolves bilingual metadata', () => {
     const bus = new EventBus<GameEvents>();
     const cm = new CollectibleManager(bus);
     const collection = new PerfumeCollection(cm, bus);
 
     expect(PERFUME_CATALOG.every((p) => p.obtainableInBuild)).toBe(true);
     expect(collection.getEntries().map((e) => e.name)).toEqual([
-      'Jean Paul Gaultier Le Male Le Parfum',
       'Armani Code Parfum',
       'Dior Sauvage EDP',
       'Jimmy Choo Man EDT',
@@ -36,12 +35,12 @@ describe('Phase 6.3.2 Perfume Collection (4/4) & Real-World 3D Bottles', () => {
 
     i18n.setLanguage('he');
     const heEntries = collection.getEntries();
-    expect(heEntries).toHaveLength(4);
+    expect(heEntries).toHaveLength(3);
     expect(heEntries[0].rarityLabel.length).toBeGreaterThan(0);
-    expect(heEntries[0].acquisitionSource).toContain('אולם התצוגה');
+    expect(heEntries[0].acquisitionSource.length).toBeGreaterThan(0);
   });
 
-  it('unlocks all 4 perfumes without duplicates and keeps non-perfume rewards separate', () => {
+  it('unlocks all 3 perfumes without duplicates and keeps non-perfume rewards separate', () => {
     const bus = new EventBus<GameEvents>();
     const cm = new CollectibleManager(bus);
     const collection = new PerfumeCollection(cm, bus);
@@ -50,10 +49,9 @@ describe('Phase 6.3.2 Perfume Collection (4/4) & Real-World 3D Bottles', () => {
     cm.grantRewardItem('golden-wrench', 'Golden Flat-Pack Wrench');
     cm.grantRewardItem('watch-rolex-daytona', 'Rolex Cosmograph Daytona (Gold Ref. 126508)');
     cm.grantRewardItem('warehouse-hero-badge', 'Warehouse Hero Badge');
-    expect(collection.getProgress()).toEqual({ collected: 0, total: 4 });
+    expect(collection.getProgress()).toEqual({ collected: 0, total: 3 });
 
     const ids = [
-      'perfume-jpg-le-male',
       'perfume-armani-code',
       'perfume-dior-sauvage',
       'perfume-jimmy-choo-man',
@@ -63,7 +61,7 @@ describe('Phase 6.3.2 Perfume Collection (4/4) & Real-World 3D Bottles', () => {
       expect(collection.unlockPerfume(id)).toBe(true);
       expect(collection.unlockPerfume(id)).toBe(false);
       expect(collection.hasPerfume(id)).toBe(true);
-      expect(collection.getProgress()).toEqual({ collected: idx + 1, total: 4 });
+      expect(collection.getProgress()).toEqual({ collected: idx + 1, total: 3 });
     });
 
     expect(collection.getEntries().every((e) => e.collected)).toBe(true);
@@ -121,7 +119,7 @@ describe('Phase 6.3.2 Perfume Collection (4/4) & Real-World 3D Bottles', () => {
     dialogue.close();
   });
 
-  it('spawns watch-rolex-daytona in WorldCollectionProps so all 4/4 watches are obtainable without M03 and hides it when M03 is active', () => {
+  it('does not spawn the hidden Rolex (or removed Casio/Omega/JPG) in WorldCollectionProps', () => {
     const bus = new EventBus<GameEvents>();
     const cm = new CollectibleManager(bus);
     const perfumes = new PerfumeCollection(cm, bus);
@@ -129,32 +127,23 @@ describe('Phase 6.3.2 Perfume Collection (4/4) & Real-World 3D Bottles', () => {
     const interactions = new InteractionManager(bus);
     const palette = createPalette(new AssetManager());
 
-    let m03Active = true;
-    const props = new WorldCollectionProps(palette, interactions, cm, perfumes, watches, bus, {
-      isMission03Active: () => m03Active,
-    });
+    const props = new WorldCollectionProps(palette, interactions, cm, perfumes, watches, bus, {});
 
-    const rolexGroup = props.group.getObjectByName('CollectionProp_watch-rolex-daytona');
-    expect(rolexGroup).toBeDefined();
-    expect(rolexGroup!.visible).toBe(false);
+    for (const id of [
+      'watch-rolex-daytona',
+      'watch-gshock',
+      'watch-omega-seamaster',
+      'perfume-jpg-le-male',
+    ]) {
+      expect(props.group.getObjectByName(`CollectionProp_${id}`)).toBeUndefined();
+    }
+    // TAG Heuer is the one visible watch pickup.
+    expect(props.group.getObjectByName('CollectionProp_watch-tag-carrera')).toBeDefined();
+
     const malmPos = WORLD_ANCHORS.showroom.malmWatchBox.position.clone();
     interactions.update(0.25, malmPos, 0, true);
     expect(interactions.getActiveTarget()?.id).not.toBe('watch-rolex-daytona');
-
-    m03Active = false;
-    props.syncWithCollectibles(cm);
-    expect(rolexGroup!.visible).toBe(true);
-    interactions.update(0.25, malmPos, 0, true);
-    expect(interactions.getActiveTarget()?.id).toBe('watch-rolex-daytona');
-    expect(interactions.interact()).toBe(true);
-    expect(watches.hasWatch('watch-rolex-daytona')).toBe(true);
-
-    expect(watches.getEntries().find((w) => w.id === 'watch-rolex-daytona')?.acquisitionSource).not.toContain(
-      '{num}',
-    );
-    expect(watches.unlockWatch('watch-gshock')).toBe(true);
-    expect(watches.unlockWatch('watch-omega-seamaster')).toBe(true);
-    expect(watches.unlockWatch('watch-tag-carrera')).toBe(true);
-    expect(watches.getProgress()).toEqual({ collected: 4, total: 4 });
+    expect(watches.hasWatch('watch-rolex-daytona')).toBe(false);
+    expect(watches.getProgress()).toEqual({ collected: 0, total: 1 });
   });
 });

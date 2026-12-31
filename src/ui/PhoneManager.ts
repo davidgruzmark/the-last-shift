@@ -143,7 +143,7 @@ export class PhoneManager {
         direction: 'incoming',
         text: i18n.t('shiran.msg.seed1'),
         textKey: 'shiran.msg.seed1',
-        time: '08:05',
+        time: '06:00',
         read: false,
       });
       this.messages.push({
@@ -154,7 +154,7 @@ export class PhoneManager {
         direction: 'outgoing',
         text: i18n.t('shiran.msg.seed2'),
         textKey: 'shiran.msg.seed2',
-        time: '08:07',
+        time: '06:02',
         read: true,
       });
     }

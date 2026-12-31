@@ -32,7 +32,7 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     expect(classifySteakDoneness(80)).toBe('burnt');
   });
 
-  it('spawns the 3 real-brand open beers (Heineken, Weihenstephaner, Maccabi) plus Stella Artois inside the Floor 3 fridge cleanly without collisions', () => {
+  it('spawns the 3 real-brand open beers (Heineken, Weihenstephaner, Goldstar) plus Stella Artois inside the Floor 3 fridge cleanly without collisions', () => {
     const assets = new AssetManager();
     const collision = new CollisionManager();
     const bus = new EventBus<GameEvents>();
@@ -58,7 +58,7 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     expect(BEER_CATALOG.map((b) => b.id)).toEqual([
       'beer-heineken',
       'beer-weihenstephaner',
-      'beer-maccabi',
+      'beer-goldstar',
       'beer-stella-artois',
     ]);
     expect('serviceBeer' in WORLD_ANCHORS.floor3).toBe(false);
@@ -68,7 +68,7 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     const beerAnchors = [
       WORLD_ANCHORS.restaurant.beerHeineken,
       WORLD_ANCHORS.warehouse.beerWeihenstephaner,
-      WORLD_ANCHORS.parking.beerMaccabi,
+      WORLD_ANCHORS.parking.beerGoldstar,
     ];
     for (const anchor of beerAnchors) {
       expect(collision.isPositionClear(anchor.position, 0.3, 1.6)).toBe(true);
@@ -222,10 +222,10 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     expect(reloadedFridge.isBeerMeshVisible()).toBe(false);
     expect(reloadedFridge.beerInteractable.canInteract()).toBe(false);
 
-    // 3 open beers unlock cleanly to reach 4/4
+    // Remaining beers unlock cleanly to reach 4/4 (Goldstar via the Yossi win path)
     expect(beers2.unlockBeer('beer-heineken')).toBe(true);
     expect(beers2.unlockBeer('beer-weihenstephaner')).toBe(true);
-    expect(beers2.unlockBeer('beer-maccabi')).toBe(true);
+    expect(beers2.unlockBeer('beer-goldstar')).toBe(true);
     expect(beers2.getProgress()).toEqual({ collected: 4, total: 4 });
 
     beers.resetPersisted();
@@ -243,12 +243,16 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, collectibles);
     mm.registerNpcs(world.populateInteractions(interactions, dialogue, bus).npcs);
 
-    // M07 is Mission 2 at index 1; Mission 3 (mission-10), Mission 4 (mission-08), and Mission 5 (mission-09) follow it
-    expect(CAMPAIGN_MISSIONS[1].id).toBe('mission-07');
-    expect(CAMPAIGN_MISSIONS[2].id).toBe('mission-10');
-    expect(CAMPAIGN_MISSIONS[3].id).toBe('mission-08');
-    expect(CAMPAIGN_MISSIONS[4].id).toBe('mission-09');
-    mm.startCampaign(1);
+    // Final order: Perfume Drawer, Security, Steak (M07 Mission 3), Code Brown, Lior, Last Shift
+    expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
+      'mission-11',
+      'mission-08',
+      'mission-07',
+      'mission-10',
+      'mission-00',
+      'mission-09',
+    ]);
+    mm.startCampaign(2); // mission-07
     expect(mm.getActiveMission()?.id).toBe('mission-07');
     expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
 
@@ -322,7 +326,7 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     // Verify M07 rewards & Shiran 'm7-complete' message (EN + HE)
     expect(mm.getStatus()).toBe('completed_screen');
     expect(mm.hasCompletedMission('mission-07')).toBe(true);
-    expect(mm.getSnapshot().money).toBe(700);
+    expect('money' in mm.getSnapshot()).toBe(false);
     const shiranMsgs = phone.getMessages('shiran');
     expect(shiranMsgs[shiranMsgs.length - 1].textKey).toBe('shiran.msg.m7');
 

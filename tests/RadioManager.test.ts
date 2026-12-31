@@ -27,7 +27,7 @@ function drain(dialogue: DialogueManager): string[] {
 describe('manager radio routing', () => {
   it('delivers the mission-00 manager briefing once, on the radio, with no phone text', () => {
     const { mm, phone, dialogue } = makeHarness();
-    mm.startCampaign(0);
+    mm.startCampaign(4); // mission-00 Lior's Loss
     expect(phone.getMessages('work')).toHaveLength(0);
     expect(phone.getActiveCall()).toBeNull();
     expect(dialogue.getCurrentLine()?.channel).toBe('radio');
@@ -50,10 +50,11 @@ describe('manager radio routing', () => {
     expect(drain(dialogue)).toEqual(['m5.call.1', 'm5.call.2']);
   });
 
-  it('keeps non-manager work alerts on the phone (mission-08 security system)', () => {
+  it('mission-08 briefing is radio dialogue only: no phone text, no incoming call', () => {
     const { mm, phone, dialogue } = makeHarness();
     mm.startTestMission(getMissionById('mission-08')!);
-    expect(phone.getMessages('work').some((m) => m.textKey === 'm8.phone')).toBe(true);
+    expect(phone.getMessages('work').some((m) => m.textKey === 'm8.phone')).toBe(false);
+    expect(phone.getActiveCall()).toBeNull();
     // Opening dialogue still plays, manager line marked as radio
     const lines: Array<{ key?: string; channel?: string }> = [];
     while (dialogue.isActive()) {

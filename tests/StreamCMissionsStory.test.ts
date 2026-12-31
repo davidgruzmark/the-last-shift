@@ -100,7 +100,7 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       const palette = createPalette(new AssetManager());
       const props = new MissionPropsController(palette, interactions, mm, collision, progression);
 
-      mm.startCampaign(1);
+      mm.startCampaign(2); // mission-07
       expect(mm.getActiveMission()?.id).toBe('mission-07');
 
       // Objective m7-check-wolt references upstairs staff corridor table on Floor 3
@@ -144,10 +144,15 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       i18n.setLanguage('en');
       expect(i18n.t('m10.title')).toBe('CODE BROWN');
 
-      expect(getCampaignOrdinal('mission-10')).toBe(3);
-      expect(CAMPAIGN_MISSIONS[2].id).toBe('mission-10');
-      expect(CAMPAIGN_MISSIONS[3].id).toBe('mission-08');
-      expect(CAMPAIGN_MISSIONS[4].id).toBe('mission-09');
+      expect(getCampaignOrdinal('mission-10')).toBe(4);
+      expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
+        'mission-11',
+        'mission-08',
+        'mission-07',
+        'mission-10',
+        'mission-00',
+        'mission-09',
+      ]);
       const stallObjective = m10!.objectives.find((objective) => objective.id === 'm10-use-stall');
       expect(stallObjective?.targetId).toBe('restroom-usable-stall-door');
       expect(stallObjective?.targetPos?.x).toBeCloseTo(40.75);
@@ -159,7 +164,7 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
         autoWashEmitted = true;
       });
 
-      mm.startCampaign(2);
+      mm.startCampaign(3); // mission-10
       expect(mm.getActiveMission()?.id).toBe('mission-10');
       expect(mm.getActiveObjective()?.id).toBe('m10-use-stall');
 
@@ -178,10 +183,10 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       expect(mm.getStatus()).toBe('completed_screen');
       expect(mm.hasCompletedMission('mission-10')).toBe(true);
 
-      // Continuing advances to Mission 4 (mission-08)
+      // Continuing advances to Mission 5 (mission-00 Lior's Loss)
       mm.continueAfterCompletion();
-      expect(mm.getActiveMission()?.id).toBe('mission-08');
-      expect(mm.getSnapshot().campaignOrdinal).toBe(4);
+      expect(mm.getActiveMission()?.id).toBe('mission-00');
+      expect(mm.getSnapshot().campaignOrdinal).toBe(5);
     });
 
     it('completes mission-10 via EventBus "restroom:stallExited" event seamlessly', () => {
@@ -190,7 +195,7 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
         autoWashEmitted = true;
       });
 
-      mm.startCampaign(2);
+      mm.startCampaign(3); // mission-10
       expect(mm.getActiveMission()?.id).toBe('mission-10');
       expect(mm.getActiveObjective()?.id).toBe('m10-use-stall');
 
@@ -208,7 +213,7 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
         autoWashEmitted = true;
       });
 
-      mm.startCampaign(2);
+      mm.startCampaign(3); // mission-10
       expect(mm.getActiveMission()?.id).toBe('mission-10');
       while (dialogue.isActive()) dialogue.advance();
 
@@ -252,7 +257,7 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       });
 
       // Jump straight to head-outside (skipping talk/CCTV) to exercise the out-of-order path
-      mm.startCampaign(0, 2);
+      mm.startCampaign(4, 2); // mission-00
       expect(mm.getActiveMission()?.id).toBe('mission-00');
       expect(mm.getActiveObjective()?.id).toBe('m0-head-outside');
       expect(mm.hasCheckedControlRoomCctv('mission-00')).toBe(false);
@@ -293,7 +298,7 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
         collision,
       });
 
-      mm.startCampaign(0);
+      mm.startCampaign(4); // mission-00
       while (dialogue.isActive()) dialogue.advance();
       // Talk to Lior, then inspect CCTV cameras in Control Room
       mm.notifyNpcTalked('friend-lior');
@@ -320,7 +325,7 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       const palette = createPalette(new AssetManager());
       const breach = new BreachIntruderSystem(mm, palette, interactions, collision);
 
-      mm.startCampaign(3);
+      mm.startCampaign(1); // mission-08
       expect(mm.getActiveMission()?.id).toBe('mission-08');
       expect(mm.getActiveObjective()?.id).toBe('m8-cctv-sweep');
       expect(mm.hasCheckedControlRoomCctv('mission-08')).toBe(false);
@@ -377,16 +382,18 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
         return hSteak.canInteract();
       };
 
-      // Blocked on mission-00 and mission-07 pre-cook; voluntary replay allowed after mission-07 (indices 2+)
+      // Blocked before mission-07 cook objective (indices 0-2); voluntary
+      // replay allowed after mission-07 (indices 3+)
       expect(testAt(0)).toBe(false);
       expect(testAt(1)).toBe(false);
-      expect(testAt(2)).toBe(true);
+      expect(testAt(2)).toBe(false);
       expect(testAt(3)).toBe(true);
+      expect(testAt(4)).toBe(true);
 
       const steak = new SteakMiniGame(interactions, mm, bus, collision, collectibles);
 
       // Start mission-07: blocked during return-control, check-wolt, reach-kitchen
-      mm.startCampaign(1);
+      mm.startCampaign(2); // mission-07
       expect(mm.getActiveMission()?.id).toBe('mission-07');
       expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
       expect(steak.canInteract()).toBe(false);

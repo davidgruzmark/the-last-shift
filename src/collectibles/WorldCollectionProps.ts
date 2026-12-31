@@ -158,20 +158,20 @@ export interface WorldCollectionHooks {
   beers?: BeerCollection;
   collision?: CollisionManager;
   onJimmyChooCollected?: () => void;
-  isMission03Active?: () => boolean;
 }
 
 /**
- * Spawns and manages the real-world exploration pickups:
- * - Perfumes: Dior Sauvage EDP (F2 Restaurant), Jimmy Choo Man EDT (Warehouse East), Armani Code Parfum (Control Room VIP Locker),
- *   JPG Le Male Le Parfum (F2 Showroom luxury fragrance display; formerly archived M05's heist centerpiece)
- * - Watches: Casio G-Shock DW-5600E (F2 Restaurant), TAG Heuer Carrera (F2 Kitchens), Omega Seamaster Diver 300M (Parking Lot East),
- *   and Gold Rolex Daytona Ref. 126508 (F2 MALM Bedroom Display when archived mission-03 is not active)
+ * Spawns and manages the real-world exploration pickups (Part C cleanup):
+ * - Perfumes: Dior Sauvage EDP (F2 Restaurant), Jimmy Choo Man EDT (Warehouse East),
+ *   Armani Code Parfum (Control Room VIP Locker). The floating JPG Le Male display
+ *   bottle was removed; its model is kept for the future drawer choice.
+ * - Watches: TAG Heuer Carrera (F2 Kitchens) only. Casio/Omega were removed
+ *   entirely and the Gold Rolex Daytona is hidden (data/model kept).
+ * - Beers: 4 fictional cosmetic bottles (incl. the secret fridge Stella).
  */
 export class WorldCollectionProps {
   readonly group = new THREE.Group();
   private readonly props: WorldCollectibleProp[] = [];
-  private readonly hooks?: WorldCollectionHooks;
   private vipLockerDoor?: THREE.Object3D;
   private secretBeerFridge?: SecretBeerFridge;
 
@@ -185,7 +185,6 @@ export class WorldCollectionProps {
     hooks?: WorldCollectionHooks,
   ) {
     this.group.name = 'RealWorldCollectionProps';
-    this.hooks = hooks;
 
     const showMonologue = (lines: DialogueLine[]): void => {
       if (hooks?.dialogue && !hooks.dialogue.isActive()) {
@@ -226,7 +225,6 @@ export class WorldCollectionProps {
       id: string,
       rarity: WatchVisualRarity,
       anchor: WorldAnchor,
-      isHidden?: () => boolean,
     ): void => {
       const rig = createWatchModel(rarity);
       rig.group.scale.setScalar(1.15);
@@ -236,19 +234,16 @@ export class WorldCollectionProps {
         floor: anchor.floor,
         visual: rig.group,
         sparkles: rig.sparkles,
-        ringColor: rarity === 'Legendary' ? 0xfbbf24 : rarity === 'Epic' ? 0xc98a2c : rarity === 'Rare' ? 0x60a5fa : 0x94a3b8,
+        ringColor: rarity === 'Legendary' ? 0xfbbf24 : 0xc98a2c,
         getPrompt: () => i18n.t('prompt.collectItem', { name: i18n.t(`item.${id}`).toUpperCase() }),
-        canInteract: () => !collectibles.hasCollected(id) && !(isHidden?.() ?? false),
+        canInteract: () => !collectibles.hasCollected(id),
         onTrigger: () => {
-          if (collectibles.hasCollected(id) || isHidden?.()) return;
+          if (collectibles.hasCollected(id)) return;
           prop.state.collected = true;
           prop.state.animTimer = 0;
           watches.unlockWatch(id);
         },
       });
-      if (isHidden?.() && !collectibles.hasCollected(id)) {
-        prop.state.meshGroup.visible = false;
-      }
       this.props.push(prop);
       this.group.add(prop.state.meshGroup);
       interactions.register(prop);
@@ -279,19 +274,7 @@ export class WorldCollectionProps {
       hooks?.onJimmyChooCollected?.();
     });
 
-    // 3. JPG Le Male Le Parfum — F2 Showroom luxury fragrance display (the old M05 display stand)
-    addPerfumePickup('perfume-jpg-le-male', 'jpg-le-male', WORLD_ANCHORS.showroom.m5EmptyDisplay, () => {
-      showMonologue([
-        {
-          speaker: 'KFIR',
-          speakerKey: 'speaker.KFIR',
-          text: 'Le Male Le Parfum, right on the luxury display. Sweet cardamom, vanilla... and absolutely no thieves required.',
-          textKey: 'dialogue.jpgLeMale.1',
-        },
-      ]);
-    });
-
-    // 4. Armani Code Parfum — Control Room VIP Security Locker (unlocks with keycard-spare)
+    // 3. Armani Code Parfum — Control Room VIP Security Locker (unlocks with keycard-spare)
     const lockerPedestal = new THREE.Group();
     const cabinet = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.9, 0.55), palette.darkNavy);
     cabinet.position.y = 0.45;
@@ -360,21 +343,10 @@ export class WorldCollectionProps {
     this.group.add(armaniProp.state.meshGroup);
     interactions.register(armaniProp);
 
-    // 5. Casio G-Shock DW-5600E (Common Watch) — F2 IKEA Restaurant
-    addWatchPickup('watch-gshock', 'Common', WORLD_ANCHORS.restaurant.gshockWatch);
-    // 6. TAG Heuer Carrera Chronograph (Epic Watch) — F2 Showroom Kitchen display
+    // 4. TAG Heuer Carrera Chronograph (Epic Watch) — F2 Showroom Kitchen display
     addWatchPickup('watch-tag-carrera', 'Epic', WORLD_ANCHORS.showroom.tagCarrera);
-    // 7. Omega Seamaster Diver 300M (Rare Watch) — Parking Lot East Apron
-    addWatchPickup('watch-omega-seamaster', 'Rare', WORLD_ANCHORS.parking.omegaSeamaster);
-    // 8. Gold Rolex Daytona Ref. 126508 (Legendary Watch) — F2 Showroom MALM Display (hidden during archived mission-03)
-    addWatchPickup(
-      'watch-rolex-daytona',
-      'Legendary',
-      WORLD_ANCHORS.showroom.malmWatchBox,
-      () => this.hooks?.isMission03Active?.() ?? false,
-    );
 
-    // 9. Fictional Cosmetic Beer Collection (Restaurant Bar, Warehouse, Floor 3 Corridor, Break Yard)
+    // 5. Fictional Cosmetic Beer Collection (Restaurant Bar, Warehouse, Floor 3 Corridor, Break Yard)
     if (hooks?.beers) {
       const beers = hooks.beers;
       const addBeerPickup = (id: string, variant: BeerVariant, anchor: WorldAnchor): void => {
@@ -407,7 +379,38 @@ export class WorldCollectionProps {
 
       addBeerPickup('beer-heineken', 'heineken', WORLD_ANCHORS.restaurant.beerHeineken);
       addBeerPickup('beer-weihenstephaner', 'weihenstephaner', WORLD_ANCHORS.warehouse.beerWeihenstephaner);
-      addBeerPickup('beer-maccabi', 'maccabi', WORLD_ANCHORS.parking.beerMaccabi);
+
+      // Goldstar on the employee-yard bench: visible, but NOT directly
+      // collectible — it is only earned by beating Yossi 1-on-1 in
+      // FIFA AT IKEA. Trying to grab it explains that instead.
+      const goldstarRig = createBeerModel('goldstar');
+      goldstarRig.group.scale.setScalar(1.2);
+      const goldstarProp = new WorldCollectibleProp({
+        id: 'beer-goldstar',
+        position: WORLD_ANCHORS.parking.beerGoldstar.position,
+        floor: WORLD_ANCHORS.parking.beerGoldstar.floor,
+        visual: goldstarRig.group,
+        sparkles: goldstarRig.sparkles,
+        ringColor: 0xf59e0b,
+        getPrompt: () =>
+          i18n.t('prompt.collectItem', { name: i18n.t('item.beer-goldstar').toUpperCase() }),
+        canInteract: () => !collectibles.hasCollected('beer-goldstar'),
+        onTrigger: () => {
+          if (collectibles.hasCollected('beer-goldstar')) return;
+          eventBus.emit('mission:notification', {
+            kind: 'failed',
+            title: i18n.t('beer.goldstar.lockedTitle'),
+            subtitle: i18n.t('beer.goldstar.lockedBody'),
+          });
+        },
+      });
+      if (collectibles.hasCollected('beer-goldstar')) {
+        goldstarProp.state.collected = true;
+        goldstarProp.state.meshGroup.visible = false;
+      }
+      this.props.push(goldstarProp);
+      this.group.add(goldstarProp.state.meshGroup);
+      interactions.register(goldstarProp);
 
       // Secret 4th beer (Stella Artois) inside the Floor 3 Service Corridor industrial staff fridge
       const fridge = new SecretBeerFridge({
@@ -432,13 +435,11 @@ export class WorldCollectionProps {
   }
 
   syncWithCollectibles(collectibles: CollectibleManager): void {
-    const hideRolexForM03 = this.hooks?.isMission03Active?.() ?? false;
     for (const prop of this.props) {
       const collected = collectibles.hasCollected(prop.id);
-      const hidden = prop.id === 'watch-rolex-daytona' && hideRolexForM03;
       prop.state.collected = collected;
       prop.state.animTimer = -1;
-      prop.state.meshGroup.visible = !collected && !hidden;
+      prop.state.meshGroup.visible = !collected;
       prop.state.visualPivot.position.y = 0.55;
       prop.state.visualPivot.scale.setScalar(1);
     }

@@ -63,16 +63,17 @@ function setupM8Harness() {
 }
 
 describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
-  it('activates M08 seamlessly after M10 with security call, phone alert, CCTV breach sweep (CAM 04 + CAM 02), and contextual NPC warnings', () => {
-    const { mm, bus, phone, dialogue, breach, handles } = setupM8Harness();
-    expect(CAMPAIGN_MISSIONS[3].id).toBe('mission-08');
+  it('activates M08 seamlessly after the Perfume Drawer with radio-only briefing, CCTV breach sweep (CAM 04 + CAM 02), and contextual NPC warnings', () => {
+    const { mm, phone, dialogue, breach, handles } = setupM8Harness();
+    expect(CAMPAIGN_MISSIONS[1].id).toBe('mission-08');
 
-    // Start from M10 completion (index 2) -> continue directly into M08 (index 3)
-    mm.startCampaign(2);
-    expect(mm.getActiveMission()?.id).toBe('mission-10');
+    // Start from Perfume Drawer (index 0) -> continue directly into M08 (index 1)
+    mm.startCampaign(0);
+    expect(mm.getActiveMission()?.id).toBe('mission-11');
     while (dialogue.isActive()) dialogue.advance();
-    bus.emit('restroom:stallExited', {});
-    bus.emit('restroom:postExitFresheningComplete', {});
+    mm.notifyInteract('m11-perfume-drawer');
+    dialogue.advance();
+    expect(dialogue.choose('le-male-le-parfum')).toBe(true);
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');
 
@@ -80,9 +81,9 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
     expect(mm.getActiveMission()?.id).toBe('mission-08');
     expect(mm.getActiveObjective()?.id).toBe('m8-cctv-sweep');
 
-    // Security phone alert + incoming security call active
-    expect(phone.getMessages('work').some((m) => m.textKey === 'm8.phone')).toBe(true);
-    expect(phone.getActiveCall()?.id).toBe('call-ikea-security');
+    // Single channel: radio dialogue only — no phone text, no incoming call
+    expect(phone.getMessages('work').some((m) => m.textKey === 'm8.phone')).toBe(false);
+    expect(phone.getActiveCall()).toBeNull();
     while (dialogue.isActive()) dialogue.advance();
 
     // Update breach system so intruders patrol in live CAM 04 (Warehouse) and CAM 02 (Parking Lot) fields
@@ -117,7 +118,7 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
   it('supports Warehouse + Floor 2 jammer interactions (ranged shot & [E]), collision-safe intruder movement, hitscan wall blocking, 3-hit surrender, loot recovery, and cleanup', () => {
     const { mm, dialogue, breach, hitscan, collision, handles, collectibles, phone } =
       setupM8Harness();
-    mm.startCampaign(3);
+    mm.startCampaign(1);
     while (dialogue.isActive()) dialogue.advance();
     mm.notifyCameraInspected(3);
     mm.notifyCameraInspected(1);
@@ -201,7 +202,7 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
 
     expect(mm.getStatus()).toBe('completed_screen');
     expect(mm.hasCompletedMission('mission-08')).toBe(true);
-    expect(mm.getSnapshot().money).toBe(1000);
+    expect('money' in mm.getSnapshot()).toBe(false);
     expect(collectibles.hasCollected('security-commendation')).toBe(true);
     expect(phone.getMessages('shiran').some((m) => m.textKey === 'shiran.msg.m8')).toBe(true);
 
@@ -225,7 +226,7 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
 
     // Session 1: complete through M08 objective 4 with Lookout already surrendered
     const s1 = setupM8Harness();
-    s1.mm.startCampaign(3); // mission-00, M07, M10 already credited in previous completed list
+    s1.mm.startCampaign(1); // Security Breach, Mission 2
     while (s1.dialogue.isActive()) s1.dialogue.advance();
     s1.mm.notifyCameraInspected(3);
     saveManager.save(
@@ -271,16 +272,16 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
     s3.mm.notifyInteract('m8-stolen-duffel');
     while (s3.dialogue.isActive()) s3.dialogue.advance();
 
-    expect(s3.mm.getSnapshot().money).toBe(1000);
+    expect('money' in s3.mm.getSnapshot()).toBe(false);
     expect(s3.collectibles.hasCollected('security-commendation')).toBe(true);
     saveManager.save(s3.mm.exportSaveState());
 
-    // Session 4: reload completed M08 state -> transitions cleanly into M09 finale active without duplicating $1000 reward
+    // Session 4: reload completed M08 state -> transitions cleanly into M07 Steak active without duplicating reward
     const s4 = setupM8Harness();
     s4.mm.restoreSaveState(saveManager.load()!);
     expect(s4.mm.getStatus()).toBe('active');
-    expect(s4.mm.getActiveMission()?.id).toBe('mission-09');
-    expect(s4.mm.getSnapshot().money).toBe(1000);
+    expect(s4.mm.getActiveMission()?.id).toBe('mission-07');
+    expect('money' in s4.mm.getSnapshot()).toBe(false);
     expect(s4.collectibles.hasCollected('security-commendation')).toBe(true);
 
     // Corrupt / incompatible version handling & clean Reset Campaign
@@ -289,8 +290,8 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
 
     saveManager.clear();
     s4.mm.resetCampaign();
-    expect(s4.mm.getActiveMission()?.id).toBe('mission-00');
-    expect(s4.mm.getSnapshot().money).toBe(0);
+    expect(s4.mm.getActiveMission()?.id).toBe('mission-11');
+    expect('money' in s4.mm.getSnapshot()).toBe(false);
     expect(s4.collectibles.hasCollected('security-commendation')).toBe(false);
   });
 });

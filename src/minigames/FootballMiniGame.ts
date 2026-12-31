@@ -7,6 +7,7 @@ import {
   FOOTBALL_RADIUS,
 } from '../assets/collectibles/FootballModel';
 import type { MaterialPalette } from '../assets/materials/Palette';
+import type { BeerCollection } from '../collectibles/BeerCollection';
 import type { CollectibleManager } from '../collectibles/CollectibleManager';
 import {
   IKEA_COLORS,
@@ -172,6 +173,7 @@ export class FootballMiniGame {
   private readonly eventBus: EventBus<GameEvents>;
   private readonly collision?: CollisionManager;
   private readonly collectibles?: CollectibleManager;
+  private readonly beers?: BeerCollection;
   private readonly phone?: PhoneManager;
   private readonly pitchGroup = new THREE.Group();
   private readonly ballMesh: THREE.Group;
@@ -248,13 +250,14 @@ export class FootballMiniGame {
     missions: MissionManager,
     eventBus: EventBus<GameEvents>,
     collision?: CollisionManager,
-    extras?: { collectibles?: CollectibleManager; phone?: PhoneManager },
+    extras?: { collectibles?: CollectibleManager; phone?: PhoneManager; beers?: BeerCollection },
   ) {
     this.group.name = 'FootballMiniGameGroup';
     void missions;
     this.eventBus = eventBus;
     this.collision = collision;
     this.collectibles = extras?.collectibles;
+    this.beers = extras?.beers;
     this.phone = extras?.phone;
 
     // 1. Optional Warehouse football discovery pickup (kept clear of Forklift #2!)
@@ -1101,6 +1104,14 @@ export class FootballMiniGame {
     if (this.kfirScore > this.opponentScore) {
       this.winner = 'kfir';
       this.emitState(true);
+      // Goldstar is only earned by beating Yossi 1-on-1 (it cannot be picked
+      // up off the yard bench). Grant on any win if not already collected,
+      // independent of the one-time Personal Football reward.
+      if (this.beers) {
+        this.beers.unlockBeer('beer-goldstar');
+      } else {
+        this.collectibles?.grantRewardItem('beer-goldstar', i18n.t('item.beer-goldstar'));
+      }
       if (!this.firstWinRewardGranted) {
         this.firstWinRewardGranted = true;
         this.collectibles?.grantRewardItem(

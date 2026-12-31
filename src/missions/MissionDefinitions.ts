@@ -3,6 +3,47 @@ import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import { i18n } from '../i18n/LocalizationManager';
 import type { MissionDefinition } from './MissionObjectives';
 
+/**
+ * Shift-clock schedule: the shift runs 06:00-17:00 and lighting is tied to
+ * these mission clock times, never to elapsed real minutes. Final order:
+ *   1. The Perfume Drawer (mission-11) — shift start, 06:00
+ *   2. Security Breach (mission-08) — morning, 09:30
+ *   3. Steak Emergency (mission-07) — 12:15
+ *   4. Code Brown (mission-10) — after lunch, 13:00
+ *   5. Lior's Loss (mission-00) — afternoon, 14:45
+ *   6. The Last Shift (mission-09) — toward 17:00, 16:45 (dusk)
+ * Campaign complete / leaving is 17:00.
+ */
+export const SHIFT_START_MINUTES = 6 * 60;
+export const SHIFT_END_MINUTES = 17 * 60;
+
+export const MISSION_CLOCK_MINUTES: Readonly<Record<string, number>> = {
+  'mission-11': 6 * 60,
+  'mission-08': 9 * 60 + 30,
+  'mission-07': 12 * 60 + 15,
+  'mission-10': 13 * 60,
+  'mission-00': 14 * 60 + 45,
+  'mission-09': 16 * 60 + 45,
+};
+
+export function getMissionClockMinutes(
+  missionId: string | null | undefined,
+  status?: string,
+): number {
+  if (status === 'campaign_complete' || status === 'ending') return SHIFT_END_MINUTES;
+  if (missionId && missionId in MISSION_CLOCK_MINUTES) {
+    return MISSION_CLOCK_MINUTES[missionId];
+  }
+  return SHIFT_START_MINUTES;
+}
+
+export function formatShiftClock(clockMinutes: number): string {
+  const clamped = Math.max(SHIFT_START_MINUTES, Math.min(SHIFT_END_MINUTES, clockMinutes));
+  const hh = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const mm = String(clamped % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 export const SKIPPED_MISSION_IDS: ReadonlySet<string> = new Set([
   'mission-01',
   'mission-02',
@@ -15,33 +56,127 @@ export const REMOVED_MISSION_IDS: ReadonlySet<string> = new Set(['mission-04']);
 
 export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
   {
+    id: 'mission-11',
+    number: 11,
+    title: 'THE PERFUME DRAWER',
+    titleKey: 'm11.title',
+    description:
+      '06:00. Kfir clocked in and realized he left home without perfume. The control-room dresser drawer holds the emergency bottles.',
+    descriptionKey: 'm11.desc',
+    openingDialogue: {
+      title: 'Shift Start — 06:00',
+      titleKey: 'm11.openTitle',
+      lines: [
+        {
+          speaker: 'SHIFT MANAGER',
+          speakerKey: 'speaker.SHIFT MANAGER',
+          text: 'Morning, Kfir. Quiet start, cameras are green. Coffee is on you today.',
+          textKey: 'm11.open.1',
+        },
+        {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          text: 'Morning. Wait… I left home without perfume. No. Absolutely not. A shift does not start like this.',
+          textKey: 'm11.open.2',
+        },
+        {
+          speaker: 'SHIFT MANAGER',
+          speakerKey: 'speaker.SHIFT MANAGER',
+          text: 'The dresser drawer by the lockers, Kfir. Your emergency stash. I will pretend I did not hear any of this.',
+          textKey: 'm11.open.3',
+        },
+      ],
+    },
+    objectives: [
+      {
+        id: 'm11-open-drawer',
+        type: 'interact',
+        title: 'Open the perfume drawer in the control-room dresser ([E])',
+        titleKey: 'm11.obj.drawer',
+        targetId: 'm11-perfume-drawer',
+        targetPos: WORLD_ANCHORS.controlRoom.perfumeDrawer.position.clone(),
+        floor: WORLD_ANCHORS.controlRoom.perfumeDrawer.floor,
+        radius: 2.6,
+        completionDialogue: {
+          speaker: 'Kfir',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Okay, drawer. What do we have here?',
+              textKey: 'm11.drawer.1',
+              choices: [
+                {
+                  id: 'acqua-di-gio',
+                  text: 'Acqua di Giò',
+                  textKey: 'm11.choice.acqua',
+                  responseLines: [
+                    {
+                      speaker: 'KFIR',
+                      speakerKey: 'speaker.KFIR',
+                      text: '*pssh pssh* Acqua di Giò. Clean, cool, does not shout.',
+                      textKey: 'm11.spray.acqua',
+                    },
+                  ],
+                },
+                {
+                  id: 'le-male-le-parfum',
+                  text: 'Le Male Le Parfum',
+                  textKey: 'm11.choice.lemale',
+                  responseLines: [
+                    {
+                      speaker: 'KFIR',
+                      speakerKey: 'speaker.KFIR',
+                      text: '*pssh pssh* Le Male Le Parfum. Sweet, warm, enters the room before I do.',
+                      textKey: 'm11.spray.lemale',
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Okay, now we can start the shift.',
+              textKey: 'm11.done.1',
+            },
+          ],
+        },
+      },
+    ],
+    reward: {},
+    completionMessage: 'Perfume applied. Shift officially started at 06:00.',
+    completionMessageKey: 'm11.complete',
+  },
+  {
     id: 'mission-00',
     number: 0,
     title: "LIOR'S LOSS",
     titleKey: 'm0.title',
     description:
-      "Lior's car was broken into in the Parking Lot and his beloved Jimmy Choo Man bottle was stolen. Check the cameras, stop the thieves, and bring the perfume home.",
+      'Lior comes running: someone broke into his car in the Parking Lot and stole his Jimmy Choo Man. Check the cameras, stop the thieves, and bring the bottle back.',
     descriptionKey: 'm0.desc',
     openingRadioMessage: {
       sender: 'SHIFT MANAGER',
       senderKey: 'speaker.SHIFT MANAGER',
-      text: 'Kfir, Lior is waiting for you by Checkout, looking like someone stole his wedding ring. His car was broken into in the Parking Lot—go hear him out.',
+      text: 'Kfir, Lior just sprinted past Checkout shouting your name—something about his car in the Parking Lot. He is heading straight for you.',
       textKey: 'm0.phone',
     },
     openingDialogue: {
-      title: 'Shift Start — Control Room',
+      title: 'Afternoon — Lior Incoming',
       titleKey: 'm0.openTitle',
       lines: [
         {
           speaker: 'SHIFT MANAGER',
           speakerKey: 'speaker.SHIFT MANAGER',
-          text: 'Morning, Kfir. Before coffee, before anything: Lior is waiting by Checkout, pacing like a groom whose hall just cancelled. Someone broke into his car in the Parking Lot.',
+          text: 'Kfir, heads up: Lior just sprinted past Checkout shouting your name. Someone broke into his car in the Parking Lot and he is heading straight for you.',
           textKey: 'm0.open.1',
         },
         {
           speaker: 'KFIR',
           speakerKey: 'speaker.KFIR',
-          text: 'Lior? Pacing? Either they stole the car or something much more personal. Heading to him now.',
+          text: 'Lior? Sprinting? Either the car is gone or something much more personal. I am right here—let him come to me.',
           textKey: 'm0.open.2',
         },
         {
@@ -56,38 +191,72 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm0-talk-lior',
         type: 'talk_npc',
-        title: 'Talk to Lior by Checkout — what happened to his car?',
+        title: "Wait for Lior — he's running to you",
         titleKey: 'm0.obj.talk',
         targetIds: ['friend-lior'],
         floor: WORLD_ANCHORS.friends.lior.floor,
         targetNpcPositions: {
           'friend-lior': WORLD_ANCHORS.friends.lior.position.clone(),
         },
-        npcDialogues: {
-          'friend-lior': [
+        npcDialogueResolver: {
+          'friend-lior': (state) => [
             {
               speaker: 'LIOR',
               speakerKey: 'speaker.LIOR',
-              text: 'Kfir! Kfir, brother, they broke into my car! Smashed the window, turned the whole thing upside down—and stole my beloved Jimmy Choo!',
+              text: 'Kfir! Kfir, wait— *panting* —they broke into my car! Smashed the window, turned the whole thing upside down!',
               textKey: 'm0.lior.1',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Wait. The car is still there, the radio is still there... and you are crying over a perfume bottle?',
+              text: 'Okay, slow down, breathe. What did they take? The radio? Your bag?',
               textKey: 'm0.lior.2',
             },
             {
               speaker: 'LIOR',
               speakerKey: 'speaker.LIOR',
-              text: 'Not "a bottle"! That Jimmy Choo has been with me through weddings, dates, and one very serious shawarma incident. A Bukharian without his perfume is just a man in a nice shirt!',
+              text: 'Worse. They took my Jimmy Choo. The bottle was in the car, Kfir. It is gone.',
               textKey: 'm0.lior.3',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Okay, okay—breathe. Row B, right? I will check CAM 02 on the control computer and find who did this. Nobody steals from family on my shift.',
+              text: 'A perfume bottle. You sprinted across the store for a perfume bottle.',
               textKey: 'm0.lior.4',
+            },
+            {
+              speaker: 'LIOR',
+              speakerKey: 'speaker.LIOR',
+              text: 'It is not "a bottle", it is THE bottle. I have had it for years. Please, just check the cameras—row B, that is where I parked.',
+              textKey: 'm0.lior.5',
+            },
+            ...(state.perfumeChoice
+              ? [
+                  {
+                    speaker: 'LIOR',
+                    speakerKey: 'speaker.LIOR',
+                    text:
+                      state.perfumeChoice === 'acqua-di-gio'
+                        ? 'Wait. Why do you smell like Acqua di Giò? Since when?'
+                        : 'Wait. Why do you smell like Le Male Le Parfum? Since when?',
+                    textKey:
+                      state.perfumeChoice === 'acqua-di-gio'
+                        ? 'm0.lior.scent.acqua'
+                        : 'm0.lior.scent.lemale',
+                  },
+                  {
+                    speaker: 'KFIR',
+                    speakerKey: 'speaker.KFIR',
+                    text: 'Emergency drawer in the control room. Focus, Lior—the car.',
+                    textKey: 'm0.lior.scent.kfir',
+                  },
+                ]
+              : []),
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Fine, fine. Row B, CAM 02, control computer. If they are still out there, we will see them. Wait by Checkout, I will handle it.',
+              textKey: 'm0.lior.6',
             },
           ],
         },
@@ -160,7 +329,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'SHIFT MANAGER',
               speakerKey: 'speaker.SHIFT MANAGER',
-              text: 'Copy, Kfir—police are on their way to the lot. Keep the three of them right there and do not let anyone spray anything.',
+              text: 'Copy, Kfir—police are on their way to the lot. Keep the three of them right there until they arrive.',
               textKey: 'm0.done.2',
             },
           ],
@@ -194,7 +363,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Got it—one Jimmy Choo, slightly shaken, still smelling like Lior before a wedding. Let us get you home, little guy.',
+              text: 'That Jimmy Choo again… maybe those bastards actually did him a favor.',
               textKey: 'm0.perfumeDone.1',
             },
           ],
@@ -215,25 +384,25 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'LIOR',
               speakerKey: 'speaker.LIOR',
-              text: 'Is that...? Kfir. KFIR. That is my Jimmy Choo! You brought him back! Come here, let me check he still smells like a king—',
+              text: 'Is that...? Kfir. KFIR. That is my Jimmy Choo! You actually got it back!',
               textKey: 'm0.return.1',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Lior, wait, not in my face— *cough cough* —okay. Yep. Still a king. A very strong, very close king.',
+              text: 'One bottle, slightly shaken. Check the window situation with your insurance, and maybe stop leaving valuables on display in row B.',
               textKey: 'm0.return.2',
             },
             {
               speaker: 'LIOR',
               speakerKey: 'speaker.LIOR',
-              text: 'You saved my honor, brother. Tonight I walk in smelling like a Bukharian prince, and it is all because of you.',
+              text: 'You are a legend, brother. Seriously. I owe you lunch, coffee, whatever you want.',
               textKey: 'm0.return.3',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Anytime. Just... maybe keep the prince in the glovebox from now on, not on display for every thief in row B.',
+              text: 'Coffee. And next time, the bottle stays home. Deal?',
               textKey: 'm0.return.4',
             },
           ],
@@ -245,24 +414,28 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'SHIFT MANAGER',
               speakerKey: 'speaker.SHIFT MANAGER',
-              text: 'Kfir, police confirmed the pickup and Lior just floated past Checkout smelling like a wedding hall. Outstanding work—$850 bonus logged.',
+              text: 'Kfir, police confirmed the pickup. Lior just walked past Checkout holding that bottle like a trophy. Outstanding work.',
               textKey: 'm0.return.5',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Copy that. One perfume saved, one Bukharian restored. Standing by for the next call.',
+              text: 'Copy that. One bottle saved, one friend calmed down. Standing by for the next call.',
               textKey: 'm0.return.6',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'That Bukharian.',
+              textKey: 'm0.return.7',
             },
           ],
         },
       },
     ],
-    reward: {
-      money: 850,
-    },
+    reward: {},
     completionMessage:
-      "Lior's Jimmy Choo returned safe and sound! Thieves arrested, Bukharian honor restored, $850 bonus earned.",
+      "Lior's Jimmy Choo returned safe and sound! Thieves arrested, friend restored to factory settings!",
     completionMessageKey: 'm0.complete',
   },
   {
@@ -270,10 +443,10 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     number: 1,
     title: 'ANOTHER DAY AT IKEA',
     titleKey: 'm1.title',
-    description: 'Start your 08:00 AM security shift and investigate motion on Camera 04.',
+    description: 'Start your 06:00 AM security shift and investigate motion on Camera 04.',
     descriptionKey: 'm1.desc',
     openingDialogue: {
-      title: 'Shift Start — 08:00 AM',
+      title: 'Shift Start — 06:00 AM',
       titleKey: 'm1.openTitle',
       lines: [
         {
@@ -356,9 +529,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         },
       },
     ],
-    reward: {
-      money: 150,
-    },
+    reward: {},
     completionMessage: 'First patrol complete! Wait... what was that noise down Aisle 01?',
     completionMessageKey: 'm1.complete',
   },
@@ -431,7 +602,6 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       },
     ],
     reward: {
-      money: 250,
       itemId: 'golden-wrench',
       itemName: 'Golden Flat-Pack Wrench',
       itemNameKey: 'item.golden-wrench',
@@ -676,12 +846,11 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       },
     ],
     reward: {
-      money: 350,
       itemId: 'watch-rolex-daytona',
       itemName: 'Gold Rolex Daytona (Ref. 126508)',
       itemNameKey: 'item.watch-rolex-daytona',
     },
-    completionMessage: '18k Gold Rolex Daytona recovered! Slow-Motion ability [Q] unlocked!',
+    completionMessage: '18k Gold Rolex Daytona recovered and locked in the safe!',
     completionMessageKey: 'm3.complete',
   },
   {
@@ -760,7 +929,6 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       },
     ],
     reward: {
-      money: 500,
       itemId: 'warehouse-hero-badge',
       itemName: 'Warehouse Hero Badge',
       itemNameKey: 'item.warehouse-hero-badge',
@@ -1034,7 +1202,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Finally, a bonus that smells better than meatball gravy.',
+              text: 'Finally, a recovery that smells better than meatball gravy.',
               textKey: 'm5.report.2',
             },
             {
@@ -1048,12 +1216,11 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       },
     ],
     reward: {
-      money: 600,
       itemId: 'perfume-jpg-le-male',
       itemName: 'JPG Le Male Le Parfum',
       itemNameKey: 'item.perfume-jpg-le-male',
     },
-    completionMessage: 'Jean Paul Gaultier Le Male Le Parfum recovered and added to your Perfume Collection!',
+    completionMessage: 'Jean Paul Gaultier Le Male Le Parfum recovered and returned to the display!',
     completionMessageKey: 'm5.complete',
   },
   {
@@ -1191,7 +1358,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'SHIFT MANAGER',
               speakerKey: 'speaker.SHIFT MANAGER',
-              text: 'You saved our kitchen—lunch is on the house, plus I just logged a $700 bonus and the Golden Steak trophy on your tab!',
+              text: 'You saved our kitchen—lunch is on the house, and the Golden Steak trophy is yours!',
               textKey: 'm7.done.2',
             },
           ],
@@ -1199,12 +1366,11 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       },
     ],
     reward: {
-      money: 700,
       itemId: 'golden-steak',
       itemName: 'Golden Steak',
       itemNameKey: 'item.golden-steak',
     },
-    completionMessage: 'Steak Emergency solved! You saved the kitchen, got a proper lunch, and earned $700 + the Golden Steak trophy!',
+    completionMessage: 'Steak Emergency solved! You saved the kitchen, got a proper lunch, and earned the Golden Steak trophy!',
     completionMessageKey: 'm7.complete',
   },
   {
@@ -1215,12 +1381,6 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     description:
       'Coordinated security breach across the store! Sweep CCTV cameras, secure tampered hardware on Floor 1 & Floor 2, and stop the intruders in the Parking Lot.',
     descriptionKey: 'm8.desc',
-    openingPhoneMessage: {
-      sender: 'SECURITY SYSTEM',
-      senderKey: 'speaker.SECURITY SYSTEM',
-      text: 'BREACH ALERT: Perimeter door forced and CCTV telemetry spiked across Warehouse CAM 04 and Parking Lot CAM 02!',
-      textKey: 'm8.phone',
-    },
     openingDialogue: {
       title: 'Priority Breach Alert',
       titleKey: 'm8.openTitle',
@@ -1234,7 +1394,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         {
           speaker: 'SHIFT MANAGER',
           speakerKey: 'speaker.SHIFT MANAGER',
-          text: 'Kfir, first those guys snooping around the Parking Lot and now forced-door tamper alarms—get to the Control Room terminal and check CAM 04 and CAM 02 right now!',
+          text: 'Kfir, forced-door tamper alarms in the Warehouse and at the loading perimeter—get to the Control Room terminal and check CAM 04 and CAM 02 right now!',
           textKey: 'm8.open.2',
         },
         {
@@ -1359,7 +1519,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'SHIFT MANAGER',
               speakerKey: 'speaker.SHIFT MANAGER',
-              text: 'Outstanding work, Kfir! Police are taking custody at the gate, and we’re awarding you the Chief Security Badge plus $1,000.',
+              text: 'Outstanding work, Kfir! Police are taking custody at the gate, and we’re awarding you the Chief Security Badge.',
               textKey: 'm8.resolveDone.2',
             },
           ],
@@ -1367,13 +1527,12 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       },
     ],
     reward: {
-      money: 1000,
       itemId: 'security-commendation',
       itemName: 'IKEA Chief Security Badge',
       itemNameKey: 'item.security-commendation',
     },
     completionMessage:
-      'Security Breach resolved! You neutralized the break-in across the store, earned $1,000, and unlocked the IKEA Chief Security Badge!',
+      'Security Breach resolved! You neutralized the break-in across the store, and unlocked the IKEA Chief Security Badge!',
     completionMessageKey: 'm8.complete',
   },
   {
@@ -1391,6 +1550,28 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         titleKey: 'm9.obj.hangup',
         hideMarker: true,
         targetId: 'm9-manager-call',
+      },
+      {
+        id: 'm9-take-stella',
+        type: 'collect',
+        title: 'Take the Stella Artois from the Floor 3 staff fridge before driving home',
+        titleKey: 'm9.obj.stella',
+        targetId: 'beer-stella-artois',
+        targetPos: WORLD_ANCHORS.floor3.secretFridge.position.clone(),
+        floor: WORLD_ANCHORS.floor3.secretFridge.floor,
+        radius: 3.0,
+        completionDialogue: {
+          speaker: 'Kfir',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'One Stella Artois for the road. Well—for the couch. You are coming home with me tonight.',
+              textKey: 'm9.stella.take.1',
+            },
+          ],
+        },
       },
       {
         id: 'm9-leave-store',
@@ -1421,9 +1602,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         minPlayerZ: 90,
       },
     ],
-    reward: {
-      money: 1000,
-    },
+    reward: {},
     completionMessage: 'KFIR HAS SURVIVED ANOTHER SHIFT.',
     completionMessageKey: 'ending.survived',
   },
@@ -1475,9 +1654,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         radius: 2.6,
       },
     ],
-    reward: {
-      money: 500,
-    },
+    reward: {},
     completionMessage: 'Crisis averted! You survived the urgent call of nature and washed your hands.',
     completionMessageKey: 'm10.complete',
   },
@@ -1505,20 +1682,22 @@ export function getMissionById(id: string): MissionDefinition | undefined {
 }
 
 /**
- * Active campaign progression order:
- * mission-00 (Mission 1 — Lior's Loss, 08:05),
- * mission-07 (Mission 2 — Steak Emergency / Lunch Break, 12:15),
- * mission-10 (Mission 3 — Code Brown / מצוקקה, 12:55),
- * mission-08 (Mission 4 — Security Breach, 14:15), and
- * mission-09 (Mission 5 — The Last Shift, 15:45).
+ * Active campaign progression order (final):
+ * mission-11 (Mission 1 — The Perfume Drawer, 06:00),
+ * mission-08 (Mission 2 — Security Breach, 09:30),
+ * mission-07 (Mission 3 — Steak Emergency / Lunch Break, 12:15),
+ * mission-10 (Mission 4 — Code Brown / מצוקקה, 13:00),
+ * mission-00 (Mission 5 — Lior's Loss, 14:45), and
+ * mission-09 (Mission 6 — The Last Shift, 16:45 toward the 17:00 end).
  * M01, M02, M03 & M05 remain preserved/excluded (playable in F3);
  * M04 remains removed; M06 remains optional.
  */
 export const CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
-  MISSION_BY_ID.get('mission-00')!,
+  MISSION_BY_ID.get('mission-11')!,
+  MISSION_BY_ID.get('mission-08')!,
   MISSION_BY_ID.get('mission-07')!,
   MISSION_BY_ID.get('mission-10')!,
-  MISSION_BY_ID.get('mission-08')!,
+  MISSION_BY_ID.get('mission-00')!,
   MISSION_BY_ID.get('mission-09')!,
 ] as const;
 
@@ -1566,10 +1745,24 @@ export interface MissionTestCatalogEntry {
  */
 export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
   {
-    id: 'mission-00',
-    number: 0,
-    titleKey: 'm0.title',
-    fallbackTitle: "LIOR'S LOSS",
+    id: 'mission-11',
+    number: 11,
+    titleKey: 'm11.title',
+    fallbackTitle: 'THE PERFUME DRAWER',
+    status: 'campaign',
+    playable: true,
+    launchKind: 'story',
+    spawn: {
+      position: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
+      floor: 1,
+      facingYaw: WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI,
+    },
+  },
+  {
+    id: 'mission-08',
+    number: 8,
+    titleKey: 'm8.title',
+    fallbackTitle: 'SECURITY BREACH',
     status: 'campaign',
     playable: true,
     launchKind: 'story',
@@ -1608,10 +1801,10 @@ export const MISSION_TEST_CATALOG: readonly MissionTestCatalogEntry[] = [
     },
   },
   {
-    id: 'mission-08',
-    number: 8,
-    titleKey: 'm8.title',
-    fallbackTitle: 'SECURITY BREACH',
+    id: 'mission-00',
+    number: 0,
+    titleKey: 'm0.title',
+    fallbackTitle: "LIOR'S LOSS",
     status: 'campaign',
     playable: true,
     launchKind: 'story',
@@ -1838,7 +2031,7 @@ export function formatDebugMissionLabel(
 /** Resolves the deterministic next playable mission ID for the F3 "Skip Current" testing control. */
 export function resolveNextSkipMissionId(currentMissionId: string | null): string {
   const activeOrder = CAMPAIGN_MISSIONS.map((m) => m.id);
-  if (activeOrder.length === 0) return 'mission-00';
+  if (activeOrder.length === 0) return 'mission-11';
   if (
     !currentMissionId ||
     currentMissionId === 'mission-01' ||

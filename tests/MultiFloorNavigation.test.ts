@@ -158,7 +158,7 @@ describe('Phase 2B.1 Multi-Floor Core Infrastructure', () => {
             radius: 2.5,
           },
         ],
-        reward: { money: 100 },
+        reward: {},
         completionMessage: 'Done',
       },
     ];

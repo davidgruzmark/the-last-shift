@@ -4,29 +4,29 @@
   "members": [
     {
       "id": "david",
-      "nameEn": "David",
-      "nameHe": "דוד",
+      "nameEn": "Gruz",
+      "nameHe": "גרוז",
       "bubbleColor": "#38bdf8",
-      "avatarInitialEn": "D",
-      "avatarInitialHe": "ד",
+      "avatarInitialEn": "G",
+      "avatarInitialHe": "ג",
       "notes": ""
     },
     {
       "id": "mor",
-      "nameEn": "Mor",
-      "nameHe": "מור",
+      "nameEn": "Balestra",
+      "nameHe": "בלסטרה",
       "bubbleColor": "#a78bfa",
-      "avatarInitialEn": "M",
-      "avatarInitialHe": "מ",
+      "avatarInitialEn": "B",
+      "avatarInitialHe": "ב",
       "notes": ""
     },
     {
       "id": "lior",
-      "nameEn": "Lior",
-      "nameHe": "ליאור",
+      "nameEn": "Sez",
+      "nameHe": "סז",
       "bubbleColor": "#fbbf24",
-      "avatarInitialEn": "L",
-      "avatarInitialHe": "ל",
+      "avatarInitialEn": "S",
+      "avatarInitialHe": "ס",
       "notes": ""
     }
   ]

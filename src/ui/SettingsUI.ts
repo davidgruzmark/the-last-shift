@@ -5,9 +5,7 @@ import { CONTROL_REFERENCE_ROWS } from '../core/InputBindings';
 import { i18n } from '../i18n/LocalizationManager';
 import type { LanguageCode } from '../i18n/translations';
 import type { AimControlMode } from '../weapons/WeaponController';
-import type { TimeOfDay } from '../world/DayNightSystem';
 
-const TIME_STORAGE_KEY = 'kfir_time_of_day';
 const AIM_MODE_STORAGE_KEY = 'kfir_aim_mode';
 const MUSIC_VOLUME_KEY = 'kfir_music_volume';
 const SFX_VOLUME_KEY = 'kfir_sfx_volume';
@@ -23,7 +21,7 @@ function escapeHtml(text: string): string {
 
 /**
  * Matte industrial Security Operations Settings ledger with live EN/HE switching,
- * graphics/sky/aim toggles, and a canonical Controls Reference section.
+ * graphics/aim toggles, and a canonical Controls Reference section.
  */
 export class SettingsUI {
   private readonly container: HTMLElement;
@@ -33,7 +31,6 @@ export class SettingsUI {
 
   private open = false;
   private activeQuality: GraphicsQuality;
-  private activeTimeOfDay: TimeOfDay;
   private activeAimMode: AimControlMode;
   private musicVolume: number;
   private sfxVolume: number;
@@ -53,7 +50,6 @@ export class SettingsUI {
 
     this.eventBus = eventBus;
     this.activeQuality = initialQuality;
-    this.activeTimeOfDay = this.loadSavedTimeOfDay();
     this.activeAimMode = this.loadSavedAimMode();
     this.musicVolume = this.loadSavedNumber(MUSIC_VOLUME_KEY, 0.45);
     this.sfxVolume = this.loadSavedNumber(SFX_VOLUME_KEY, 0.8);
@@ -72,19 +68,11 @@ export class SettingsUI {
         this.activeQuality = quality;
         this.syncButtons();
       }),
-      this.eventBus.on('timeOfDay:changed', ({ mode }) => {
-        this.activeTimeOfDay = mode;
-        this.syncButtons();
-      }),
       this.eventBus.on('aimMode:changed', ({ mode }) => {
         this.activeAimMode = mode;
         this.syncButtons();
       }),
     );
-  }
-
-  getTimeOfDay(): TimeOfDay {
-    return this.activeTimeOfDay;
   }
 
   getAimMode(): AimControlMode {
@@ -107,15 +95,6 @@ export class SettingsUI {
       return saved === 'hold' ? 'hold' : 'toggle';
     } catch {
       return 'toggle';
-    }
-  }
-
-  private loadSavedTimeOfDay(): TimeOfDay {
-    try {
-      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(TIME_STORAGE_KEY) : null;
-      return saved === 'night' ? 'night' : 'day';
-    } catch {
-      return 'day';
     }
   }
 
@@ -216,20 +195,6 @@ export class SettingsUI {
 
           <div class="ops-ledger-row">
             <div class="ops-row-meta">
-              <div class="settings-label">${escapeHtml(i18n.t('settings.timeOfDayTitle'))}</div>
-            </div>
-            <div class="ops-seg-group">
-              <button type="button" class="ops-seg-btn" id="btn-time-day" data-time-of-day="day">
-                ${escapeHtml(i18n.t('settings.timeOfDay.day'))}
-              </button>
-              <button type="button" class="ops-seg-btn" id="btn-time-night" data-time-of-day="night">
-                ${escapeHtml(i18n.t('settings.timeOfDay.night'))}
-              </button>
-            </div>
-          </div>
-
-          <div class="ops-ledger-row">
-            <div class="ops-row-meta">
               <div class="settings-label">${escapeHtml(i18n.t('settings.aimModeTitle'))}</div>
               <p class="settings-desc">${escapeHtml(i18n.t('settings.aimModeDesc'))}</p>
             </div>
@@ -319,23 +284,6 @@ export class SettingsUI {
       });
 
     this.container
-      .querySelectorAll<HTMLButtonElement>('[data-time-of-day]')
-      .forEach((btn) => {
-        btn.addEventListener('click', () => {
-          sfx.playUiTick();
-          const mode = btn.dataset.timeOfDay === 'night' ? 'night' : 'day';
-          this.activeTimeOfDay = mode;
-          try {
-            if (typeof localStorage !== 'undefined') localStorage.setItem(TIME_STORAGE_KEY, mode);
-          } catch {
-            // ignore storage errors
-          }
-          this.eventBus.emit('timeOfDay:changed', { mode, manual: true });
-          this.syncButtons();
-        });
-      });
-
-    this.container
       .querySelectorAll<HTMLButtonElement>('[data-aim-mode]')
       .forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -408,11 +356,6 @@ export class SettingsUI {
       .querySelectorAll<HTMLButtonElement>('[data-settings-quality]')
       .forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.settingsQuality === this.activeQuality);
-      });
-    this.container
-      .querySelectorAll<HTMLButtonElement>('[data-time-of-day]')
-      .forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.timeOfDay === this.activeTimeOfDay);
       });
     this.container
       .querySelectorAll<HTMLButtonElement>('[data-aim-mode]')

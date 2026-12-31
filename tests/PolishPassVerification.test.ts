@@ -59,12 +59,13 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     i18n.setLanguage('en');
   });
 
-  it('starts campaign with mission-00 -> M07 -> M10 -> M08 -> M09, preserves archived M01/M02/M03/M04/M05 definitions, and migrates legacy saves', () => {
+  it('starts campaign with mission-11 -> M08 -> M07 -> M10 -> M00 -> M09, preserves archived M01/M02/M03/M04/M05 definitions, and migrates legacy saves', () => {
     expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
-      'mission-00',
+      'mission-11',
+      'mission-08',
       'mission-07',
       'mission-10',
-      'mission-08',
+      'mission-00',
       'mission-09',
     ]);
     expect(SKIPPED_MISSION_IDS.has('mission-01')).toBe(true);
@@ -83,7 +84,7 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
     const phone = new PhoneManager(bus, false);
     const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
 
-    // Legacy save pointing at skipped mission-02 transitions cleanly onto first incomplete active mission (mission-00)
+    // Legacy save pointing at skipped mission-02 transitions cleanly onto first incomplete active mission (mission-11)
     const restored = mm.restoreSaveState({
       version: SAVE_VERSION,
       missionIndex: 1,
@@ -97,8 +98,8 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
       savedAt: Date.now(),
     });
     expect(restored).toBe(true);
-    expect(mm.getActiveMission()?.id).toBe('mission-00');
-    expect(mm.getSnapshot().money).toBe(150);
+    expect(mm.getActiveMission()?.id).toBe('mission-11');
+    expect('money' in mm.getSnapshot()).toBe(false);
   });
 
   it('enforces Control Room door locking on archived M01 when left unlocked, clears on lock, suppresses call if locked first, and persists', () => {
@@ -234,13 +235,13 @@ describe('Polish Pass — World Immersion, Campaign Reorder, Door Lock, Escalato
   it('uses David exact TikTok/ice-cream Hebrew lines and Mor broader build with white shirt + black jacket', () => {
     i18n.setLanguage('he');
     expect(i18n.t('ambient.david.1')).toBe('ראית את הטיקטוק ששלחתי לך?');
-    expect(i18n.t('ambient.david.2')).toBe('סורי לא היה לי זמן');
-    expect(i18n.t('ambient.david.3')).toBe('אבל זמן לגלידה אמריקאית יש לך');
+    expect(i18n.t('ambient.david.2')).toBe('סורי לא היה לי זמן.');
+    expect(i18n.t('ambient.david.3')).toBe('אבל זמן לגלידה אמריקאית יש לך.');
 
     i18n.setLanguage('en');
     expect(i18n.t('ambient.david.1')).toBe('Did you see the TikTok I sent you?');
-    expect(i18n.t('ambient.david.2')).toBe("Sorry, I didn't have time");
-    expect(i18n.t('ambient.david.3')).toBe('Yet you have time for soft-serve ice cream');
+    expect(i18n.t('ambient.david.2')).toBe("Sorry, I didn't have time.");
+    expect(i18n.t('ambient.david.3')).toBe('Yet you have time for soft-serve ice cream.');
 
     const morDef = FRIEND_NPCS.find((f) => f.id === 'friend-mor')!;
     expect(morDef.visual?.buildScale?.width).toBeCloseTo(1.32, 2);

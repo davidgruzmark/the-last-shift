@@ -452,6 +452,39 @@ function buildVerticalHub(
     surfaceMeta: { floor: 'transition', fromFloor: 1, toFloor: 2 },
   });
 
+  // Solid escalator/stair bodies under the low (south) half of each slope.
+  // The side rails alone left the truss/soffit volume open: walking in from
+  // behind (F1 north, under the elevated half) or from the side and then
+  // south put Kfir *inside* the escalator body once head clearance ran out.
+  // Stepped boxes fill from the F1 floor up to just under the slope surface
+  // where clearance drops below standing height (surface < ~2.2m, z > 8.25),
+  // while the elevated north half stays a walk-under passage. Each segment's
+  // top is the slope height at its south edge minus 0.17m: a rider's circle
+  // reaches the next segment while their feet are still up to a radius
+  // south of it (slope drops 0.58m per metre), so the margin keeps the box
+  // below foot level + step clearance and riders are never snagged by it.
+  const bodySlopes: Array<{ id: string; minX: number; maxX: number }> = [
+    { id: 'atrium-escalator-up-body', minX: 20.5, maxX: 22.7 },
+    { id: 'atrium-escalator-down-body', minX: 23.3, maxX: 25.5 },
+    { id: 'atrium-wide-stairs-body', minX: 26.2, maxX: 29.6 },
+  ];
+  for (const body of bodySlopes) {
+    let seg = 0;
+    for (let z0 = 8.25; z0 < maxZ; z0 += 0.25, seg++) {
+      const z1 = Math.min(maxZ, z0 + 0.25);
+      const topY = ((maxZ - z1) / run) * rise - 0.17;
+      if (topY <= 0.05) continue;
+      collision.addBox(
+        `${body.id}-${seg}`,
+        // Inset in X so the divider gap between the two escalators (x=23)
+        // and the rail lines stay clear for the walk-under passage.
+        new THREE.Vector3(body.minX + 0.1, 0, z0),
+        new THREE.Vector3(body.maxX - 0.1, topY, z1),
+        false,
+      );
+    }
+  }
+
   // Open IKEA-style glass balustrades + steel skirt rails + invisible collision dividers (NO black enclosing walls)
   const railXs = [20.32, 23.0, 25.85, 29.78];
   const brushedMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.36, metalness: 0.62 });

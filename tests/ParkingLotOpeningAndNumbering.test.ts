@@ -198,53 +198,52 @@ function finishLiorMission(h: OpeningHarness): void {
   while (h.dialogue.isActive()) h.dialogue.advance();
 }
 
-describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequential Numbering', () => {
+describe('Parking Lot Mission (mission-00), Contextual Tutorial & Sequential Numbering', () => {
   afterEach(() => {
     i18n.setLanguage('en');
   });
 
-  it('uses sequential Mission 1–5 ordinals across HUD, banners, modals, and Collections in EN & HE without gaps', () => {
+  it('uses sequential Mission 1–6 ordinals across HUD, banners, modals, and Collections in EN & HE without gaps', () => {
     expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
-      'mission-00',
+      'mission-11',
+      'mission-08',
       'mission-07',
       'mission-10',
-      'mission-08',
+      'mission-00',
       'mission-09',
     ]);
-    expect(CAMPAIGN_MISSIONS.map((m) => getCampaignOrdinal(m.id))).toEqual([1, 2, 3, 4, 5]);
+    expect(CAMPAIGN_MISSIONS.map((m) => getCampaignOrdinal(m.id))).toEqual([1, 2, 3, 4, 5, 6]);
     expect(getCampaignOrdinal('mission-01')).toBeNull();
     expect(getCampaignOrdinal('mission-02')).toBeNull();
     expect(getCampaignOrdinal('mission-03')).toBeNull();
     expect(getCampaignOrdinal('mission-04')).toBeNull();
     expect(getCampaignOrdinal('mission-05')).toBeNull();
     expect(getCampaignOrdinal('mission-06')).toBeNull();
-    expect(getCampaignOrdinal('mission-09')).toBe(5);
+    expect(getCampaignOrdinal('mission-09')).toBe(6);
 
-    expect(resolveNextSkipMissionId('mission-00')).toBe('mission-07');
-    expect(resolveNextSkipMissionId('mission-01')).toBe('mission-00');
-    expect(resolveNextSkipMissionId('mission-02')).toBe('mission-00');
-    expect(resolveNextSkipMissionId('mission-03')).toBe('mission-00');
+    expect(resolveNextSkipMissionId('mission-00')).toBe('mission-09');
+    expect(resolveNextSkipMissionId('mission-11')).toBe('mission-08');
+    expect(resolveNextSkipMissionId('mission-01')).toBe('mission-11');
+    expect(resolveNextSkipMissionId('mission-02')).toBe('mission-11');
+    expect(resolveNextSkipMissionId('mission-03')).toBe('mission-11');
     expect(resolveNextSkipMissionId('mission-06')).toBe('mission-07');
 
-    // Dynamic collection source labels stay free of stale archived ordinals
+    // Hidden Rolex / removed JPG never appear; visible source labels stay
+    // free of stale archived ordinals in EN & HE.
     const cBus = new EventBus<GameEvents>();
     const cm = new CollectibleManager(cBus);
     const watches = new WatchCollection(cm, cBus);
     const perfumes = new PerfumeCollection(cm, cBus);
-    expect(watches.getEntries().find((w) => w.id === 'watch-rolex-daytona')?.acquisitionSource).toContain(
-      'MALM',
-    );
-    expect(
-      perfumes.getEntries().find((p) => p.id === 'perfume-jpg-le-male')?.acquisitionSource,
-    ).toContain('Showroom');
+    expect(watches.getEntries().map((w) => w.id)).toEqual(['watch-tag-carrera']);
+    expect(perfumes.getEntries().map((p) => p.id)).not.toContain('perfume-jpg-le-male');
+    for (const entry of [...watches.getEntries(), ...perfumes.getEntries()]) {
+      expect(entry.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
+    }
 
     i18n.setLanguage('he');
-    expect(watches.getEntries().find((w) => w.id === 'watch-rolex-daytona')?.acquisitionSource).toContain(
-      'MALM',
-    );
-    expect(
-      perfumes.getEntries().find((p) => p.id === 'perfume-jpg-le-male')?.acquisitionSource,
-    ).toContain('אולם התצוגה');
+    for (const entry of [...watches.getEntries(), ...perfumes.getEntries()]) {
+      expect(entry.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);
+    }
     i18n.setLanguage('en');
 
     // Mock DOM MissionUI checks
@@ -274,11 +273,11 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       const hintEl = uiContainer.querySelector('#mission-tutorial-hint')!;
       const modalTitleEl = uiContainer.querySelector('#mission-complete-title')!;
 
-      mm.startCampaign(0);
-      expect(mm.getSnapshot().campaignOrdinal).toBe(1);
-      expect(badgeEl.textContent).toBe('Mission 1');
+      mm.startCampaign(4);
+      expect(mm.getSnapshot().campaignOrdinal).toBe(5);
+      expect(badgeEl.textContent).toBe('Mission 5');
       expect(titleEl.textContent).toBe("LIOR'S LOSS");
-      expect(bannerEl.innerHTML).toContain('MISSION 1 STARTED');
+      expect(bannerEl.innerHTML).toContain('MISSION 5 STARTED');
       expect(bannerEl.innerHTML).not.toContain('M03');
       expect(bannerEl.innerHTML).not.toContain('M00');
 
@@ -290,13 +289,13 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       ui.setTutorialHint(null);
       expect(hintEl.classList.contains('hidden')).toBe(true);
 
-      // Switching to Hebrew updates Mission 1 badge and title immediately
+      // Switching to Hebrew updates Mission 5 badge and title immediately
       i18n.setLanguage('he');
-      expect(badgeEl.textContent).toBe('משימה 1');
+      expect(badgeEl.textContent).toBe('משימה 5');
       expect(titleEl.textContent).toBe('האבידה של הבוכרי');
       i18n.setLanguage('en');
 
-      // Completing Mission 1 -> Mission 2 (mission-07) displays sequential banners & modal titles
+      // Completing Mission 5 -> Mission 6 (mission-09) displays sequential banners & modal titles
       while (dialogue.isActive()) dialogue.advance();
       mm.notifyNpcTalked('friend-lior');
       mm.notifyCameraInspected(1);
@@ -310,16 +309,16 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       while (dialogue.isActive()) dialogue.advance();
       mm.notifyNpcTalked('friend-lior');
       while (dialogue.isActive()) dialogue.advance();
-      expect(modalTitleEl.textContent).toBe("MISSION 1: LIOR'S LOSS");
+      expect(modalTitleEl.textContent).toBe("MISSION 5: LIOR'S LOSS");
 
       i18n.setLanguage('he');
-      expect(modalTitleEl.textContent).toBe('משימה 1: האבידה של הבוכרי');
+      expect(modalTitleEl.textContent).toBe('משימה 5: האבידה של הבוכרי');
       i18n.setLanguage('en');
 
       mm.continueAfterCompletion();
-      expect(mm.getActiveMission()?.id).toBe('mission-07');
-      expect(badgeEl.textContent).toBe('Mission 2');
-      expect(bannerEl.innerHTML).toContain('MISSION 2 STARTED');
+      expect(mm.getActiveMission()?.id).toBe('mission-09');
+      expect(badgeEl.textContent).toBe('Mission 6');
+      expect(bannerEl.innerHTML).toContain('MISSION 6 STARTED');
 
       ui.dispose();
     } finally {
@@ -357,20 +356,20 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
     }
   });
 
-  it('spawns 3 distinct unobstructed black-clad suspects and completes mission-00 via Option A (Pursuit + [E]) into Mission 2', () => {
+  it('spawns 3 distinct unobstructed black-clad suspects and completes mission-00 via Option A (Pursuit + [E]) into Mission 6', () => {
     const hA = buildOpeningWorldHarness();
     const { collision, dialogue, mm, intro } = hA;
-    mm.startCampaign(0);
+    mm.startCampaign(4);
     while (dialogue.isActive()) dialogue.advance();
     intro.update(0.016, new THREE.Vector3(0, 0, 2.5));
 
     const suspects = intro.getSuspects();
     expect(suspects).toHaveLength(3);
 
-    // Distinct build heights & open Parking Lot huddle placement
+    // Distinct build heights; thieves hidden until after the CCTV check
     const heights = new Set<number>();
     for (const s of suspects) {
-      expect(s.meshGroup.visible).toBe(true);
+      expect(s.meshGroup.visible).toBe(false);
       expect(collision.isPositionClear(s.getWorldPosition(), 0.36, 1.75)).toBe(true);
       heights.add(Number((s.meshGroup.children[0].scale.y ?? 1).toFixed(3)));
     }
@@ -382,6 +381,8 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
 
     // Talk to Lior, check CAM 02, walk outside Main Entrance -> Question objective
     driveToParkingLot(hA);
+    intro.update(0.016, new THREE.Vector3(21.2, 0, 38.2));
+    expect(suspects.every((s) => s.meshGroup.visible)).toBe(true);
     expect(mm.getActiveObjective()?.id).toBe('m0-question-suspects');
     expect(intro.getPhase()).toBe('huddle');
 
@@ -400,7 +401,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
     expect(mm.getSnapshot().progressText).toBe('0/3');
     expect(suspects[0].canInteract()).toBe(false);
 
-    // After 0.5s grace, Option A pursuit [E] stops all 3 suspects cleanly -> police/perfume/return -> $850 reward -> Mission 2 (mission-03)
+    // After 0.5s grace, Option A pursuit [E] stops all 3 suspects cleanly -> police/perfume/return -> no-cash completion -> Mission 6
     intro.update(0.6, lotPos);
     expect(suspects[0].canInteract()).toBe(true);
     suspects[0].onInteract();
@@ -414,18 +415,18 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
     finishLiorMission(hA);
 
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(850);
+    expect('money' in mm.getSnapshot()).toBe(false);
     expect(mm.hasCompletedMission('mission-00')).toBe(true);
 
     mm.continueAfterCompletion();
-    expect(mm.getActiveMission()?.id).toBe('mission-07');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(2);
+    expect(mm.getActiveMission()?.id).toBe('mission-09');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(6);
   });
 
   it('completes mission-00 via Option B (existing Hitscan weapon, 2 non-lethal hits per suspect) while respecting wall occlusion', () => {
     const hB = buildOpeningWorldHarness();
     const { dialogue, mm, intro, hitscan, handles } = hB;
-    mm.startCampaign(0);
+    mm.startCampaign(4);
     while (dialogue.isActive()) dialogue.advance();
 
     // Advance through Lior/CCTV/outside to the fleeing encounter
@@ -473,9 +474,9 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
 
     finishLiorMission(hB);
     expect(mm.getStatus()).toBe('completed_screen');
-    expect(mm.getSnapshot().money).toBe(850);
+    expect('money' in mm.getSnapshot()).toBe(false);
     mm.continueAfterCompletion();
-    expect(mm.getActiveMission()?.id).toBe('mission-07');
+    expect(mm.getActiveMission()?.id).toBe('mission-09');
   });
 
   it('navigates all 3 fleeing suspects across the real Parking Lot for 30s without clipping or getting stuck on cars/props', () => {
@@ -488,7 +489,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       new THREE.Vector3(15.1, 1.6, 35.8),
     );
 
-    mm.startCampaign(0);
+    mm.startCampaign(4);
     while (dialogue.isActive()) dialogue.advance();
     driveToParkingLot(hNav);
     intro.update(0.016, new THREE.Vector3(21.2, 0, 38.2));
@@ -547,7 +548,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
 
     // 1. Mid-mission-00 reload preserves stopped suspects & 1/3 progress
     const h1 = buildOpeningWorldHarness();
-    h1.mm.startCampaign(0);
+    h1.mm.startCampaign(4);
     while (h1.dialogue.isActive()) h1.dialogue.advance();
     driveToParkingLot(h1);
     h1.intro.update(0.016, new THREE.Vector3(21.2, 0, 38.2));
@@ -570,7 +571,7 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
     expect(h2.intro.getPhase()).toBe('fleeing');
     expect(h2.intro.getStatusText('m0_suspects')).toBe('1/3');
 
-    // 2. Untouched zero-progress legacy mission-03 save -> maps cleanly to new opening mission-00
+    // 2. Untouched zero-progress legacy mission-03 save -> maps cleanly to new opening mission-11
     const mmZeroLegacy = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
     mmZeroLegacy.restoreSaveState({
       version: SAVE_VERSION,
@@ -584,10 +585,10 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       rewardItemIds: [],
       savedAt: Date.now(),
     });
-    expect(mmZeroLegacy.getActiveMission()?.id).toBe('mission-00');
+    expect(mmZeroLegacy.getActiveMission()?.id).toBe('mission-11');
     expect(mmZeroLegacy.getSnapshot().campaignOrdinal).toBe(1);
 
-    // 3. Archived mission-03 save with completed mission-00 -> advances cleanly to mission-07 (Mission 2) without marking M03 completed
+    // 3. Archived mission-03 save with completed mission-00 -> earliest uncompleted mission-08 (Mission 2) without marking M03 completed
     const mmMidM3 = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
     mmMidM3.restoreSaveState({
       version: SAVE_VERSION,
@@ -601,12 +602,12 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       rewardItemIds: [],
       savedAt: Date.now(),
     });
-    expect(mmMidM3.getActiveMission()?.id).toBe('mission-07');
+    expect(mmMidM3.getActiveMission()?.id).toBe('mission-08');
     expect(mmMidM3.getSnapshot().campaignOrdinal).toBe(2);
     expect(mmMidM3.hasCompletedMission('mission-00')).toBe(true);
     expect(mmMidM3.hasCompletedMission('mission-03')).toBe(false);
 
-    // 4. Legacy mission-04 save with completed M03+M08 -> advances strictly past M08 to mission-09 (Mission 5), never marks archived IDs completed
+    // 4. Legacy mission-04 save with completed M03+M08 -> earliest uncompleted mission-07 (Mission 3), never marks archived IDs completed
     const mmLegacyM4 = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
     mmLegacyM4.restoreSaveState({
       version: SAVE_VERSION,
@@ -620,8 +621,8 @@ describe('Parking Lot Opening Mission (mission-00), Contextual Tutorial & Sequen
       rewardItemIds: [],
       savedAt: Date.now(),
     });
-    expect(mmLegacyM4.getActiveMission()?.id).toBe('mission-09');
-    expect(mmLegacyM4.getSnapshot().campaignOrdinal).toBe(5);
+    expect(mmLegacyM4.getActiveMission()?.id).toBe('mission-07');
+    expect(mmLegacyM4.getSnapshot().campaignOrdinal).toBe(3);
     expect(mmLegacyM4.hasCompletedMission('mission-03')).toBe(false);
     expect(mmLegacyM4.hasCompletedMission('mission-08')).toBe(true);
     expect(mmLegacyM4.hasCompletedMission('mission-01')).toBe(false);

@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { sfx } from '../audio/SoundEffects';
-import type { CollectibleManager } from '../collectibles/CollectibleManager';
+import {
+  RETIRED_COLLECTIBLE_IDS,
+  type CollectibleManager,
+} from '../collectibles/CollectibleManager';
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { CAMPAIGN_REVISION, SAVE_VERSION, type CampaignSaveData } from '../core/SaveManager';
 import { i18n } from '../i18n/LocalizationManager';
 import type { DialogueLine, DialogueManager } from '../npcs/DialogueManager';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
 import type { FloorState } from '../player/PlayerController';
-import { CALL_SCENARIOS, type PhoneManager } from '../ui/PhoneManager';
+import type { PhoneManager } from '../ui/PhoneManager';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import {
   ALL_CAMPAIGN_MISSIONS,
@@ -21,6 +24,7 @@ import type {
   InvestigationState,
   MissionDefinition,
   MissionObjectiveDef,
+  PerfumeChoice,
 } from './MissionObjectives';
 
 export type CampaignStatus = 'idle' | 'active' | 'completed_screen' | 'campaign_complete' | 'ending';
@@ -33,7 +37,6 @@ export interface MissionSnapshot {
   title: string;
   objectiveTitle: string;
   progressText: string;
-  money: number;
   status: CampaignStatus;
   completedMissions: string[];
   testingMode: boolean;
@@ -55,7 +58,6 @@ export class MissionManager {
   private missionIndex = -1;
   private objectiveIndex = 0;
   private status: CampaignStatus = 'idle';
-  private money = 0;
   private readonly completedMissionIds = new Set<string>();
   private readonly completedSubTargets = new Set<string>();
   private readonly grantedRewardItemIds = new Set<string>();
@@ -78,10 +80,19 @@ export class MissionManager {
   private m8ConfrontedOutOfOrder = false;
   private m7CutsceneDialogueDelivered = false;
   private m9RadioDelivered = false;
+  private perfumeChoice: PerfumeChoice | null = null;
+  private stellaTakenHome = false;
+  private stellaAlreadyHad = false;
+  // Lior runs to Kfir at mission-00 start (see updateLiorRunToKfir).
+  private liorRunTimer = 0;
+  private liorRepathTimer = 0;
+  private liorBestDist = Infinity;
+  private liorStuckTimer = 0;
   private readonly pendingDialogueScenes: Array<{
     title: string;
     lines: DialogueLine[];
     onClose?: () => void;
+    onChoice?: (choiceId: string) => void;
   }> = [];
 
   constructor(
@@ -100,7 +111,7 @@ export class MissionManager {
     this.eventBus.on('dialogue:changed', ({ active }) => {
       if (!active && this.pendingDialogueScenes.length > 0) {
         const next = this.pendingDialogueScenes.shift()!;
-        this.startDialogueScene(next.title, next.lines, next.onClose);
+        this.startDialogueScene(next.title, next.lines, next.onClose, next.onChoice);
       }
     });
     this.eventBus.on('restroom:stallExited', () => {
@@ -111,6 +122,17 @@ export class MissionManager {
       ) {
         this.completeCurrentObjective();
         this.eventBus.emit('restroom:autoWashHands', {});
+      }
+    });
+    this.eventBus.on('collectible:collected', ({ id }) => {
+      if (
+        id === 'beer-stella-artois' &&
+        this.status === 'active' &&
+        this.getActiveMission()?.id === 'mission-09' &&
+        this.getActiveObjective()?.id === 'm9-take-stella'
+      ) {
+        this.stellaAlreadyHad = false;
+        this.completeCurrentObjective();
       }
     });
     this.eventBus.on('restroom:postExitFresheningComplete', () => {
@@ -142,15 +164,39 @@ export class MissionManager {
    * of overwriting it (which used to drop manager messages). Radio scenes open
    * with a squelch so Kfir visibly/audibly keys his walkie-talkie.
    */
-  private startDialogueScene(title: string, lines: DialogueLine[], onClose?: () => void): void {
+  private startDialogueScene(
+    title: string,
+    lines: DialogueLine[],
+    onClose?: () => void,
+    onChoice?: (choiceId: string) => void,
+  ): void {
     if (this.dialogue.isActive()) {
-      this.pendingDialogueScenes.push({ title, lines, onClose });
+      this.pendingDialogueScenes.push({ title, lines, onClose, onChoice });
       return;
     }
     if (lines.some((line) => line.channel === 'radio')) {
       sfx.playRadio();
     }
-    this.dialogue.start(title, lines, onClose);
+    this.dialogue.start(title, lines, onClose, onChoice);
+  }
+
+  getPerfumeChoice(): PerfumeChoice | null {
+    return this.perfumeChoice;
+  }
+
+  /** True once Kfir has the Stella for the ending (taken now or earlier). */
+  hasStellaTakenHome(): boolean {
+    return this.stellaTakenHome;
+  }
+
+  /** Records the mission-11 drawer pick, plays the spray scene, and persists. */
+  private applyPerfumeChoice(choiceId: string): void {
+    if (choiceId !== 'acqua-di-gio' && choiceId !== 'le-male-le-parfum') return;
+    this.perfumeChoice = choiceId;
+    this.eventBus.emit('mission:scriptEvent', {
+      eventId: `m11_perfume_spray:${choiceId}`,
+    });
+    this.emitState();
   }
 
   private startManagerRadioScene(lines: DialogueLine[], onClose?: () => void): void {
@@ -258,10 +304,11 @@ export class MissionManager {
       activeMissionId: this.getActiveMission()?.id,
       objectiveIndex: this.objectiveIndex,
       status: this.status,
-      money: this.money,
       completedMissions: Array.from(this.completedMissionIds),
       completedSubTargets: Array.from(this.completedSubTargets),
       rewardItemIds: Array.from(this.grantedRewardItemIds),
+      perfumeChoice: this.perfumeChoice ?? undefined,
+      stellaTakenHome: this.stellaTakenHome || undefined,
       m0StoppedSuspects: extra?.m0StoppedSuspects ?? [],
       m8NeutralizedIntruders: extra?.m8NeutralizedIntruders ?? [],
       controlRoomLockState: this.controlRoomLockState,
@@ -289,13 +336,46 @@ export class MissionManager {
         this.completedMissionIds.add(id);
       }
     }
+    this.perfumeChoice = data.perfumeChoice ?? null;
+    this.stellaTakenHome =
+      data.stellaTakenHome === true ||
+      ((data.status === 'ending' || data.status === 'campaign_complete') &&
+        (data.collectedIds?.includes('beer-stella-artois') ?? false));
+    this.resetLiorRunState();
+
+    // Revision 3 final order (Perfume Drawer -> Security -> Steak -> Code
+    // Brown -> Lior -> Last Shift). Pre-reorder saves keep their active
+    // mission identity/objective and completed flags; anyone already past
+    // the 06:00 start has the perfume drawer marked done so they are never
+    // sent back to shift start, and progression wraps to the earliest
+    // uncompleted mission so reordered slots (e.g. Security) are not skipped.
+    const preReorderSave = (data.campaignRevision ?? 1) < 3;
+    const pastShiftStart =
+      this.completedMissionIds.size > 0 ||
+      // Objective progress only counts inside a current campaign mission;
+      // progress in an archived mission does not skip the 06:00 start.
+      (data.objectiveIndex > 0 &&
+        data.activeMissionId !== undefined &&
+        this.missions.some((m) => m.id === data.activeMissionId)) ||
+      data.status === 'completed_screen' ||
+      data.status === 'campaign_complete' ||
+      data.status === 'ending' ||
+      (data.activeMissionId !== undefined &&
+        ['mission-07', 'mission-10', 'mission-08', 'mission-09'].includes(data.activeMissionId));
+    if (
+      preReorderSave &&
+      pastShiftStart &&
+      this.missions.some((m) => m.id === 'mission-11')
+    ) {
+      this.completedMissionIds.add('mission-11');
+    }
 
     const hasUntouchedZeroProgressLegacyStart =
-      this.missions[0]?.id === 'mission-00' &&
-      data.activeMissionId !== 'mission-00' &&
+      this.missions[0]?.id === 'mission-11' &&
+      data.activeMissionId !== 'mission-11' &&
       data.status === 'active' &&
       data.objectiveIndex === 0 &&
-      data.money === 0 &&
+      (data.money ?? 0) === 0 &&
       data.completedMissions.length === 0 &&
       data.completedSubTargets.length === 0 &&
       data.rewardItemIds.length === 0 &&
@@ -303,10 +383,10 @@ export class MissionManager {
       (data.m8NeutralizedIntruders?.length ?? 0) === 0;
 
     if (hasUntouchedZeroProgressLegacyStart) {
+      this.perfumeChoice = null;
       this.completedMissionIds.clear();
       this.completedSubTargets.clear();
       this.grantedRewardItemIds.clear();
-      this.money = 0;
       this.controlRoomLockState = 'none';
       this.missionIndex = -1;
       this.objectiveIndex = 0;
@@ -323,29 +403,29 @@ export class MissionManager {
     // Revision 2 rewrote mission-00 (Lior's Loss): objective indices/sub-targets
     // from an older save no longer map onto the new objective list, so restart
     // that mission cleanly instead of resuming mid-flow at a wrong objective.
-    const staleCampaignRevision = (data.campaignRevision ?? 1) < CAMPAIGN_REVISION;
-    let resetObj = staleCampaignRevision && data.activeMissionId === 'mission-00';
+    // Only revision-1 mission-00 objectives are stale; revision-2 saves
+    // resume Lior's Loss at the same objective under the new order.
+    let resetObj =
+      (data.campaignRevision ?? 1) < 2 && data.activeMissionId === 'mission-00';
     let allActiveCompleted = false;
     // True when the saved active mission is no longer in the campaign (e.g.
     // archived mission-05) and resolvedIdx already points at the next mission.
     let advancedPastArchivedMission = false;
+    if (
+      resolvedIdx >= 0 &&
+      data.status === 'active' &&
+      this.completedMissionIds.has(this.missions[resolvedIdx].id)
+    ) {
+      // Active pointer already completed (reorder/manual save): fall through
+      // to the earliest uncompleted mission instead of replaying it.
+      resolvedIdx = -1;
+    }
     if (resolvedIdx < 0) {
       advancedPastArchivedMission = true;
-      // Legacy save pointed to an excluded/removed mission (e.g., M01, M02, M04) or lacked activeMissionId ->
-      // advance strictly past the highest already-completed active mission without replaying prior tiers.
-      let highestCompletedIdx = -1;
-      for (let i = 0; i < this.missions.length; i++) {
-        if (this.completedMissionIds.has(this.missions[i].id)) {
-          highestCompletedIdx = i;
-        }
-      }
-      let nextActiveIdx = -1;
-      for (let i = highestCompletedIdx + 1; i < this.missions.length; i++) {
-        if (!this.completedMissionIds.has(this.missions[i].id)) {
-          nextActiveIdx = i;
-          break;
-        }
-      }
+      // Legacy save pointed to an excluded/removed mission (e.g., M01, M02, M04),
+      // lacked activeMissionId, or pointed at a completed mission -> resume at
+      // the earliest uncompleted mission in the current order.
+      const nextActiveIdx = this.findNextUncompletedMissionIndex(0);
       if (nextActiveIdx >= 0) {
         resolvedIdx = nextActiveIdx;
       } else {
@@ -367,6 +447,9 @@ export class MissionManager {
     }
     this.grantedRewardItemIds.clear();
     for (const rewardId of data.rewardItemIds) {
+      // Retired/hidden collectibles (JPG, Casio, Omega, Rolex) are dropped
+      // from old saves so they cannot reappear or break counts.
+      if (RETIRED_COLLECTIBLE_IDS.has(rewardId)) continue;
       this.grantedRewardItemIds.add(rewardId);
       const rewardMission = ALL_CAMPAIGN_MISSIONS.find((m) => m.reward.itemId === rewardId);
       const itemName = rewardMission?.reward.itemNameKey
@@ -375,7 +458,7 @@ export class MissionManager {
       this.collectibles?.grantRewardItem(rewardId, itemName);
     }
 
-    this.money = Math.max(0, data.money);
+    // Legacy save money is ignored (cash bonuses removed in Part G).
     this.missionIndex = resolvedIdx;
     this.objectiveIndex = clampedObj;
     this.controlRoomLockState =
@@ -398,11 +481,12 @@ export class MissionManager {
 
     // Ensure if save captured a completion modal open cleanly at reload, run the next mission transition cleanly
     if (this.status === 'completed_screen') {
-      // Archived-mission saves already resolved to the next uncompleted
-      // mission above; don't skip one more (active mission-05 -> mission-07).
+      // Archived-mission saves already resolved to the earliest uncompleted
+      // mission above; don't skip one more. Otherwise wrap around so a
+      // pre-reorder save finishing Lior still reaches Security/Steak/Code.
       const nextIdx = advancedPastArchivedMission
         ? this.missionIndex
-        : this.findNextUncompletedMissionIndex(this.missionIndex + 1);
+        : this.findNextUncompletedMissionIndex(this.missionIndex + 1, true);
       if (nextIdx >= 0) {
         this.status = 'idle';
         this.activateMission(nextIdx);
@@ -454,10 +538,12 @@ export class MissionManager {
       this.collectibles?.revokeRewardItem(rewardId);
     }
     this.grantedRewardItemIds.clear();
+    this.perfumeChoice = null;
+    this.stellaTakenHome = false;
+    this.resetLiorRunState();
     this.completedMissionIds.clear();
     this.completedSubTargets.clear();
     this.clearAllNpcOverrides();
-    this.money = 0;
     this.missionIndex = -1;
     this.objectiveIndex = 0;
     this.controlRoomLockState = 'none';
@@ -511,9 +597,10 @@ export class MissionManager {
     this.m8ConfrontedOutOfOrder = false;
     this.m7CutsceneDialogueDelivered = false;
     this.testingMission = mission;
+    if (mission.id === 'mission-11') this.perfumeChoice = null;
+    this.resetLiorRunState();
     this.objectiveIndex = 0;
     this.status = 'active';
-    this.money = 0;
     this.controlRoomLockState = 'none';
     this.lastEmittedTailStatus = '';
     this.completedMissionIds.clear();
@@ -539,7 +626,6 @@ export class MissionManager {
     this.testingActivityId = activityId;
     this.objectiveIndex = 0;
     this.status = 'idle';
-    this.money = 0;
     this.controlRoomLockState = 'none';
     this.lastEmittedTailStatus = '';
     this.completedMissionIds.clear();
@@ -586,7 +672,6 @@ export class MissionManager {
       open: false,
       title: '',
       message: '',
-      moneyReward: 0,
       isCampaignEnd: false,
     });
   }
@@ -617,6 +702,7 @@ export class MissionManager {
     return {
       spokeTo,
       hasSpokenTo: (npcId: string) => spokeTo.has(npcId),
+      perfumeChoice: this.perfumeChoice,
     };
   }
 
@@ -666,6 +752,12 @@ export class MissionManager {
       this.emitState(false);
       return;
     }
+    const remainingIdx = this.findNextUncompletedMissionIndex(0);
+    if (remainingIdx >= 0) {
+      this.status = 'idle';
+      this.activateMission(remainingIdx);
+      return;
+    }
     this.status = 'campaign_complete';
     this.clearAllNpcOverrides();
     this.emitState();
@@ -713,13 +805,27 @@ export class MissionManager {
     return this.localize(mission.titleKey, mission.title);
   }
 
-  private findNextUncompletedMissionIndex(startFrom: number): number {
+  private findNextUncompletedMissionIndex(startFrom: number, wrap = false): number {
     for (let i = Math.max(0, startFrom); i < this.missions.length; i++) {
       if (!this.completedMissionIds.has(this.missions[i].id)) {
         return i;
       }
     }
+    if (wrap) {
+      for (let i = 0; i < Math.min(Math.max(0, startFrom), this.missions.length); i++) {
+        if (!this.completedMissionIds.has(this.missions[i].id)) {
+          return i;
+        }
+      }
+    }
     return -1;
+  }
+
+  private resetLiorRunState(): void {
+    this.liorRunTimer = 0;
+    this.liorRepathTimer = 0;
+    this.liorBestDist = Infinity;
+    this.liorStuckTimer = 0;
   }
 
   getSnapshot(): MissionSnapshot {
@@ -775,7 +881,6 @@ export class MissionManager {
                 ? this.localize(obj.titleKey, obj.title)
                 : '',
       progressText: this.controlRoomLockState === 'required' ? '' : progressText,
-      money: this.money,
       status: this.status,
       completedMissions: Array.from(this.completedMissionIds),
       testingMode: this.testingMode,
@@ -783,7 +888,7 @@ export class MissionManager {
     };
   }
 
-  update(_dt: number, playerPos: THREE.Vector3, playerFloor?: FloorState): void {
+  update(dt: number, playerPos: THREE.Vector3, playerFloor?: FloorState): void {
     if (this.status !== 'active' || this.controlRoomLockState === 'required' || this.deferredAction) {
       return;
     }
@@ -791,9 +896,18 @@ export class MissionManager {
     const obj = this.getActiveObjective();
     if (!obj) return;
 
+    if (mission?.id === 'mission-00' && obj.id === 'm0-talk-lior') {
+      this.updateLiorRunToKfir(dt, playerPos);
+      return;
+    }
+
     if (mission?.id === 'mission-09' && obj.id !== 'm9-hang-up') {
       const home = WORLD_ANCHORS.home.frontDoor.position;
-      if (playerPos.z >= 90 && Math.hypot(playerPos.x - home.x, playerPos.z - home.z) <= 4.6) {
+      if (
+        obj.id === 'm9-drive-home' &&
+        playerPos.z >= 90 &&
+        Math.hypot(playerPos.x - home.x, playerPos.z - home.z) <= 4.6
+      ) {
         this.skipToHomeArrival();
         return;
       }
@@ -852,6 +966,69 @@ export class MissionManager {
           this.completeCurrentObjective();
         }
       }
+    }
+  }
+
+  /**
+   * Lior runs to Kfir wherever he is when mission-00 starts: periodic
+   * repathing at sprint speed, and a hard fallback (stuck 6s without closing
+   * distance, different floor, or 25s total) that places him beside Kfir so
+   * the talk objective can never softlock. On arrival he starts the mission
+   * dialogue himself; if another scene (manager radio) is playing he waits
+   * nearby and keeps following.
+   */
+  private updateLiorRunToKfir(dt: number, playerPos: THREE.Vector3): void {
+    const lior = this.npcs.get('friend-lior');
+    if (!lior) return;
+    lior.setPatrolEnabled(false);
+    lior.setControlRoomAuthorized(true);
+
+    const liorPos = lior.getWorldPosition();
+    const dist = Math.hypot(playerPos.x - liorPos.x, playerPos.z - liorPos.z);
+    const sameFloor = Math.abs(playerPos.y - liorPos.y) < 1.8;
+
+    if (sameFloor && dist <= 2.3) {
+      lior.clearPath();
+      this.resetLiorRunState();
+      if (!this.dialogue.isActive()) {
+        lior.onInteract();
+      }
+      return;
+    }
+
+    this.liorRunTimer += dt;
+    if (dist < this.liorBestDist - 0.4) {
+      this.liorBestDist = dist;
+      this.liorStuckTimer = 0;
+    } else {
+      this.liorStuckTimer += dt;
+    }
+
+    const fallbackDue =
+      this.liorRunTimer >= 25 ||
+      this.liorStuckTimer >= 6 ||
+      (!sameFloor && this.liorRunTimer >= 10);
+    if (fallbackDue) {
+      // Place him just beside Kfir, facing him, then talk next frame.
+      const yaw = Math.atan2(liorPos.x - playerPos.x, liorPos.z - playerPos.z);
+      const spot = new THREE.Vector3(
+        playerPos.x + Math.sin(yaw) * 1.9,
+        playerPos.y,
+        playerPos.z + Math.cos(yaw) * 1.9,
+      );
+      lior.clearPath();
+      lior.setPositionImmediate(spot, Math.atan2(playerPos.x - spot.x, playerPos.z - spot.z));
+      this.resetLiorRunState();
+      if (!this.dialogue.isActive()) {
+        lior.onInteract();
+      }
+      return;
+    }
+
+    this.liorRepathTimer -= dt;
+    if (this.liorRepathTimer <= 0 || !lior.hasActivePath()) {
+      this.liorRepathTimer = 0.8;
+      lior.setPath([playerPos.clone()], undefined, 4.3);
     }
   }
 
@@ -1004,6 +1181,20 @@ export class MissionManager {
     const obj = this.getActiveObjective();
     if (!mission || !obj) return;
 
+    if (targetId === 'home-front-door-lock') {
+      if (!(mission.id === 'mission-09' && obj.id === 'm9-drive-home')) {
+        this.startDialogueScene(i18n.t('speaker.KFIR'), [
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: 'Not yet. Finish the shift first—Shiran can wait a few more hours.',
+            textKey: 'home.locked.1',
+          },
+        ]);
+      }
+      return;
+    }
+
     if (
       mission.id === 'mission-10' &&
       obj.id === 'm10-use-stall' &&
@@ -1047,7 +1238,7 @@ export class MissionManager {
       return;
     }
 
-    // Opening Mission 1 (mission-00): approaching & questioning the thieves directly skips the reach trigger seamlessly.
+    // Lior's Loss (mission-00): approaching & questioning the thieves directly skips the reach trigger seamlessly.
     // (CCTV check is a mandatory earlier objective now, so m0CctvChecked is always set before confrontation.)
     if (
       mission.id === 'mission-00' &&
@@ -1157,7 +1348,7 @@ export class MissionManager {
       return;
     }
 
-    const nextIndex = this.findNextUncompletedMissionIndex(this.missionIndex + 1);
+    const nextIndex = this.findNextUncompletedMissionIndex(this.missionIndex + 1, true);
     if (nextIndex >= 0) {
       this.activateMission(nextIndex);
     } else {
@@ -1175,6 +1366,7 @@ export class MissionManager {
     const clampedObj = Math.max(0, Math.min(startObjectiveIndex, maxObj));
 
     if (mission.id === 'mission-09') this.m9RadioDelivered = false;
+    if (mission.id === 'mission-00') this.resetLiorRunState();
     this.missionIndex = index;
     this.objectiveIndex = clampedObj;
     this.status = 'active';
@@ -1210,14 +1402,10 @@ export class MissionManager {
     }
 
     if (mission.id === 'mission-08') {
+      // Single channel: alert siren + manager walkie-talkie dialogue below.
+      // No phone text and no forced incoming-call answer/disconnect.
       sfx.playSecurityAlert();
       sfx.playRadio();
-      this.phone.triggerIncomingCall({
-        ...CALL_SCENARIOS.ikea_security,
-        onAnswer: () => {
-          this.phone.setActiveThread('work');
-        },
-      });
     }
 
     // Manager briefings arrive once, as a walkie-talkie dialogue scene. When a
@@ -1294,6 +1482,17 @@ export class MissionManager {
 
     if (obj.id === 'm9-hang-up' && !this.m9RadioDelivered) {
       this.triggerLastShiftManagerRadio();
+    }
+
+    if (
+      obj.id === 'm9-take-stella' &&
+      this.collectibles?.hasCollected('beer-stella-artois')
+    ) {
+      // Already took it earlier in the shift: acknowledge and move on,
+      // never send the player back to an empty fridge.
+      this.stellaAlreadyHad = true;
+      this.completeCurrentObjective();
+      return;
     }
 
     if (obj.type === 'talk_npc' && obj.targetIds) {
@@ -1424,13 +1623,8 @@ export class MissionManager {
     if (!mission || !obj || this.status !== 'active' || this.deferredAction) return;
 
     if (obj.onCompleteEvent) {
-      if (obj.onCompleteEvent === 'm5_collect_perfume') {
-        this.grantedRewardItemIds.add('perfume-jpg-le-male');
-        this.collectibles?.grantRewardItem(
-          'perfume-jpg-le-male',
-          i18n.t('item.perfume-jpg-le-male'),
-        );
-      }
+      // Archived M05: recovering the JPG bottle no longer grants a collectible
+      // (removed from the display/collection in Part C; model kept for later).
       this.eventBus.emit('mission:scriptEvent', { eventId: obj.onCompleteEvent });
     }
 
@@ -1456,6 +1650,10 @@ export class MissionManager {
       }
     };
 
+    if (obj.id === 'm9-take-stella') {
+      this.stellaTakenHome = true;
+    }
+
     if (obj.completionDialogue) {
       if (this.m7CutsceneDialogueDelivered && obj.id === 'm7-check-wolt') {
         this.m7CutsceneDialogueDelivered = false;
@@ -1465,6 +1663,16 @@ export class MissionManager {
       // Wait for story dialogue to finish cleanly before advancing/showing completion modal
       this.deferredAction = advanceOrFinish;
       let lines = obj.completionDialogue.lines;
+      if (obj.id === 'm9-take-stella' && this.stellaAlreadyHad) {
+        lines = [
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: 'Wait, I already took the Stella from the staff fridge earlier. Good. Couch beer secured.',
+            textKey: 'm9.stella.have.1',
+          },
+        ];
+      }
       let speaker = this.localize(obj.completionDialogue.speakerKey, obj.completionDialogue.speaker);
       if (
         mission.id === 'mission-08' &&
@@ -1495,6 +1703,7 @@ export class MissionManager {
           this.deferredAction = null;
           action?.();
         },
+        (choiceId) => this.applyPerfumeChoice(choiceId),
       );
       return;
     }
@@ -1549,13 +1758,13 @@ export class MissionManager {
         {
           speaker: 'SHIFT MANAGER',
           speakerKey: 'speaker.SHIFT MANAGER',
-          text: 'Kfir! Amazing job stopping that breach. Before you clock out, I have one tiny favor—',
+          text: 'Kfir! Amazing job getting that bottle back for Lior. Before you clock out, I have one tiny favor—',
           textKey: 'm9.call.1',
         },
         {
           speaker: 'KFIR',
           speakerKey: 'speaker.KFIR',
-          text: "Boss, I tracked down Lior's stolen cologne, saved a ribeye, survived Code Brown, and stopped a store breach. Shiran is waiting—radio off, talk to me tomorrow!",
+          text: "Boss, I stopped a store breach, saved a ribeye, survived Code Brown, and chased down Lior's stolen cologne. Shiran is waiting—radio off, talk to me tomorrow!",
           textKey: 'm9.radio.2',
         },
         {
@@ -1583,15 +1792,19 @@ export class MissionManager {
 
     const missionTitle = this.localize(mission.titleKey, mission.title);
     const completionMsg = this.localize(mission.completionMessageKey, mission.completionMessage);
-    const itemName = mission.reward.itemName
-      ? this.localize(mission.reward.itemNameKey, mission.reward.itemName)
-      : undefined;
+    const rewardItemId =
+      mission.reward.itemId && !RETIRED_COLLECTIBLE_IDS.has(mission.reward.itemId)
+        ? mission.reward.itemId
+        : undefined;
+    const itemName =
+      rewardItemId && mission.reward.itemName
+        ? this.localize(mission.reward.itemNameKey, mission.reward.itemName)
+        : undefined;
 
-    // Grant rewards exactly once
-    this.money += mission.reward.money;
-    if (mission.reward.itemId && itemName) {
-      this.grantedRewardItemIds.add(mission.reward.itemId);
-      this.collectibles?.grantRewardItem(mission.reward.itemId, itemName);
+    // Grant the non-cash reward item exactly once (no cash bonuses).
+    if (rewardItemId && itemName) {
+      this.grantedRewardItemIds.add(rewardItemId);
+      this.collectibles?.grantRewardItem(rewardItemId, itemName);
     }
 
     // Milestone-triggered Shiran & Friends Group Chat updates
@@ -1604,7 +1817,7 @@ export class MissionManager {
       this.phone.deliverShiranMilestone('m4-complete');
     } else if (mission.id === 'mission-05') {
       // Archived from the campaign (F3 only): Shiran's late-shift "wrapping up"
-      // milestone stays tied to m5 rather than moving to the new mission-00 opener.
+      // milestone stays tied to m5 rather than moving to mission-00.
       this.phone.deliverShiranMilestone('m5-complete');
     } else if (mission.id === 'mission-07') {
       this.phone.deliverShiranMilestone('m7-complete');
@@ -1614,7 +1827,7 @@ export class MissionManager {
       this.phone.deliverFriendsMilestone('m8-complete');
     }
 
-    const hasRemaining = this.findNextUncompletedMissionIndex(this.missionIndex + 1) >= 0;
+    const hasRemaining = this.findNextUncompletedMissionIndex(0) >= 0;
     const isCampaignEnd = !this.testingMode && !hasRemaining;
     const ordinal = this.resolveCampaignOrdinal(mission.id);
     this.status = 'completed_screen';
@@ -1633,7 +1846,6 @@ export class MissionManager {
         missionId: mission.id,
         title: formatMissionModalTitle(mission.id, missionTitle, ordinal, this.missions),
         message: completionMsg,
-        moneyReward: mission.reward.money,
         itemReward: itemName,
         isCampaignEnd,
       });

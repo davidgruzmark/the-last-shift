@@ -52,6 +52,7 @@ export const WORLD_ANCHORS = {
     m1Radio: anchor('control.m1Radio', -1.8, 0, -2.1, 1, 'Control Room'),
     vipLocker: anchor('control.vipLocker', -5.2, 0, -4.6, 1, 'Control Room'),
     spareKeycard: anchor('control.spareKeycard', -3.0, 0, 3.6, 1, 'Control Room'),
+    perfumeDrawer: anchor('control.perfumeDrawer', -6.1, 0, 4.6, 1, 'Control Room'),
     eastDoor: anchor('control.eastDoor', 7.15, 0, 3.6, 1, 'Control Room'),
     eastDoorExit: anchor('control.eastDoorExit', 9.2, 0, 3.6, 1, 'Market Hall'),
   },
@@ -87,7 +88,6 @@ export const WORLD_ANCHORS = {
   },
   restaurant: {
     missingWatch: anchor('restaurant.missingWatch', 35.8, 5.8, -10.8, 2, 'Restaurant'),
-    gshockWatch: anchor('restaurant.gshockWatch', 35.6, 5.8, -6.2, 2, 'Restaurant'),
     diorSauvage: anchor('restaurant.diorSauvage', 42.8, 5.8, -3.2, 2, 'Restaurant'),
     steakStation: anchor('restaurant.steakStation', 41.8, 5.8, -11.4, 2, 'Restaurant'),
     beerHeineken: anchor('restaurant.beerHeineken', 33.2, 5.8, -11.4, 2, 'Restaurant'),
@@ -111,8 +111,7 @@ export const WORLD_ANCHORS = {
   parking: {
     kfirCar: anchor('parking.kfirCar', 14.0, 0, 33.5, 1, 'Parking Lot', 0),
     miniPitchCenter: anchor('parking.miniPitchCenter', 66.0, 0, 46.0, 1, 'Parking Lot'),
-    omegaSeamaster: anchor('parking.omegaSeamaster', 43.2, 0, 30.5, 1, 'Parking Lot'),
-    beerMaccabi: anchor('parking.beerMaccabi', 58.6, 0.42, 38.6, 1, 'Parking Lot'),
+    beerGoldstar: anchor('parking.beerGoldstar', 58.6, 0.42, 38.6, 1, 'Parking Lot'),
   },
   road: {
     lotExit: anchor('road.lotExit', 50.5, 0, 75.6, 1, 'Road', 0),

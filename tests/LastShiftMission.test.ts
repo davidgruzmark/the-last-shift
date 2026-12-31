@@ -28,6 +28,10 @@ const M9_KEYS = [
   'm9.title',
   'm9.desc',
   'm9.obj.hangup',
+  'm9.obj.stella',
+  'm9.stella.take.1',
+  'm9.stella.have.1',
+  'ending.kfir.stella',
   'm9.obj.leave',
   'm9.obj.car',
   'm9.obj.home',
@@ -67,32 +71,34 @@ function stubEndingUI(): EndingUI {
   } as unknown as EndingUI;
 }
 
-describe('Mission 5 / mission-09 The Last Shift and HOME SWEET HOME', () => {
+describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
   afterEach(() => {
     i18n.setLanguage('en');
   });
 
-  it('ends the active campaign with mission-09 as player-facing Mission 5', () => {
+  it('ends the active campaign with mission-09 as player-facing Mission 6', () => {
     expect(CAMPAIGN_MISSIONS.map((m) => m.id)).toEqual([
-      'mission-00',
+      'mission-11',
+      'mission-08',
       'mission-07',
       'mission-10',
-      'mission-08',
+      'mission-00',
       'mission-09',
     ]);
     expect(CAMPAIGN_MISSIONS.at(-1)?.id).toBe('mission-09');
-    expect(getCampaignOrdinal('mission-09')).toBe(5);
+    expect(getCampaignOrdinal('mission-09')).toBe(6);
     expect(getMissionById('mission-09')?.objectives.map((o) => o.id)).toEqual([
       'm9-hang-up',
+      'm9-take-stella',
       'm9-leave-store',
       'm9-find-car',
       'm9-drive-home',
     ]);
   });
 
-  it('progresses mission-07 -> mission-10 -> mission-08 -> mission-09 instead of early campaign_complete', () => {
+  it('progresses mission-07 -> mission-10 -> mission-00 -> mission-09 instead of early campaign_complete', () => {
     const { bus, mm, dialogue } = makeHarness();
-    mm.startCampaign(1);
+    mm.startCampaign(2);
     expect(mm.getActiveMission()?.id).toBe('mission-07');
     mm.update(0.016, WORLD_ANCHORS.controlRoom.spawn.position.clone(), {
       committedFloor: 1,
@@ -119,10 +125,10 @@ describe('Mission 5 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('active');
     expect(mm.getActiveMission()?.id).toBe('mission-10');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(3);
+    expect(mm.getSnapshot().campaignOrdinal).toBe(4);
     expect(mm.getStatus()).not.toBe('campaign_complete');
 
-    // Complete mission-10 -> advances to climax mission-08 (Mission 4)
+    // Complete mission-10 -> advances to Lior mission-00 (Mission 5)
     bus.emit('restroom:stallExited', {});
     bus.emit('restroom:postExitFresheningComplete', {});
     while (dialogue.isActive()) dialogue.advance();
@@ -130,33 +136,37 @@ describe('Mission 5 / mission-09 The Last Shift and HOME SWEET HOME', () => {
 
     mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('active');
-    expect(mm.getActiveMission()?.id).toBe('mission-08');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(4);
+    expect(mm.getActiveMission()?.id).toBe('mission-00');
+    expect(mm.getSnapshot().campaignOrdinal).toBe(5);
 
-    // Complete mission-08 -> advances to finale mission-09 (Mission 5)
+    // Complete Lior -> advances to finale mission-09 (Mission 6)
     dialogue.close();
-    mm.notifyCameraInspected(3);
+    mm.notifyNpcTalked('friend-lior');
+    dialogue.close();
     mm.notifyCameraInspected(1);
     dialogue.close();
-    mm.notifyInteract('m8-wh-junction');
+    mm.update(0.1, new THREE.Vector3(21.0, 0, 28.5));
+    mm.notifyInteract('m0-suspects-question');
     dialogue.close();
-    mm.notifyInteract('m8-f2-jammer');
+    mm.notifyInteract('m0-suspects-stopped');
     dialogue.close();
-    mm.notifyInteract('m8-intruders-neutralized');
+    mm.notifyInteract('m0-police-done');
     dialogue.close();
-    mm.notifyInteract('m8-stolen-duffel');
+    mm.notifyInteract('m0-jimmy-choo-bottle');
+    dialogue.close();
+    mm.notifyNpcTalked('friend-lior');
     dialogue.close();
     expect(mm.getStatus()).toBe('completed_screen');
 
     mm.continueAfterCompletion();
     expect(mm.getStatus()).toBe('active');
     expect(mm.getActiveMission()?.id).toBe('mission-09');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(5);
+    expect(mm.getSnapshot().campaignOrdinal).toBe(6);
   });
 
   it('delivers Shiran m9-trigger and the 3-line Shift Manager radio scene when mission-09 starts', () => {
     const { mm, phone, dialogue } = makeHarness();
-    mm.startCampaign(4);
+    mm.startCampaign(5);
     expect(mm.getActiveMission()?.id).toBe('mission-09');
     expect(phone.hasMilestoneSent('m9-trigger')).toBe(true);
     expect(phone.getMessages('shiran').some((m) => m.textKey === 'shiran.msg.m9')).toBe(true);
@@ -174,21 +184,27 @@ describe('Mission 5 / mission-09 The Last Shift and HOME SWEET HOME', () => {
 
   it('advances the mission when Kfir finishes the 3-line radio scene or closes it early', () => {
     const listened = makeHarness();
-    listened.mm.startCampaign(4);
+    listened.mm.startCampaign(5);
     expect(listened.dialogue.isActive()).toBe(true);
     while (listened.dialogue.isActive()) listened.dialogue.advance();
+    expect(listened.mm.getActiveObjective()?.id).toBe('m9-take-stella');
+    listened.mm.notifyInteract('beer-stella-artois');
+    while (listened.dialogue.isActive()) listened.dialogue.advance();
     expect(listened.mm.getActiveObjective()?.id).toBe('m9-leave-store');
+    expect(listened.mm.hasStellaTakenHome()).toBe(true);
     expect(listened.phone.getActiveCall()).toBeNull();
 
     const cutShort = makeHarness();
-    cutShort.mm.startCampaign(4);
+    cutShort.mm.startCampaign(5);
     cutShort.dialogue.close();
-    expect(cutShort.mm.getActiveObjective()?.id).toBe('m9-leave-store');
+    expect(cutShort.mm.getActiveObjective()?.id).toBe('m9-take-stella');
   });
 
   it('auto-advances m9-leave-store when Kfir is already outside on Floor 1 or enters car-kfir directly', () => {
     const outside = makeHarness();
-    outside.mm.startCampaign(4);
+    outside.mm.startCampaign(5);
+    outside.dialogue.close();
+    outside.mm.notifyInteract('beer-stella-artois');
     outside.dialogue.close();
     outside.mm.update(0.016, new THREE.Vector3(24.0, 0, 44.0), {
       committedFloor: 1,
@@ -200,7 +216,9 @@ describe('Mission 5 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     expect(outside.mm.getActiveObjective()?.id).toBe('m9-find-car');
 
     const directCar = makeHarness();
-    directCar.mm.startCampaign(4);
+    directCar.mm.startCampaign(5);
+    directCar.dialogue.close();
+    directCar.mm.notifyInteract('beer-stella-artois');
     directCar.dialogue.close();
     expect(directCar.mm.getActiveObjective()?.id).toBe('m9-leave-store');
     directCar.mm.notifyVehicleEntered('car-kfir');
@@ -212,12 +230,20 @@ describe('Mission 5 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     const events: string[] = [];
     bus.on('mission:scriptEvent', ({ eventId }) => events.push(eventId));
 
-    mm.startCampaign(4);
+    mm.startCampaign(5);
     mm.update(0.016, WORLD_ANCHORS.home.frontDoor.position.clone());
     expect(mm.getStatus()).toBe('active');
     expect(mm.getActiveObjective()?.id).toBe('m9-hang-up');
 
     while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m9-take-stella');
+    // Driving home is gated until the Stella is taken.
+    mm.notifyVehicleEntered('car-kfir');
+    mm.update(0.016, WORLD_ANCHORS.home.frontDoor.position.clone());
+    expect(mm.getStatus()).toBe('active');
+    mm.notifyInteract('beer-stella-artois');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.hasStellaTakenHome()).toBe(true);
     mm.notifyVehicleEntered('car-kfir');
     mm.update(0.016, WORLD_ANCHORS.home.frontDoor.position.clone());
     expect(mm.getStatus()).toBe('ending');
@@ -273,7 +299,7 @@ describe('Mission 5 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     ).toBe(true);
     expect(mm.getActiveMission()?.id).toBe('mission-09');
     expect(mm.getStatus()).toBe('active');
-    expect(mm.getSnapshot().campaignOrdinal).toBe(5);
+    expect(mm.getSnapshot().campaignOrdinal).toBe(6);
     expect(mm.hasCompletedMission('mission-08')).toBe(true);
     expect(mm.hasCompletedMission('mission-09')).toBe(false);
 
@@ -293,7 +319,7 @@ describe('Mission 5 / mission-09 The Last Shift and HOME SWEET HOME', () => {
       }),
     ).toBe(true);
     expect(legacyM07.mm.getActiveMission()?.id).toBe('mission-09');
-    expect(legacyM07.mm.getSnapshot().campaignOrdinal).toBe(5);
+    expect(legacyM07.mm.getSnapshot().campaignOrdinal).toBe(6);
 
     const earlier = makeHarness();
     expect(
@@ -310,12 +336,13 @@ describe('Mission 5 / mission-09 The Last Shift and HOME SWEET HOME', () => {
         savedAt: Date.now(),
       }),
     ).toBe(true);
-    // Archived mission-05 saves with mission-00 completed advance to mission-07
-    expect(earlier.mm.getActiveMission()?.id).toBe('mission-07');
+    // Archived mission-05 saves with mission-00 completed advance to earliest
+    // uncompleted mission in the final order (Security Breach, Mission 2).
+    expect(earlier.mm.getActiveMission()?.id).toBe('mission-08');
     expect(earlier.mm.getStatus()).toBe('active');
   });
 
-  it('keeps bilingual keys for every new player-facing Mission 5 and ending line', () => {
+  it('keeps bilingual keys for every new player-facing Mission 6 and ending line', () => {
     for (const key of M9_KEYS) {
       expect(TRANSLATIONS.en[key], `missing EN ${key}`).toBeTruthy();
       expect(TRANSLATIONS.he[key], `missing HE ${key}`).toBeTruthy();
@@ -323,7 +350,7 @@ describe('Mission 5 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     expect(TRANSLATIONS.en['shiran.msg.m9']).toBe('When are you coming home?');
     expect(TRANSLATIONS.he['shiran.msg.m9']).toBe('מתי אתה חוזר הביתה?');
     expect(TRANSLATIONS.he['m9.call.1']).toBe(
-      'כפיר! עבודה מטורפת על הפריצה. רגע לפני שאתה מדפיס יציאה, יש לי רק עוד טובה קטנה—',
+      'כפיר! עבודה מטורפת על החזרת הבקבוק לליאור. רגע לפני שאתה מדפיס יציאה, יש לי רק עוד טובה קטנה—',
     );
     expect(TRANSLATIONS.he['ending.shiran.1']).toBe('סוף סוף! חשבתי שאתה גר באיקאה.');
     expect(TRANSLATIONS.he['ending.kfir.1']).toBe('משמרת ארוכה.');
@@ -331,7 +358,7 @@ describe('Mission 5 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     i18n.setLanguage('he');
     expect(i18n.t('shiran.msg.m9')).toBe('מתי אתה חוזר הביתה?');
     expect(i18n.t('m9.call.1')).toBe(
-      'כפיר! עבודה מטורפת על הפריצה. רגע לפני שאתה מדפיס יציאה, יש לי רק עוד טובה קטנה—',
+      'כפיר! עבודה מטורפת על החזרת הבקבוק לליאור. רגע לפני שאתה מדפיס יציאה, יש לי רק עוד טובה קטנה—',
     );
     i18n.setLanguage('en');
     expect(i18n.t('ending.survived')).toBe('KFIR HAS SURVIVED ANOTHER SHIFT.');

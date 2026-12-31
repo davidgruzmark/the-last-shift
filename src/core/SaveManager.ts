@@ -1,4 +1,7 @@
 import type { CampaignStatus, ControlRoomLockState } from '../missions/MissionManager';
+import type { PerfumeChoice } from '../missions/MissionObjectives';
+
+export type { PerfumeChoice };
 
 export const SAVE_STORAGE_KEY = 'kfir_last_shift_save_v1';
 export const SAVE_VERSION = 1;
@@ -7,9 +10,13 @@ export const SAVE_VERSION = 1;
  * Campaign content revision (independent of SAVE_VERSION schema).
  * 1 = original campaign (Suspicious Activity opener, Perfume Heist in flow).
  * 2 = Lior's Loss opener (mission-00 rewritten), mission-05 archived.
+ * 3 = Final order: Perfume Drawer (mission-11), Security Breach, Steak,
+ *     Code Brown, Lior's Loss, The Last Shift. Pre-3 saves migrate in
+ *     MissionManager.restoreSaveState (active mission identity preserved).
  * Saves without this field predate revision tracking and count as revision 1.
  */
-export const CAMPAIGN_REVISION = 2;
+export const CAMPAIGN_REVISION = 3;
+
 
 export interface CampaignSaveData {
   version: number;
@@ -19,12 +26,17 @@ export interface CampaignSaveData {
   activeMissionId?: string;
   objectiveIndex: number;
   status: CampaignStatus;
-  money: number;
+  /** Legacy cash-bonus field (removed in Part G): accepted and ignored on load, never written. */
+  money?: number;
   completedMissions: string[];
   completedSubTargets: string[];
   rewardItemIds: string[];
   /** All collected item ids (world pickups + rewards). Optional for old saves. */
   collectedIds?: string[];
+  /** Perfume picked in the mission-11 drawer scene. Absent in old saves. */
+  perfumeChoice?: PerfumeChoice;
+  /** Kfir took the Stella Artois home for the ending couch beer. */
+  stellaTakenHome?: boolean;
   m0StoppedSuspects?: string[];
   m8NeutralizedIntruders?: string[];
   controlRoomLockState?: ControlRoomLockState;
@@ -98,7 +110,6 @@ export class SaveManager {
         return null;
       }
       if (!isValidStatus(parsed.status)) return null;
-      if (typeof parsed.money !== 'number' || !Number.isFinite(parsed.money)) return null;
       if (!Array.isArray(parsed.completedMissions) || !Array.isArray(parsed.completedSubTargets)) {
         return null;
       }
@@ -123,7 +134,6 @@ export class SaveManager {
           typeof parsed.activeMissionId === 'string' ? parsed.activeMissionId : undefined,
         objectiveIndex: parsed.objectiveIndex,
         status: parsed.status,
-        money: Math.max(0, parsed.money),
         completedMissions: parsed.completedMissions.filter((v): v is string => typeof v === 'string'),
         completedSubTargets: parsed.completedSubTargets.filter(
           (v): v is string => typeof v === 'string',
@@ -132,6 +142,12 @@ export class SaveManager {
         collectedIds: Array.isArray(parsed.collectedIds)
           ? parsed.collectedIds.filter((v): v is string => typeof v === 'string')
           : undefined,
+        stellaTakenHome: parsed.stellaTakenHome === true ? true : undefined,
+        perfumeChoice:
+          parsed.perfumeChoice === 'acqua-di-gio' ||
+          parsed.perfumeChoice === 'le-male-le-parfum'
+            ? parsed.perfumeChoice
+            : undefined,
         m0StoppedSuspects: Array.isArray(parsed.m0StoppedSuspects)
           ? parsed.m0StoppedSuspects.filter((v): v is string => typeof v === 'string')
           : [],
@@ -158,8 +174,9 @@ export class SaveManager {
   save(data: Omit<CampaignSaveData, 'version' | 'savedAt'>): void {
     if (!this.storage) return;
     try {
+      const { money: _legacyMoney, ...rest } = data;
       const payload: CampaignSaveData = {
-        ...data,
+        ...rest,
         version: SAVE_VERSION,
         savedAt: Date.now(),
       };

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createBeerModel } from '../assets/collectibles/BeerModel';
 import type { MaterialPalette } from '../assets/materials/Palette';
 
 export type TvScreenState = 'off' | 'boot' | 'game';
@@ -925,70 +926,54 @@ export class HomeEntertainment extends THREE.Group {
   }
 
   private buildBeer(): THREE.Group {
-    const beer = new THREE.Group();
+    // The couch beer is explicitly the Stella Artois Kfir took from the
+    // Floor 3 staff fridge before driving home (mission-09 objective).
+    const rig = createBeerModel('stella-artois');
+    const beer = rig.group;
     beer.name = 'home-couch-beer';
+    beer.userData.variant = 'stella-artois';
+    beer.scale.setScalar(0.42);
+    for (const sparkle of rig.sparkles) sparkle.visible = false;
 
-    const glass = new THREE.MeshStandardMaterial({
-      color: 0x24522b,
-      roughness: 0.2,
-      metalness: 0.08,
-      flatShading: true,
-    });
-    const label = new THREE.MeshStandardMaterial({
-      color: 0xf5e6b8,
-      roughness: 0.55,
-      flatShading: true,
-    });
-    const labelRed = new THREE.MeshStandardMaterial({
-      color: 0xc0392b,
-      roughness: 0.55,
-      flatShading: true,
-    });
-    const gold = new THREE.MeshStandardMaterial({
-      color: 0xd9a441,
-      roughness: 0.32,
-      metalness: 0.62,
-      flatShading: true,
-    });
-    const frost = new THREE.MeshStandardMaterial({
-      color: 0xeaf6ff,
-      roughness: 0.15,
-      metalness: 0.0,
-      transparent: true,
-      opacity: 0.24,
-      flatShading: true,
-    });
-
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.15, 10), glass);
-    body.position.y = 0.075;
-    body.castShadow = true;
-    beer.add(body);
-
-    const labelBand = new THREE.Mesh(new THREE.CylinderGeometry(0.0385, 0.0385, 0.066, 10, 1, true), label);
-    labelBand.position.y = 0.078;
-    beer.add(labelBand);
-    const labelStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.0392, 0.0392, 0.016, 10, 1, true), labelRed);
-    labelStripe.position.y = 0.078;
-    beer.add(labelStripe);
-
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.03, 0.06, 10), glass);
-    neck.position.y = 0.18;
-    beer.add(neck);
-    const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.014, 10), gold);
-    lip.position.y = 0.215;
-    beer.add(lip);
-
-    // Cold condensation beads around the bottle shoulder
-    [
-      [0.03, 0.145, 0.02],
-      [-0.026, 0.13, 0.026],
-      [0.012, 0.155, 0.033],
-      [-0.03, 0.1, -0.016],
-    ].forEach(([x, y, z]) => {
-      const drop = new THREE.Mesh(new THREE.SphereGeometry(0.007, 6, 5), frost);
-      drop.position.set(x, y, z);
-      beer.add(drop);
-    });
+    // Readable STELLA ARTOIS label plate on the bottle front.
+    let labelAdded = false;
+    if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#fef9ec';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillRect(0, 44, canvas.width, 40);
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 30px sans-serif';
+        ctx.fillText('STELLA', canvas.width / 2, 62);
+        ctx.font = 'bold 24px sans-serif';
+        ctx.fillText('ARTOIS', canvas.width / 2, 108);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const plate = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.13, 0.065),
+          new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }),
+        );
+        plate.name = 'home-couch-beer-stella-label';
+        plate.position.set(0, 0.14, 0.09);
+        beer.add(plate);
+        labelAdded = true;
+      }
+    }
+    if (!labelAdded) {
+      const plate = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.13, 0.065),
+        new THREE.MeshStandardMaterial({ color: 0xfef9ec, roughness: 0.5 }),
+      );
+      plate.name = 'home-couch-beer-stella-label';
+      plate.position.set(0, 0.14, 0.09);
+      beer.add(plate);
+    }
 
     return beer;
   }

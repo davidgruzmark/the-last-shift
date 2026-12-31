@@ -357,7 +357,7 @@ describe('Lior mission part B — thieves + Lior car in the lot', () => {
     return { intro, state, dialogue, collision };
   }
 
-  it('thieves huddle visibly by Lior car from mission start (CAM 02 / CCTV stage)', () => {
+  it('thieves stay hidden before the CCTV check, show on the CCTV feed, then reveal after it', () => {
     const { intro, state, collision } = buildIntroHarness();
     for (const obj of ['m0-talk-lior', 'm0-check-cctv']) {
       state.objectiveId = obj;
@@ -366,13 +366,24 @@ describe('Lior mission part B — thieves + Lior car in the lot', () => {
       const collider = collision.getColliders().find((c) => c.id === M0_LIOR_CAR_COLLIDER_ID);
       expect(collider?.enabled).toBe(true);
       for (const suspect of intro.getSuspects()) {
-        expect(suspect.meshGroup.visible).toBe(true);
+        // Hidden in the lot while Lior talks / before the CCTV check.
+        expect(suspect.meshGroup.visible).toBe(false);
         expect(suspect.getWorldPosition().distanceTo(M0_LIOR_CAR_POSITION)).toBeLessThan(3.6);
         expect(collision.isPositionClear(suspect.getWorldPosition(), 0.36, 1.75)).toBe(true);
-        // Visible on CAM 02 but not question-able before heading outside.
         expect(suspect.canInteract()).toBe(false);
       }
     }
+    // On the CCTV terminal feed they are visible; closing it hides them again.
+    intro.setCctvPreviewActive(true);
+    intro.update(0.016, new THREE.Vector3(0, 0, 2.5));
+    expect(intro.getSuspects().every((s) => s.meshGroup.visible)).toBe(true);
+    intro.setCctvPreviewActive(false);
+    intro.update(0.016, new THREE.Vector3(0, 0, 2.5));
+    expect(intro.getSuspects().every((s) => !s.meshGroup.visible)).toBe(true);
+    // After the CCTV check (head outside) they are revealed for confrontation.
+    state.objectiveId = 'm0-head-outside';
+    intro.update(0.016, new THREE.Vector3(0, 0, 2.5));
+    expect(intro.getSuspects().every((s) => s.meshGroup.visible)).toBe(true);
   });
 
   it('questioning during head-outside/question plays 5 lines then flees', () => {
@@ -430,7 +441,7 @@ describe('Lior mission part B — thieves + Lior car in the lot', () => {
     expect(collider?.enabled).toBe(false);
   });
 
-  it('restore during recover hides thieves; reset rewinds to the huddle', () => {
+  it('restore during recover hides thieves; reset rewinds to the hidden huddle', () => {
     const { intro, state } = buildIntroHarness();
     state.objectiveId = 'm0-recover-perfume';
     intro.restoreStoppedIds(['m0-suspect-alpha', 'm0-suspect-bravo', 'm0-suspect-charlie']);
@@ -442,6 +453,10 @@ describe('Lior mission part B — thieves + Lior car in the lot', () => {
     state.objectiveId = 'm0-talk-lior';
     intro.update(0.016, new THREE.Vector3(24, 0, 38));
     expect(intro.getPhase()).toBe('huddle');
+    // Rewound to mission start: thieves hidden again until the CCTV check.
+    expect(intro.getSuspects().every((s) => !s.meshGroup.visible && !s.isStopped())).toBe(true);
+    state.objectiveId = 'm0-head-outside';
+    intro.update(0.016, new THREE.Vector3(24, 0, 38));
     expect(intro.getSuspects().every((s) => s.meshGroup.visible && !s.isStopped())).toBe(true);
   });
 });

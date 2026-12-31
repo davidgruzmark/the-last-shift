@@ -46,8 +46,8 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     const collectibles = new CollectibleManager(bus);
     const manager = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone, collectibles);
 
-    // Complete M08 (index 3, Mission 4) -> delivers Shiran m8-complete & opens M09 finale
-    manager.startCampaign(3);
+    // Complete M08 (index 1, Mission 2) -> delivers Shiran m8-complete; M09 stays dormant
+    manager.startCampaign(1);
     expect(manager.getActiveMission()?.id).toBe('mission-08');
     dialogue.close();
     manager.notifyCameraInspected(3);
@@ -66,8 +66,8 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     expect(phone.hasMilestoneSent('m9-trigger')).toBe(false);
 
     manager.continueAfterCompletion();
-    expect(manager.getActiveMission()?.id).toBe('mission-09');
-    expect(phone.hasMilestoneSent('m9-trigger')).toBe(true);
+    expect(manager.getActiveMission()?.id).toBe('mission-07');
+    expect(phone.hasMilestoneSent('m9-trigger')).toBe(false);
     dialogue.close();
 
     // Archived M05 via F3 testing -> manager briefing is a radio scene, no phone call
@@ -167,17 +167,17 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
 
     phone.update(4.0);
     expect(phone.getMessages('friends')).toHaveLength(1);
-    expect(phone.getMessages('friends')[0].sender).toBe('David');
+    expect(phone.getMessages('friends')[0].sender).toBe('Gruz');
 
     phone.update(4.0);
     expect(phone.getMessages('friends')).toHaveLength(2);
-    expect(phone.getMessages('friends')[1].sender).toBe('Mor');
+    expect(phone.getMessages('friends')[1].sender).toBe('Balestra');
 
     // Switch to Hebrew and verify live localized friend names & messages
     i18n.setLanguage('he');
     const heFriends = phone.getMessages('friends');
-    expect(heFriends[0].sender).toBe('דוד');
-    expect(heFriends[1].sender).toBe('מור');
+    expect(heFriends[0].sender).toBe('גרוז');
+    expect(heFriends[1].sender).toBe('בלסטרה');
     i18n.setLanguage('en');
 
     // Immediate + staggered M03 Gold Rolex Daytona reaction
@@ -190,9 +190,9 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     phone.deliverFriendsMilestone('m3-daytona');
     expect(phone.getMessages('friends')).toHaveLength(5);
 
-    // Jimmy Choo Man pickup burst mentions Lior cleanly
+    // Jimmy Choo Man pickup burst is sent by Sez (Lior's group-chat name)
     phone.deliverFriendsMilestone('jimmy-choo-found');
-    expect(phone.getMessages('friends').at(-1)?.sender).toBe('Lior');
+    expect(phone.getMessages('friends').at(-1)?.sender).toBe('Sez');
     phone.update(4.0);
     expect(phone.getMessages('friends').at(-1)?.text).toContain('Jimmy Choo');
 

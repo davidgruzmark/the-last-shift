@@ -40,7 +40,6 @@ export class MissionUI {
   private missionTestPillEl!: HTMLElement;
   private missionTitleEl!: HTMLElement;
   private objectiveTextEl!: HTMLElement;
-  private moneyBadgeEl!: HTMLElement;
   private tutorialHintEl!: HTMLElement;
   private bannerEl!: HTMLElement;
   private navIndicatorEl!: HTMLElement;
@@ -49,9 +48,7 @@ export class MissionUI {
   private completionMsgEl!: HTMLElement;
   private completionRewardsEl!: HTMLElement;
   private bannerTimer = 0;
-  private moneyBumpTimer = 0;
   private objectiveTickTimer = 0;
-  private lastMoney = 0;
   private lastObjectiveText = '';
   private suppressObjectiveBanners = false;
   private lastTutorialHint: string | null = null;
@@ -129,7 +126,6 @@ export class MissionUI {
 
   dispose(): void {
     window.clearTimeout(this.bannerTimer);
-    window.clearTimeout(this.moneyBumpTimer);
     window.clearTimeout(this.objectiveTickTimer);
     for (const unsub of this.unsubscribers) unsub();
     this.unsubscribers = [];
@@ -167,7 +163,6 @@ export class MissionUI {
             <span class="mission-num-badge" id="mission-num-badge">${escapeHtml(i18n.t('mission.badge.active', { num: 1 }))}</span>
             <span class="mission-test-pill hidden" id="mission-test-pill">TEST</span>
             <span class="mission-tracker-title" id="mission-tracker-title">${escapeHtml(i18n.t('m0.title'))}</span>
-            <span class="mission-money-badge mono-ltr" id="mission-money-badge">$0</span>
           </div>
           <div class="mission-objective-line" id="mission-objective-line">Loading shift...</div>
         </div>
@@ -204,7 +199,6 @@ export class MissionUI {
     this.missionTestPillEl = this.container.querySelector('#mission-test-pill')!;
     this.missionTitleEl = this.container.querySelector('#mission-tracker-title')!;
     this.objectiveTextEl = this.container.querySelector('#mission-objective-line')!;
-    this.moneyBadgeEl = this.container.querySelector('#mission-money-badge')!;
     this.tutorialHintEl = this.container.querySelector('#mission-tutorial-hint')!;
     this.bannerEl = this.container.querySelector('#mission-banner')!;
     this.navIndicatorEl = this.container.querySelector('#mission-nav-indicator')!;
@@ -231,17 +225,6 @@ export class MissionUI {
         this.missionTestPillEl.textContent = i18n.t('mission.badge.test');
         this.missionTestPillEl.classList.toggle('hidden', !snap.testingMode);
         this.missionTitleEl.textContent = snap.title;
-        this.moneyBadgeEl.textContent = `$${snap.money}`;
-        if (snap.money > this.lastMoney) {
-          this.moneyBadgeEl.classList.remove('pay-bump');
-          void this.moneyBadgeEl.offsetWidth;
-          this.moneyBadgeEl.classList.add('pay-bump');
-          window.clearTimeout(this.moneyBumpTimer);
-          this.moneyBumpTimer = window.setTimeout(() => {
-            this.moneyBadgeEl.classList.remove('pay-bump');
-          }, 420);
-        }
-        this.lastMoney = snap.money;
         const suffix = snap.progressText ? ` (${snap.progressText})` : '';
         this.setObjectiveText(`${snap.objectiveTitle}${suffix}`);
       }),
@@ -271,9 +254,7 @@ export class MissionUI {
             i18n.t('mission.modal.tag');
           this.completionTitleEl.textContent = payload.title;
           this.completionMsgEl.textContent = payload.message;
-          const rewards: string[] = [
-            `<div class="clearance-reward-row"><span class="clearance-reward-label">${escapeHtml(i18n.t('mission.modal.payLabel'))}</span><span class="reward-pill mono-ltr">+$${payload.moneyReward}</span></div>`,
-          ];
+          const rewards: string[] = [];
           if (payload.itemReward) {
             rewards.push(
               `<div class="clearance-reward-row"><span class="clearance-reward-label">${escapeHtml(i18n.t('mission.modal.itemLabel'))}</span><span class="reward-pill reward-item">${escapeHtml(payload.itemReward)}</span></div>`,
