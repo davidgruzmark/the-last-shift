@@ -98,6 +98,7 @@ export class ControlRoomStaffingSystem {
   private readonly dialogue: DialogueManager;
   private readonly shiftDurationSec: number;
 
+  private paused = false;
   private activeGuardIdx = 0;
   private reliefGuardIdx = 1;
   private phase: StaffingPhase = 'staffed';
@@ -133,6 +134,18 @@ export class ControlRoomStaffingSystem {
     }
   }
 
+  /**
+   * Freezes the rotation clock (mission-07 hungry talk: Omer stays put
+   * while Kfir comes to find him). Guard paths still finish via NPC update.
+   */
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+  }
+
+  isPaused(): boolean {
+    return this.paused;
+  }
+
   getPhase(): StaffingPhase {
     return this.phase;
   }
@@ -155,6 +168,7 @@ export class ControlRoomStaffingSystem {
   }
 
   update(dt: number): void {
+    if (this.paused) return;
     if (this.guards.length < 2) return;
     if (this.dialogue.isActive()) return;
 

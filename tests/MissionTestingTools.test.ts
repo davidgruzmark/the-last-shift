@@ -300,7 +300,7 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
       expect(clear, `Expected spawn for ${entry.id} to be unobstructed`).toBe(true);
     }
 
-    // M07 launch spawn (Control Room East exit) sits outside the 4.5m m7-return-control trigger radius
+    // M07 launch spawn (Control Room East exit) is a short walk from hungry Omer
     const m7Entry = MISSION_TEST_CATALOG.find((e) => e.id === 'mission-07')!;
     const distToControl = Math.hypot(
       m7Entry.spawn!.position.x - WORLD_ANCHORS.controlRoom.spawn.position.x,

@@ -18,6 +18,7 @@ import {
 import { FLOOR2_Y, buildShowroomFloor2 } from '../src/world/ShowroomFloor2Builder';
 import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 import { WorldManager } from '../src/world/WorldManager';
+import { EMPLOYEE_NPCS } from '../src/config/worldInteractions';
 
 describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Easter Egg', () => {
   afterEach(() => {
@@ -110,16 +111,18 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     expect(doors[1].position.x).toBe(doors[0].position.x);
   });
 
-  it('includes Restaurant cashier, American soft-serve ice cream machine, schnitzel & fries, and fuller Floor 2 displays without blocking critical anchors', () => {
+  it('includes Restaurant saleswoman Noa, American soft-serve ice cream machine, schnitzel & fries, and fuller Floor 2 displays without blocking critical anchors', () => {
     const assets = new AssetManager();
     const collision = new CollisionManager();
     const world = new WorldManager(assets, collision, []);
     const floor2 = world.root.getObjectByName('ShowroomFloor2')!;
 
-    // Restaurant upgrades
-    const cashier = floor2.getObjectByName('f2-rest-cashier');
-    expect(cashier).toBeDefined();
-    expect(cashier!.position.z).toBeLessThan(-12.7); // Behind counter, facing south
+    // Restaurant saleswoman Noa is an interactive pinned NPC behind the
+    // counter (no static cashier rig duplicating her in the builder).
+    expect(floor2.getObjectByName('f2-rest-cashier')).toBeUndefined();
+    const noa = EMPLOYEE_NPCS.find((n) => n.id === 'employee-noa')!;
+    expect(noa.position.z).toBeLessThan(-12.7); // Behind counter, facing south
+    expect(noa.pinned).toBe(true);
 
     expect(floor2.getObjectByName('f2-rest-ice-cream-machine')).toBeDefined();
     expect(floor2.getObjectByName('f2-food-schnitzel-fries')).toBeDefined();
@@ -319,7 +322,7 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     const world = new WorldManager(assets, collision, []);
     const standalone = buildShowroomFloor2(world.palette, new CollisionManager());
     expect(standalone.getObjectByName('Floor2Restrooms')).toBeDefined();
-    expect(standalone.getObjectByName('f2-rest-cashier')).toBeDefined();
+    expect(standalone.getObjectByName('f2-rest-cashier')).toBeUndefined(); // Noa is an NPC, not a static rig
     expect(standalone.getObjectByName('f2-rest-ice-cream-machine')).toBeDefined();
   });
 

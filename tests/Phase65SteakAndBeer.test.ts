@@ -254,39 +254,31 @@ describe('Phase 6.5: M07 Steak Emergency (Steak Master) & Beer Collection', () =
     ]);
     mm.startCampaign(2); // mission-07
     expect(mm.getActiveMission()?.id).toBe('mission-07');
-    expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
+    expect(mm.getActiveObjective()?.id).toBe('m7-hungry-omer');
 
     const steak = new SteakMiniGame(interactions, mm, bus, collision, collectibles);
     expect(steak.canInteract()).toBe(false);
-    // Station cannot skip objective 1 before returning to Control Room & finding stolen Wolt order
+    // Station cannot skip the Wolt bridge intro
     mm.notifyInteract('m7-steak-complete');
-    expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
+    expect(mm.getActiveObjective()?.id).toBe('m7-hungry-omer');
 
-    // Return to Control Room -> Avi sends Kfir to break room
-    mm.update(0.016, WORLD_ANCHORS.controlRoom.spawn.position.clone(), {
-      committedFloor: 1,
-      onTransition: false,
-      lastGroundedPos: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
-      lastGroundedFloor: 1,
-      supportingSurfaceId: 'f1-floor',
-    });
+    // Hungry Omer -> radio the Giant -> phone order -> courier missing portion
+    mm.notifyNpcTalked('guard-omer');
+    mm.notifyInteract('m7-radio-giant');
     while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getActiveObjective()?.id).toBe('m7-check-wolt');
-
-    // Check Wolt order in Staff Break Room -> decide to head upstairs to Floor 2 Restaurant
-    mm.notifyInteract('m7-wolt-bag');
+    mm.notifyInteract('m7-order-wolt');
+    while (dialogue.isActive()) {
+      const line = dialogue.getCurrentLine();
+      if (line?.choices?.length) dialogue.choose(line.choices[0].id);
+      else dialogue.advance();
+    }
+    expect(mm.getActiveObjective()?.id).toBe('m7-meet-courier');
+    mm.notifyInteract('m7-courier-bag');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getActiveObjective()?.id).toBe('m7-reach-kitchen');
 
-    // Reach Floor 2 Kitchen objective -> discovers smoke & advances to m7-cook-steak
-    mm.update(0.016, WORLD_ANCHORS.restaurant.steakStation.position.clone(), {
-      committedFloor: 2,
-      onTransition: false,
-      lastGroundedPos: WORLD_ANCHORS.restaurant.steakStation.position.clone(),
-      lastGroundedFloor: 2,
-      supportingSurfaceId: 'f2-slab-east-n',
-    });
-    while (dialogue.isActive()) dialogue.advance();
+    // Saleswoman Noa at the counter tells Kfir about the kitchen emergency
+    mm.notifyNpcTalked('employee-noa');
     expect(mm.getActiveObjective()?.id).toBe('m7-cook-steak');
     expect(steak.canInteract()).toBe(true);
 

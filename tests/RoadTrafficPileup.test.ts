@@ -21,11 +21,11 @@ function createSeededRandom(seed: number): () => number {
 
 describe('RoadTrafficSystem pile-up and deadlock stress test', () => {
   it('times out traffic blocked by a player instead of accumulating a stopped queue', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
     const randSpy = vi.spyOn(Math, 'random').mockImplementation(createSeededRandom(314159));
     try {
-      const assets = new AssetManager();
-      const collision = new CollisionManager();
-      const world = new WorldManager(assets, collision, []);
       const traffic = new RoadTrafficSystem(world.palette, collision);
       const blockingPlayer = new THREE.Vector3(26, 0, BOULEVARD_EASTBOUND_Z);
       const dt = 1 / 30;
@@ -92,11 +92,11 @@ describe('RoadTrafficSystem pile-up and deadlock stress test', () => {
     const steps = totalSeconds * 30;
 
     for (const seed of [1, 2, 3, 4, 5, 7, 13, 42, 99, 256, 777]) {
+      const assets = new AssetManager();
+      const collision = new CollisionManager();
+      const world = new WorldManager(assets, collision, []);
       const randSpy = vi.spyOn(Math, 'random').mockImplementation(createSeededRandom(seed));
       try {
-        const assets = new AssetManager();
-        const collision = new CollisionManager();
-        const world = new WorldManager(assets, collision, []);
         const traffic = new RoadTrafficSystem(world.palette, collision);
 
         const prevPos = new Map<string, { x: number; z: number }>();

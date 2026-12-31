@@ -15,6 +15,7 @@ import { InteractionManager } from '../src/interaction/InteractionManager';
 import { SteakMiniGame } from '../src/minigames/SteakMiniGame';
 import { CAMPAIGN_MISSIONS } from '../src/missions/MissionDefinitions';
 import { MissionManager } from '../src/missions/MissionManager';
+import { WoltBridgeSystem } from '../src/missions/WoltBridgeSystem';
 import { DialogueManager } from '../src/npcs/DialogueManager';
 import { NPCInteraction } from '../src/npcs/NPCInteraction';
 import { PlayerAnimation } from '../src/player/PlayerAnimation';
@@ -27,7 +28,6 @@ import {
   RESTROOM_CLEANER_POS,
   setupRestroomInteractions,
 } from '../src/world/RestroomBuilder';
-import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 import { WorldManager } from '../src/world/WorldManager';
 
 describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
@@ -206,133 +206,72 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
     });
   });
 
-  describe('2. Wolt Lunch Discovery Cutscene at Floor 3 Staff Corridor Table', () => {
-    it('executes Wolt lunch discovery cutscene at Floor 3 staff corridor table anchor and finishes cleanly', () => {
-      let cutsceneDone = false;
-
-      // Start cutscene at Floor 3 staff corridor table
-      cinematic.startLunchDiscoveryCutscene(
-        {
-          position: WORLD_ANCHORS.floor3.woltOrder.position,
-          facingYaw: 0,
-        },
-        () => {
-          cutsceneDone = true;
-        },
-      );
-
-      expect(cinematic.isCutsceneActive()).toBe(true);
-      expect(cinematic.getCutscenePhase()).toBe('arrive');
-
-      // Arrive phase
-      cinematic.update(1.6);
-      expect(cinematic.getCutscenePhase()).toBe('bag_closeup');
-
-      // Bag closeup phase
-      cinematic.update(1.9);
-      expect(cinematic.getCutscenePhase()).toBe('reaction');
-      expect(dialogue.isActive()).toBe(true);
-      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.1');
-
-      // Advance lines
-      cinematic.skipOrAdvance();
-      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.2');
-
-      cinematic.skipOrAdvance();
-      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.3');
-
-      cinematic.skipOrAdvance();
-      expect(dialogue.isActive()).toBe(false);
-
-      cinematic.update(0.5);
-      expect(cinematic.isCutsceneActive()).toBe(false);
-      expect(cutsceneDone).toBe(true);
-    });
-
-    it('defaults startLunchDiscoveryCutscene to WORLD_ANCHORS.floor3.woltOrder when anchor is omitted', () => {
-      cinematic.startLunchDiscoveryCutscene();
-      expect(cinematic.isCutsceneActive()).toBe(true);
-
-      // Verify position was initialized around floor3 wolt order table (x ~ 39.5, z ~ 19.1)
-      expect(playerController.position.x).toBeCloseTo(WORLD_ANCHORS.floor3.woltOrder.position.x + 0.9, 1);
-      expect(playerController.position.z).toBeCloseTo(WORLD_ANCHORS.floor3.woltOrder.position.z + 2.0, 1);
-
-      cinematic.stopAll();
-      expect(cinematic.isCutsceneActive()).toBe(false);
-    });
-
-    it('triggers Wolt cutscene right from the moment Kfir chooses to go on lunch break in M07 (completing m7-return-control), plays discovery sequence, and advances to steak objective', () => {
-      let cutsceneStarted = false;
+  describe('2. Wolt Bridge: Hungry Omer -> Giant Radio -> Order -> Courier', () => {
+    it('plays the full Wolt bridge in M07 and advances to the restaurant objective', () => {
       const world = new WorldManager(new AssetManager(), collision, []);
       const worldHandles = world.populateInteractions(interactions, dialogue, bus);
+      mm.registerNpcs(worldHandles.npcs);
+      const wolt = new WoltBridgeSystem({
+        palette: world.palette,
+        interactions,
+        missions: mm,
+        dialogue,
+      });
       const serviceDoor = worldHandles.doors.find((door) => door.id === 'f3-service-door')!;
-      bus.on('mission:scriptEvent', ({ eventId }) => {
-        if (eventId === 'm7_wolt_bag_cutscene') {
-          cutsceneStarted = true;
-          cinematic.startLunchDiscoveryCutscene(
-            {
-              position: WORLD_ANCHORS.floor3.woltOrder.position,
-              facingYaw: 0,
-            },
-            () => {
-              mm.completeCurrentObjective();
-            },
-          );
-        }
-      });
 
-      mm.startCampaign(2); // mission-07
+      mm.startCampaign(2); // mission-07, right after the Security Breach
       expect(mm.getActiveMission()?.id).toBe('mission-07');
-      expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
+      expect(mm.getActiveObjective()?.id).toBe('m7-hungry-omer');
 
-      // Kfir reaches Control Room to start his lunch break
-      mm.update(0.016, WORLD_ANCHORS.controlRoom.spawn.position, {
-        committedFloor: 1,
-        onTransition: false,
-        lastGroundedPos: WORLD_ANCHORS.controlRoom.spawn.position,
-        lastGroundedFloor: 1,
-        supportingSurfaceId: null,
-      });
+      // Hungry Omer talk (real NPC dialogue)
+      const omer = worldHandles.npcs.find((n) => n.id === 'guard-omer')!;
+      omer.onInteract();
+      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.hungry.1');
+      while (dialogue.isActive()) dialogue.advance();
+      expect(mm.getActiveObjective()?.id).toBe('m7-radio-giant');
 
-      // Dialogue with Avi plays (Avi says take break upstairs, Kfir says heading upstairs)
-      expect(dialogue.isActive()).toBe(true);
-      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.ctrlDone.1');
-      dialogue.advance();
-      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.ctrlDone.2');
-      dialogue.advance();
+      // Radio the Giant: whole scene on the walkie-talkie channel
+      mm.notifyInteract('m7-radio-giant');
+      expect(dialogue.hasRadioLines()).toBe(true);
+      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.radioGiant.1');
+      while (dialogue.isActive()) dialogue.advance();
+      expect(mm.getActiveObjective()?.id).toBe('m7-order-wolt');
 
-      // Right when dialogue ends and Kfir chooses to go on lunch break:
-      // The Wolt discovery cutscene triggers immediately!
-      expect(cutsceneStarted).toBe(true);
-      expect(cinematic.isCutsceneActive()).toBe(true);
-      expect(cinematic.getCutscenePhase()).toBe('arrive');
+      // Phone ordering with a choice
+      mm.notifyInteract('m7-order-wolt');
+      while (dialogue.isActive()) {
+        const line = dialogue.getCurrentLine();
+        if (line?.choices?.length) dialogue.choose('garlic-sauce');
+        else dialogue.advance();
+      }
+      expect(mm.getWoltOrderChoice()).toBe('garlic-sauce');
+      expect(mm.getActiveObjective()?.id).toBe('m7-meet-courier');
 
-      // Step through cutscene: arrive -> bag_closeup -> reaction dialogue
-      cinematic.update(1.6);
-      expect(cinematic.getCutscenePhase()).toBe('bag_closeup');
+      // Courier rides in to the main entrance and waits with the bag
+      const entrancePos = new THREE.Vector3(21, 0, 24.5);
+      let guard = 0;
+      while (wolt.getCourierState() !== 'waiting' && guard++ < 200) {
+        wolt.update(0.25, entrancePos, 0);
+      }
+      expect(wolt.getCourierState()).toBe('waiting');
+      expect(wolt.getCourierPosition().z).toBeCloseTo(27.6, 1);
 
-      cinematic.update(1.9);
-      expect(cinematic.getCutscenePhase()).toBe('reaction');
-      expect(dialogue.isActive()).toBe(true);
-      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.1');
-
-      // Advance dialogue lines
-      cinematic.skipOrAdvance();
-      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.2');
-      cinematic.skipOrAdvance();
-      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.3');
-      cinematic.skipOrAdvance();
-
-      // Cutscene completes
-      cinematic.update(0.5);
-      expect(cinematic.isCutsceneActive()).toBe(false);
-
-      // Objective has automatically advanced to cooking the steak in the restaurant!
+      mm.notifyInteract('m7-courier-bag');
+      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.courier.1');
+      while (dialogue.isActive()) dialogue.advance();
       expect(mm.getActiveObjective()?.id).toBe('m7-reach-kitchen');
 
-      // The lunch transition starts inside the corridor, but exiting never depends on keycard ownership.
+      // Courier leaves; saleswoman Noa (not the manager) is next
+      wolt.update(0.1, entrancePos, 0);
+      expect(['departing', 'hidden']).toContain(wolt.getCourierState());
+      const noa = worldHandles.npcs.find((n) => n.id === 'employee-noa')!;
+      noa.onInteract();
+      expect(dialogue.getCurrentLine()?.speakerKey).toBe('speaker.NOA (RESTAURANT)');
+      while (dialogue.isActive()) dialogue.advance();
+      expect(mm.getActiveObjective()?.id).toBe('m7-cook-steak');
+
+      // Staff corridor exit still never depends on keycard ownership
       expect(worldHandles.collectibles.hasCollected('keycard-spare')).toBe(false);
-      expect(playerController.position.x).toBeLessThan(45.15);
       serviceDoor.update(1 / 60, playerController.position);
       expect(serviceDoor.getPromptText().toLowerCase()).not.toContain('keycard');
       serviceDoor.onInteract();
@@ -353,30 +292,33 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
       // Campaign at M01 -> gated
       mm.startCampaign(0);
       expect(steakGame.canInteract()).toBe(false);
+      while (dialogue.isActive()) dialogue.advance();
 
       // Advance to M07 using fresh MissionManager
       const mmM07 = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
       const steakGameM07 = new SteakMiniGame(interactions, mmM07, bus, collision);
       mmM07.startCampaign(2); // mission-07
       expect(mmM07.getActiveMission()?.id).toBe('mission-07');
-      expect(mmM07.getActiveObjective()?.id).toBe('m7-return-control');
+      expect(mmM07.getActiveObjective()?.id).toBe('m7-hungry-omer');
       expect(steakGameM07.canInteract()).toBe(false);
 
-      // Advance to m7-reach-kitchen
-      mmM07.notifyInteract('m7-wolt-bag');
+      // Advance through the Wolt bridge to m7-reach-kitchen
+      mmM07.notifyNpcTalked('guard-omer');
+      mmM07.notifyInteract('m7-radio-giant');
+      while (dialogue.isActive()) dialogue.advance();
+      mmM07.notifyInteract('m7-order-wolt');
+      while (dialogue.isActive()) {
+        const line = dialogue.getCurrentLine();
+        if (line?.choices?.length) dialogue.choose(line.choices[0].id);
+        else dialogue.advance();
+      }
+      mmM07.notifyInteract('m7-courier-bag');
       while (dialogue.isActive()) dialogue.advance();
       expect(mmM07.getActiveObjective()?.id).toBe('m7-reach-kitchen');
       expect(steakGameM07.canInteract()).toBe(false);
 
-      // Advance to m7-cook-steak -> now unlocked!
-      mmM07.update(0.016, WORLD_ANCHORS.restaurant.steakStation.position, {
-        committedFloor: 2,
-        onTransition: false,
-        lastGroundedPos: WORLD_ANCHORS.restaurant.steakStation.position,
-        lastGroundedFloor: 2,
-        supportingSurfaceId: null,
-      });
-      while (dialogue.isActive()) dialogue.advance();
+      // Saleswoman talk -> m7-cook-steak, now unlocked!
+      mmM07.notifyNpcTalked('employee-noa');
       expect(mmM07.getActiveObjective()?.id).toBe('m7-cook-steak');
       expect(steakGameM07.canInteract()).toBe(true);
     });

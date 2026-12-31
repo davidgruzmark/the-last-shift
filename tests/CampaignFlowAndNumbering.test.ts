@@ -421,7 +421,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     expect(reportLines[reportLines.length - 1]?.textKey).toBe('m5.report.3');
   });
 
-  it('integrates Mission 3 3D Wolt prop, InteractionManager LOS, guard dialogue, and skillet smoke gating in WorldManager', () => {
+  it('integrates Mission 3 Wolt bridge, guard dialogue, and skillet smoke gating in WorldManager', () => {
     const assets = new AssetManager();
     const collision = new CollisionManager();
     const bus = new EventBus<GameEvents>();
@@ -442,108 +442,99 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
       2,
     );
 
-    // Start Mission 3 (mission-07): begins as LUNCH BREAK at m7-return-control with smoke OFF
+    // Start Mission 3 (mission-07): begins as LUNCH BREAK with hungry Omer, smoke OFF
     mm.startCampaign(2);
     props.update(0.016, WORLD_ANCHORS.controlRoom.eastDoorExit.position.clone());
     steak.update(0.016);
+    expect(mm.getActiveObjective()?.id).toBe('m7-hungry-omer');
     expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
     expect(steak.visuals.burnerMat.emissiveIntensity).toBeCloseTo(0.45, 2);
 
-    // Guard Avi and Guard Omer get contextual lunch break lines
+    // Guard Avi gets contextual lunch lines; Omer carries the hungry talk
     const avi = handles.npcs.find((n) => n.id === 'guard-avi')!;
     const omer = handles.npcs.find((n) => n.id === 'guard-omer')!;
     avi.onInteract();
     expect(dialogue.getCurrentLine()?.textKey).toBe('m7.npc.avi.1');
     dialogue.close();
     omer.onInteract();
-    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.npc.omer.1');
-    dialogue.close();
+    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.hungry.1');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m7-radio-giant');
 
-    // 3D Wolt bag prop is visible on the Floor 3 staff corridor break table and reachable without LOS wall blocking
+    // No stolen Wolt bag prop waits on the Floor 3 staff table anymore
     const tableFrontPos = new THREE.Vector3(39.5, 11.4, 19.9);
     interactions.update(0.016, tableFrontPos, -Math.PI);
-    expect(interactions.getActiveTarget()?.id).toBe('m7-wolt-bag');
+    expect(interactions.getActiveTarget()?.id).not.toBe('m7-wolt-bag');
 
-    // Early interaction directly at Wolt bag skips past m7-return-control cleanly to Restaurant walk
-    expect(interactions.interact()).toBe(true);
-    expect(dialogue.isActive()).toBe(true);
-    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.1');
+    // Radio the Giant, order on the phone, meet the courier
+    mm.notifyInteract('m7-radio-giant');
+    expect(dialogue.getCurrentLine()?.channel).toBe('radio');
+    while (dialogue.isActive()) dialogue.advance();
+    mm.notifyInteract('m7-order-wolt');
+    while (dialogue.isActive()) {
+      const line = dialogue.getCurrentLine();
+      if (line?.choices?.length) dialogue.choose(line.choices[0].id);
+      else dialogue.advance();
+    }
+    mm.notifyInteract('m7-courier-bag');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getActiveObjective()?.id).toBe('m7-reach-kitchen');
     expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
 
-    // Skillet smoke & emergency glow activate once heading up to Restaurant (m7-reach-kitchen / m7-cook-steak)
+    // Skillet smoke & emergency glow activate once heading to the Restaurant
     props.update(0.016, tableFrontPos);
     steak.update(0.016);
     expect(steak.visuals.burnerMat.emissiveIntensity).toBeCloseTo(1.1, 2);
 
-    // After checking the Wolt bag, no repeat [E] interaction triggers while it remains passively visible
-    interactions.update(0.25, tableFrontPos, -Math.PI);
-    expect(interactions.getActiveTarget()?.id).not.toBe('m7-wolt-bag');
+    // Saleswoman Noa is a real NPC behind the restaurant counter
+    const noa = handles.npcs.find((n) => n.id === 'employee-noa')!;
+    expect(noa.getWorldPosition().z).toBeLessThan(-12.7);
+    noa.onInteract();
+    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.saleswoman.1');
+    expect(dialogue.getCurrentLine()?.speakerKey).toBe('speaker.NOA (RESTAURANT)');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m7-cook-steak');
   });
 
-  it('advances reach_location completion dialogues line-by-line across continuous frames without resetting to index 0', () => {
+  it('advances Wolt bridge dialogues line-by-line across continuous frames without resetting to index 0', () => {
     const bus = new EventBus<GameEvents>();
     const dialogue = new DialogueManager(bus);
     const phone = new PhoneManager(bus, true);
     const mm = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
 
     mm.startCampaign(2);
-    const ctrlPos = WORLD_ANCHORS.controlRoom.spawn.position.clone();
-    mm.update(0.016, ctrlPos, {
-      committedFloor: 1,
-      onTransition: false,
-      lastGroundedPos: ctrlPos,
-      lastGroundedFloor: 1,
-      supportingSurfaceId: 'f1-floor',
-    });
-
+    mm.notifyNpcTalked('guard-omer');
+    mm.notifyInteract('m7-radio-giant');
     expect(dialogue.isActive()).toBe(true);
-    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.ctrlDone.1');
+    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.radioGiant.1');
     dialogue.advance();
 
-    // Simulate 15 animation frames while remaining inside m7-return-control radius
+    // Simulate 15 animation frames mid-scene: index must not reset
     for (let i = 0; i < 15; i++) {
-      mm.update(0.016, ctrlPos);
+      mm.update(0.016, WORLD_ANCHORS.controlRoom.spawn.position.clone());
     }
     expect(dialogue.isActive()).toBe(true);
     expect(dialogue.getState().index).toBe(1);
-    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.ctrlDone.2');
-    dialogue.advance();
-    expect(dialogue.isActive()).toBe(false);
-    expect(mm.getActiveObjective()?.id).toBe('m7-check-wolt');
+    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.radioGiant.2');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m7-order-wolt');
 
-    mm.notifyInteract('m7-wolt-bag');
+    mm.notifyInteract('m7-order-wolt');
+    while (dialogue.isActive()) {
+      const line = dialogue.getCurrentLine();
+      if (line?.choices?.length) dialogue.choose(line.choices[0].id);
+      else dialogue.advance();
+    }
+    mm.notifyInteract('m7-courier-bag');
+    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.courier.1');
+    dialogue.advance();
+    dialogue.advance();
+    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.courier.3');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getActiveObjective()?.id).toBe('m7-reach-kitchen');
     expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
 
-    const kitchenPos = WORLD_ANCHORS.restaurant.steakStation.position.clone();
-    const kitchenFloor = {
-      committedFloor: 2 as const,
-      onTransition: false,
-      lastGroundedPos: kitchenPos,
-      lastGroundedFloor: 2 as const,
-      supportingSurfaceId: 'f2-slab-east-n',
-    };
-    mm.update(0.016, kitchenPos, kitchenFloor);
-    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.discover.1');
-    dialogue.advance();
-    for (let i = 0; i < 15; i++) {
-      mm.update(0.016, kitchenPos, kitchenFloor);
-    }
-    expect(dialogue.getState().index).toBe(1);
-    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.discover.2');
-    expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
-    dialogue.advance();
-    for (let i = 0; i < 15; i++) {
-      mm.update(0.016, kitchenPos, kitchenFloor);
-    }
-    expect(dialogue.getState().index).toBe(2);
-    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.discover.3');
-    dialogue.advance();
-
-    expect(dialogue.isActive()).toBe(false);
+    mm.notifyNpcTalked('employee-noa');
     expect(mm.getActiveObjective()?.id).toBe('m7-cook-steak');
     expect(mm.getSnapshot().title).toBe('STEAK EMERGENCY');
     expect(mm.getSnapshot().campaignOrdinal).toBe(3);
@@ -551,7 +542,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     // Mid-mission QA launch starts directly at objective index without popping incoming call overlay
     const phoneQa = new PhoneManager(bus, false);
     const mmQa = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phoneQa);
-    mmQa.startCampaign(2, 3);
+    mmQa.startCampaign(2, 5);
     expect(mmQa.getActiveMission()?.id).toBe('mission-07');
     expect(mmQa.getActiveObjective()?.id).toBe('m7-cook-steak');
     expect(phoneQa.getActiveCall()).toBeNull();

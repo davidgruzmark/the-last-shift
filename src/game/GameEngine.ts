@@ -51,6 +51,8 @@ import { ObjectiveMarker } from '../missions/ObjectiveMarker';
 import { LiorCctvReplay } from '../missions/LiorCctvReplay';
 import { ParkingLotIntroSystem } from '../missions/ParkingLotIntroSystem';
 import { PolicePickupSystem } from '../missions/PolicePickupSystem';
+import { WoltBridgeSystem } from '../missions/WoltBridgeSystem';
+import { HeldPropController, resolveHeldProp } from '../player/HeldPropController';
 import { ControlRoomStaffingSystem } from '../npcs/ControlRoomStaffingSystem';
 import { CustomerAISystem } from '../npcs/CustomerAI';
 import { FootballMiniGame, FOOTBALL_PITCH_BOUNDS } from '../minigames/FootballMiniGame';
@@ -189,6 +191,8 @@ export class GameEngine {
   /** Seconds the CCTV terminal has been open (ticks the shift-clock stamp). */
   private cctvClockElapsedSec = 0;
   private readonly policePickupSystem: PolicePickupSystem;
+  private readonly woltBridge: WoltBridgeSystem;
+  private readonly heldProps: HeldPropController;
   private readonly liorNpc: NPCInteraction | null;
   private liorPinned = false;
   private readonly objectiveMarker = new ObjectiveMarker();
@@ -480,6 +484,13 @@ export class GameEngine {
         this.missionProps.getDynamicStatusText(key),
     );
     this.missionManager.setOnStatePersist(() => this.persistCampaignState());
+    this.woltBridge = new WoltBridgeSystem({
+      palette: this.worldManager.palette,
+      interactions: this.interactions,
+      missions: this.missionManager,
+      dialogue: this.dialogue,
+    });
+    this.scene.add(this.woltBridge.group);
     this.scene.add(this.missionProps.group);
     this.scene.add(this.breachSystem.group);
     this.scene.add(this.parkingIntroSystem.group);
@@ -528,6 +539,7 @@ export class GameEngine {
     );
     this.playerController = new PlayerController(spawn, this.collision, this.eventBus);
     this.playerAnimation = new PlayerAnimation(this.kfirRig);
+    this.heldProps = new HeldPropController(this.kfirRig);
 
     // Phase 5: Drivable vehicle system (spawn Kfir's personal car in IKEA Parking Lot)
     this.vehicleManager = new VehicleManager(
@@ -1159,19 +1171,6 @@ export class GameEngine {
       this.missionProps.handleScriptEvent(eventId);
       this.parkingIntroSystem.handleScriptEvent(eventId);
       this.policePickupSystem.handleScriptEvent(eventId);
-      if (eventId === 'm7_wolt_bag_cutscene') {
-        this.cinematicController.startLunchDiscoveryCutscene(
-          {
-            position: WORLD_ANCHORS.floor3.woltOrder.position,
-            facingYaw: 0,
-          },
-          () => {
-            if (this.missionManager.getActiveObjective()?.id === 'm7-check-wolt') {
-              this.missionManager.completeCurrentObjective();
-            }
-          },
-        );
-      }
       if (eventId === 'm9_start_ending') {
         if (!this.sessionActive) return;
         this.cinematicController.triggerFadeFromBlack(0.45, 0.1);
@@ -1236,16 +1235,8 @@ export class GameEngine {
         }
       }
       if (active && !this.onboardingUI.isOpen()) {
-        const upper = speaker.toUpperCase();
-        const isRadio =
-          channel === 'radio' ||
-          upper.includes('SHIFT') ||
-          upper.includes('AVI') ||
-          upper.includes('OMER') ||
-          upper.includes('מנהל') ||
-          upper.includes('אבי') ||
-          upper.includes('עומר');
-        sfx.playDialogueBlip(isRadio);
+        void speaker;
+        sfx.playDialogueBlip(channel === 'radio');
       }
     });
 
@@ -2035,7 +2026,17 @@ export class GameEngine {
         this.vehicleManager.getActiveVehicle()?.position ?? this.playerController.position,
         this.worldManager.dayNight.getNightFactor(),
       );
+      // Omer stays put while Kfir comes to talk lunch (mission-07 opener).
+      this.staffingSystem.setPaused(
+        this.missionManager.getActiveMission()?.id === 'mission-07' &&
+          this.missionManager.getActiveObjective()?.id === 'm7-hungry-omer',
+      );
       this.staffingSystem.update(worldDt);
+      this.woltBridge.update(
+        worldDt,
+        this.playerController.position,
+        this.thirdPersonCamera.getYaw(),
+      );
       this.worldManager.update(worldDt);
       this.footballMiniGame.update(
         worldDt,
@@ -2511,6 +2512,9 @@ export class GameEngine {
         this.weaponController.getRecoil(),
         dt,
       );
+      this.syncHeldProp(dt);
+    } else {
+      this.heldProps.update(dt, 'none');
     }
 
     const focusPos = activeCar ? activeCar.position : this.playerController.position;
@@ -2535,6 +2539,31 @@ export class GameEngine {
     this.evaluateAchievements();
   }
 
+  /**
+   * Kfir's held prop for this frame: walkie-talkie during any radio
+   * dialogue scene (manager, Giant, ...), phone while ordering Wolt,
+   * Wolt bag from the courier handover until he reaches the saleswoman.
+   */
+  private syncHeldProp(dt: number): void {
+    const missionId = this.missionManager.getActiveMission()?.id;
+    const objectiveId = this.missionManager.getActiveObjective()?.id;
+    const dialogueActive = this.dialogue.isActive();
+    const currentLine = this.dialogue.getCurrentLine();
+    const speaking =
+      dialogueActive &&
+      (currentLine?.speakerKey === 'speaker.KFIR' || isKfirSpeaker(currentLine?.speaker ?? ''));
+    const prop = resolveHeldProp({
+      radio: dialogueActive && this.dialogue.hasRadioLines(),
+      phone: dialogueActive && missionId === 'mission-07' && objectiveId === 'm7-order-wolt',
+      bag:
+        missionId === 'mission-07' &&
+        ((objectiveId === 'm7-meet-courier' && this.woltBridge.isBagTaken()) ||
+          objectiveId === 'm7-reach-kitchen'),
+      gunDrawn: this.weaponController.isDrawn(),
+    });
+    this.heldProps.update(dt, prop, speaking);
+  }
+
   private capturePreTestWorldSnapshotIfNeeded(): void {
     if (this.preTestWorldSnapshot) return;
     this.preTestWorldSnapshot = {
@@ -2554,6 +2583,8 @@ export class GameEngine {
   }
 
   private resetWorldForMissionTransition(spawnPos: THREE.Vector3, spawnYaw: number): void {
+    this.missionManager.cancelWoltScenes();
+    this.woltBridge.reset();
     this.cinematicController.stopAll();
     this.dialogue.close();
     this.computer.close();
@@ -2684,6 +2715,8 @@ export class GameEngine {
     const fallbackPos = snap?.playerPosition ?? WORLD_ANCHORS.controlRoom.spawn.position;
     const fallbackYaw = snap?.playerFacingYaw ?? WORLD_ANCHORS.controlRoom.spawn.facingYaw ?? Math.PI;
 
+    this.missionManager.cancelWoltScenes();
+    this.woltBridge.reset();
     this.cinematicController.stopAll();
     this.dialogue.close();
     this.computer.close();

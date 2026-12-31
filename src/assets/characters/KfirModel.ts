@@ -12,6 +12,8 @@ export interface KfirRig {
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   holsteredPistol: THREE.Group;
+  /** Belt-mounted walkie-talkie; hidden while Kfir holds the radio in hand. */
+  beltRadio: THREE.Group;
   badge?: THREE.Mesh;
 }
 
@@ -370,6 +372,7 @@ export function createKfirModel(
     leftLeg,
     rightLeg,
     holsteredPistol,
+    beltRadio: radioGroup,
     badge,
   };
 }

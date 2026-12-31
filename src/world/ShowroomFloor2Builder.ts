@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { createNpcModel } from '../assets/characters/NpcModel';
 import {
   createAlexDrawerUnit,
   createBestaTvBench,
@@ -300,20 +299,8 @@ export function buildShowroomFloor2(
   placeProp(group, collision, 'f2-rest-table-3', createRestaurantTable(palette), 34.0, -3.6, 0, FLOOR2_Y);
   placeProp(group, collision, 'f2-rest-table-4', createRestaurantTable(palette), 40.6, -3.6, 0, FLOOR2_Y);
 
-  // Restaurant Cashier NPC behind counter (IKEA staff uniform, facing south toward customers)
-  const cashierRig = createNpcModel(palette, {
-    variant: 'female',
-    hairStyle: 'ponytail',
-    skinColor: 0xe6be9c,
-    hairColor: 0x3b2618,
-    shirtColor: 0xffda1a,
-    pantsColor: 0x1f2b3a,
-    badgeLabel: 'IKEA',
-  });
-  cashierRig.root.name = 'f2-rest-cashier';
-  cashierRig.root.position.set(37.6, FLOOR2_Y, -13.25);
-  cashierRig.root.rotation.y = 0; // Facing South (+Z) toward customers
-  group.add(cashierRig.root);
+  // Restaurant saleswoman (Noa) is an interactive NPC (employee-noa in
+  // worldInteractions) standing behind this counter; no static rig here.
 
   // POS Register on counter in front of cashier
   const posBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.3), palette.metalDark);

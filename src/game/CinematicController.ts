@@ -7,9 +7,8 @@ import type { DialogueManager, SpeakerTarget } from '../npcs/DialogueManager';
 import type { PlayerAnimation } from '../player/PlayerAnimation';
 import type { PlayerController } from '../player/PlayerController';
 import type { CollisionManager } from '../world/CollisionManager';
-import { WORLD_ANCHORS } from '../world/WorldAnchors';
 
-export type CinematicMode = 'idle' | 'dialogue' | 'lunch_discovery' | 'steak_eating';
+export type CinematicMode = 'idle' | 'dialogue' | 'steak_eating';
 
 export type FadePhase = 'idle' | 'fading_in' | 'holding' | 'fading_out';
 
@@ -61,13 +60,6 @@ export function isKfirSpeaker(speakerName: string, speakerKey?: string): boolean
   if (localizedNpc && trimmed.includes(localizedNpc)) return true;
   return false;
 }
-
-export type LunchCutscenePhase =
-  | 'idle'
-  | 'arrive'
-  | 'bag_closeup'
-  | 'reaction'
-  | 'done';
 
 export type SteakCutscenePhase =
   | 'idle'
@@ -142,7 +134,6 @@ export function createSteakPlateMesh(): THREE.Group {
 /**
  * Orchestrates all Stream D cinematic experiences:
  * - Per-speaker camera framing for character dialogues
- * - Wolt shawarma stolen lunch cutscene (M07)
  * - Steak completion celebration & restaurant dining cutscene (M07 finish)
  */
 export class CinematicController {
@@ -173,17 +164,6 @@ export class CinematicController {
   private fadeOnBlackout: (() => void) | null = null;
   private fadeOnComplete: (() => void) | null = null;
 
-  // Wolt Lunch discovery cutscene state
-  private lunchPhase: LunchCutscenePhase = 'idle';
-  private lunchElapsed = 0;
-  private lunchCamInitialized = false;
-  private lunchTablePos = new THREE.Vector3();
-  private lunchFloorY = 11.4;
-  private lunchTableTopY = 12.15;
-  private lunchTableYaw = 0;
-  private lunchStandPos = new THREE.Vector3();
-  private lunchOnComplete: (() => void) | null = null;
-
   // Steak eating cutscene state
   private steakPhase: SteakCutscenePhase = 'idle';
   private steakElapsed = 0;
@@ -208,7 +188,7 @@ export class CinematicController {
 
     // Watch dialogue state changes
     this.deps.eventBus?.on('dialogue:changed', ({ active, npcName }) => {
-      if (this.mode === 'lunch_discovery' || this.mode === 'steak_eating') {
+      if (this.mode === 'steak_eating') {
         // Cutscenes manage their own dialogue flow
         return;
       }
@@ -261,10 +241,6 @@ export class CinematicController {
     return this.mode === 'dialogue' && this.dialogueActive;
   }
 
-  getLunchTableYaw(): number {
-    return this.lunchTableYaw;
-  }
-
   getMode(): CinematicMode {
     return this.mode;
   }
@@ -274,11 +250,10 @@ export class CinematicController {
   }
 
   isCutsceneActive(): boolean {
-    return this.mode === 'lunch_discovery' || this.mode === 'steak_eating';
+    return this.mode === 'steak_eating';
   }
 
   getCutscenePhase(): string {
-    if (this.mode === 'lunch_discovery') return this.lunchPhase;
     if (this.mode === 'steak_eating') return this.steakPhase;
     return this.mode;
   }
@@ -598,9 +573,10 @@ export class CinematicController {
   } {
     const kfirPos = this.deps.playerController.position;
     const kfirYaw = this.deps.playerController.facingYaw;
-    const npcTarget = this.resolveConversationPartner();
+    const isRadioLine = this.deps.dialogue.getCurrentLine()?.channel === 'radio';
+    const npcTarget = isRadioLine ? null : this.resolveConversationPartner();
 
-    if (isKfirSpeaker(speakerName, speakerKey)) {
+    if (isKfirSpeaker(speakerName, speakerKey) || isRadioLine) {
       const headY = kfirPos.y + 1.54;
       const lookAt = new THREE.Vector3(kfirPos.x, headY, kfirPos.z);
       const camY = headY - 0.04;
@@ -771,190 +747,6 @@ export class CinematicController {
     }
 
     this.deps.thirdPersonCamera.applyCinematic(this.camPos, this.camLookAt);
-  }
-
-  // --- Wolt Shawarma Stolen Lunch Cutscene (Task 2) ---
-
-  /**
-   * Starts the Wolt Shawarma discovery cutscene for M07 lunch break.
-   * Accepts an optional table anchor dynamically (e.g. Floor 3 staff corridor table).
-   */
-  startLunchDiscoveryCutscene(
-    tableAnchor?: { position: THREE.Vector3; facingYaw?: number },
-    onComplete?: () => void,
-  ): void {
-    this.mode = 'lunch_discovery';
-    this.lunchPhase = 'arrive';
-    this.lunchElapsed = 0;
-    this.lunchCamInitialized = false;
-    this.lunchOnComplete = onComplete ?? null;
-
-    const baseTable = tableAnchor?.position ?? WORLD_ANCHORS.floor3.woltOrder.position;
-    this.lunchTablePos.copy(baseTable);
-    this.lunchTableYaw = tableAnchor?.facingYaw ?? 0;
-
-    // WORLD_ANCHORS.floor3.woltOrder sits at tabletop height (12.15) above Floor 3 (11.40).
-    // Keep Kfir's feet planted on the actual floor while targeting the tabletop for the bag close-up.
-    if (baseTable.y >= 11.8) {
-      this.lunchFloorY = 11.4;
-      this.lunchTableTopY = baseTable.y;
-    } else {
-      this.lunchFloorY = baseTable.y;
-      this.lunchTableTopY = baseTable.y + 0.76;
-    }
-
-    // Position Kfir standing south of the table on the floor looking north at the stolen lunch
-    this.lunchStandPos.set(this.lunchTablePos.x, this.lunchFloorY, this.lunchTablePos.z + 0.92);
-
-    // Initial approach position slightly back on the corridor floor
-    this.deps.playerController.position.set(
-      this.lunchTablePos.x + 0.9,
-      this.lunchFloorY,
-      this.lunchTablePos.z + 2.0,
-    );
-    this.deps.playerController.facingYaw = Math.PI;
-    this.deps.playerController.velocity.set(0, 0, 0);
-
-    // Fade in from black so the location cut to Floor 3 feels cinematic
-    this.triggerFadeFromBlack(0.42, 0.08);
-
-    // Notify UI for letterbox bars
-    this.deps.eventBus?.emit('cinematic:stateChanged', { active: true, mode: 'lunch_discovery' });
-  }
-
-  private updateLunchCutscene(dt: number): void {
-    this.lunchElapsed += dt;
-
-    if (this.lunchPhase === 'arrive') {
-      const t = Math.min(1, this.lunchElapsed / 1.5);
-      // Move player toward standing spot
-      this.deps.playerController.position.lerp(this.lunchStandPos, 1 - Math.exp(-6 * dt));
-      this.deps.playerController.animState = t < 0.95 ? 'walk' : 'idle';
-      this.deps.playerController.facingYaw = Math.PI;
-
-      // Shot 1: 3/4 medium tracking shot of Kfir approaching the table
-      const camPos = new THREE.Vector3(
-        this.lunchTablePos.x + 2.1,
-        this.lunchFloorY + 1.8,
-        this.lunchTablePos.z + 2.35,
-      );
-      const camLook = new THREE.Vector3(
-        this.lunchTablePos.x,
-        this.lunchFloorY + 1.05,
-        this.lunchTablePos.z + 0.35,
-      );
-      if (!this.lunchCamInitialized) {
-        this.deps.thirdPersonCamera.applyCinematic(camPos, camLook);
-        this.lunchCamInitialized = true;
-      } else {
-        this.deps.thirdPersonCamera.smoothCinematic(dt, camPos, camLook, 4.5);
-      }
-
-      if (this.lunchElapsed >= 1.5) {
-        this.enterLunchPhase('bag_closeup');
-      }
-    } else if (this.lunchPhase === 'bag_closeup') {
-      this.deps.playerController.position.copy(this.lunchStandPos);
-      this.deps.playerController.animState = 'idle';
-      this.deps.playerController.facingYaw = Math.PI;
-
-      // Shot 2: Smooth glide into close-up on the open/empty Wolt bag, cold fries, and dip container
-      const tableTopY = this.lunchTableTopY;
-      const camPos = new THREE.Vector3(
-        this.lunchTablePos.x + 0.36,
-        tableTopY + 0.34,
-        this.lunchTablePos.z + 0.56,
-      );
-      const camLook = new THREE.Vector3(
-        this.lunchTablePos.x,
-        tableTopY + 0.08,
-        this.lunchTablePos.z,
-      );
-      this.deps.thirdPersonCamera.smoothCinematic(dt, camPos, camLook, 4.2);
-
-      if (this.lunchElapsed >= 1.8) {
-        this.enterLunchPhase('reaction');
-      }
-    } else if (this.lunchPhase === 'reaction') {
-      this.deps.playerController.position.copy(this.lunchStandPos);
-      this.deps.playerController.animState = 'idle';
-      this.deps.playerController.facingYaw = Math.PI;
-
-      // Shot 3: Smooth tilt/pan up to eye-level reaction shot of Kfir's frustrated face
-      const camPos = new THREE.Vector3(
-        this.lunchTablePos.x - 0.38,
-        this.lunchFloorY + 1.48,
-        this.lunchTablePos.z + 0.25,
-      );
-      const camLook = new THREE.Vector3(
-        this.lunchStandPos.x,
-        this.lunchFloorY + 1.56,
-        this.lunchStandPos.z,
-      );
-      this.deps.thirdPersonCamera.smoothCinematic(dt, camPos, camLook, 4.5);
-
-      // If dialogue ended, complete the cutscene
-      if (!this.deps.dialogue.isActive() && this.lunchElapsed > 0.4) {
-        this.finishLunchCutscene();
-      }
-    } else if (this.lunchPhase === 'done') {
-      this.finishLunchCutscene();
-    }
-  }
-
-  private enterLunchPhase(next: LunchCutscenePhase): void {
-    this.lunchPhase = next;
-    this.lunchElapsed = 0;
-
-    if (next === 'reaction') {
-      // Start auto-advancing reaction dialogue lines — but never replace an
-      // active dialogue: MissionManager may be waiting on its onClose to
-      // advance the objective, and DialogueManager.start drops that callback
-      // (softlock). Same guard as the steak cutscene below.
-      if (this.deps.dialogue.isActive()) {
-        this.deps.dialogue.resetAutoAdvanceTimer();
-        return;
-      }
-      this.deps.dialogue.start(i18n.t('speaker.KFIR'), [
-        {
-          speaker: 'KFIR',
-          speakerKey: 'speaker.KFIR',
-          text: i18n.t('m7.wolt.1'),
-          textKey: 'm7.wolt.1',
-        },
-        {
-          speaker: 'KFIR',
-          speakerKey: 'speaker.KFIR',
-          text: i18n.t('m7.wolt.2'),
-          textKey: 'm7.wolt.2',
-        },
-        {
-          speaker: 'KFIR',
-          speakerKey: 'speaker.KFIR',
-          text: i18n.t('m7.wolt.3'),
-          textKey: 'm7.wolt.3',
-        },
-      ]);
-    }
-  }
-
-  private finishLunchCutscene(): void {
-    this.mode = 'idle';
-    this.lunchPhase = 'done';
-    this.deps.dialogue.close();
-    this.deps.playerController.position.set(
-      this.lunchTablePos.x,
-      this.lunchFloorY,
-      this.lunchTablePos.z + 1.15,
-    );
-    this.deps.playerController.facingYaw = Math.PI;
-    this.triggerFadeFromBlack(0.4, 0.06);
-    this.deps.thirdPersonCamera.beginSmoothReturn(Math.PI, 0.58);
-    this.deps.eventBus?.emit('cinematic:stateChanged', { active: false, mode: 'idle' });
-
-    const cb = this.lunchOnComplete;
-    this.lunchOnComplete = null;
-    cb?.();
   }
 
   // --- Steak Completion Eating Cutscene (Task 3) ---
@@ -1128,25 +920,6 @@ export class CinematicController {
    * Advances dialogue or skips cutscene beat when E is pressed.
    */
   skipOrAdvance(): boolean {
-    if (this.mode === 'lunch_discovery') {
-      if (this.lunchPhase === 'reaction') {
-        if (this.deps.dialogue.isActive()) {
-          const hasMore = this.deps.dialogue.advance();
-          if (!hasMore) {
-            this.finishLunchCutscene();
-          }
-          return true;
-        }
-        this.finishLunchCutscene();
-        return true;
-      }
-      if (this.lunchPhase === 'arrive' || this.lunchPhase === 'bag_closeup') {
-        this.enterLunchPhase('reaction');
-        return true;
-      }
-      return false;
-    }
-
     if (this.mode === 'steak_eating') {
       if (this.steakPhase === 'sit_and_eat') {
         if (this.deps.dialogue.isActive()) {
@@ -1178,9 +951,7 @@ export class CinematicController {
   }
 
   stopAll(): void {
-    if (this.mode === 'lunch_discovery') {
-      this.finishLunchCutscene();
-    } else if (this.mode === 'steak_eating') {
+    if (this.mode === 'steak_eating') {
       this.finishSteakCutscene();
     } else if (this.mode === 'dialogue') {
       this.endDialogueCinematic();
@@ -1202,9 +973,7 @@ export class CinematicController {
     }
 
     // 2. Handle cutscenes or dialogue camera framing
-    if (this.mode === 'lunch_discovery') {
-      this.updateLunchCutscene(dt);
-    } else if (this.mode === 'steak_eating') {
+    if (this.mode === 'steak_eating') {
       this.updateSteakCutscene(dt);
     } else if (this.mode === 'dialogue' || this.deps.dialogue.isActive()) {
       this.updateDialogueCamera(dt);

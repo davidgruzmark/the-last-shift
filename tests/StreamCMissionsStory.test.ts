@@ -95,38 +95,41 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       expect(WORLD_ANCHORS.floor3.woltOrder.position.z).toBeCloseTo(19.1, 1);
     });
 
-    it('wires M07 stolen lunch bag and objective target to the upstairs staff corridor table', () => {
+    it('wires M07 Wolt bridge objectives to Omer, the entrance courier and Noa (no staff-table bag)', () => {
       const progression = new WorldProgressionManager();
       const palette = createPalette(new AssetManager());
       const props = new MissionPropsController(palette, interactions, mm, collision, progression);
+      void props;
 
       mm.startCampaign(2); // mission-07
       expect(mm.getActiveMission()?.id).toBe('mission-07');
+      expect(mm.getActiveObjective()?.id).toBe('m7-hungry-omer');
 
-      // Objective m7-check-wolt references upstairs staff corridor table on Floor 3
       const m7 = getMissionById('mission-07')!;
-      const woltObj = m7.objectives.find((o) => o.id === 'm7-check-wolt')!;
-      expect(woltObj.floor).toBe(3);
-      expect(woltObj.targetPos?.y).toBeCloseTo(12.15, 2);
-      expect(woltObj.targetPos?.x).toBeCloseTo(39.5, 1);
-      expect(woltObj.targetPos?.z).toBeCloseTo(19.1, 1);
-      expect(woltObj.title.toLowerCase()).toContain('upstairs staff corridor');
+      expect(m7.objectives.map((o) => o.id)).toEqual([
+        'm7-hungry-omer',
+        'm7-radio-giant',
+        'm7-order-wolt',
+        'm7-meet-courier',
+        'm7-reach-kitchen',
+        'm7-cook-steak',
+      ]);
+      const courierObj = m7.objectives.find((o) => o.id === 'm7-meet-courier')!;
+      expect(courierObj.floor).toBe(1);
+      expect(courierObj.targetPos?.x).toBeCloseTo(21.0, 1);
+      expect(courierObj.targetPos?.z).toBeCloseTo(27.6, 1);
 
-      // Translations refer to upstairs staff corridor in EN and HE
       i18n.setLanguage('en');
-      expect(i18n.t('m7.obj.wolt').toLowerCase()).toContain('upstairs staff corridor');
-      expect(i18n.t('m7.ctrlDone.1').toLowerCase()).toContain('staff corridor');
-
+      expect(i18n.t('m7.obj.courier').toLowerCase()).toContain('main entrance');
       i18n.setLanguage('he');
-      expect(i18n.t('m7.obj.wolt')).toContain('מסדרון');
-      expect(i18n.t('m7.ctrlDone.1')).toContain('מסדרון');
-
-      // Interaction is active on Floor 3 at the break table
+      expect(i18n.t('m7.obj.courier')).toContain('כניסה הראשית');
       i18n.setLanguage('en');
+
+      // No stolen-bag interaction waits on the Floor 3 break table anymore
       const tablePlayerPos = new THREE.Vector3(39.5, 11.4, 19.9);
       props.update(0.016, tablePlayerPos);
       interactions.update(0.016, tablePlayerPos, -Math.PI);
-      expect(interactions.getActiveTarget()?.id).toBe('m7-wolt-bag');
+      expect(interactions.getActiveTarget()?.id).not.toBe('m7-wolt-bag');
     });
   });
 
@@ -392,39 +395,31 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
 
       const steak = new SteakMiniGame(interactions, mm, bus, collision, collectibles);
 
-      // Start mission-07: blocked during return-control, check-wolt, reach-kitchen
+      // Start mission-07: blocked through the whole Wolt bridge intro
       mm.startCampaign(2); // mission-07
       expect(mm.getActiveMission()?.id).toBe('mission-07');
-      expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
+      expect(mm.getActiveObjective()?.id).toBe('m7-hungry-omer');
       expect(steak.canInteract()).toBe(false);
 
-      // Reach Control Room -> objective becomes m7-check-wolt
-      mm.update(0.016, WORLD_ANCHORS.controlRoom.spawn.position.clone(), {
-        committedFloor: 1,
-        onTransition: false,
-        lastGroundedPos: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
-        lastGroundedFloor: 1,
-        supportingSurfaceId: 'f1-floor',
-      });
+      mm.notifyNpcTalked('guard-omer');
+      mm.notifyInteract('m7-radio-giant');
       while (dialogue.isActive()) dialogue.advance();
-      expect(mm.getActiveObjective()?.id).toBe('m7-check-wolt');
+      mm.notifyInteract('m7-order-wolt');
+      while (dialogue.isActive()) {
+        const line = dialogue.getCurrentLine();
+        if (line?.choices?.length) dialogue.choose(line.choices[0].id);
+        else dialogue.advance();
+      }
+      expect(mm.getActiveObjective()?.id).toBe('m7-meet-courier');
       expect(steak.canInteract()).toBe(false);
 
-      // Check Wolt bag -> objective becomes m7-reach-kitchen
-      mm.notifyInteract('m7-wolt-bag');
+      mm.notifyInteract('m7-courier-bag');
       while (dialogue.isActive()) dialogue.advance();
       expect(mm.getActiveObjective()?.id).toBe('m7-reach-kitchen');
       expect(steak.canInteract()).toBe(false);
 
-      // Reach Kitchen -> discovers smoke and objective advances to m7-cook-steak
-      mm.update(0.016, WORLD_ANCHORS.restaurant.steakStation.position.clone(), {
-        committedFloor: 2,
-        onTransition: false,
-        lastGroundedPos: WORLD_ANCHORS.restaurant.steakStation.position.clone(),
-        lastGroundedFloor: 2,
-        supportingSurfaceId: 'f2-slab-east-n',
-      });
-      while (dialogue.isActive()) dialogue.advance();
+      // Saleswoman Noa tells Kfir about the kitchen -> cook objective
+      mm.notifyNpcTalked('employee-noa');
       expect(mm.getActiveObjective()?.id).toBe('m7-cook-steak');
 
       // Now it is allowed!

@@ -84,6 +84,40 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
     ],
   },
   {
+    // Restaurant saleswoman behind the Floor 2 counter. In mission-07 she
+    // (not the Shift Manager) tells Kfir about the kitchen emergency.
+    id: 'employee-noa',
+    name: 'Noa',
+    nameKey: 'npc.Noa',
+    position: new THREE.Vector3(37.6, 5.8, -13.25),
+    floor: 2,
+    facingYaw: 0,
+    pinned: true,
+    visual: {
+      skinColor: 0xe6be9c,
+      hairColor: 0x3b2618,
+      variant: 'female',
+      hairStyle: 'ponytail',
+      shirtColor: 0xffda1a,
+      pantsColor: 0x1f2b3a,
+      badgeLabel: 'NOA',
+    },
+    lines: [
+      {
+        speaker: 'NOA (RESTAURANT)',
+        speakerKey: 'speaker.NOA (RESTAURANT)',
+        text: 'Hungry, Kfir? Meatballs are fresh, and the ribeye special is Medium or nothing in my kitchen.',
+        textKey: 'ambient.noa.1',
+      },
+      {
+        speaker: 'KFIR',
+        speakerKey: 'speaker.KFIR',
+        text: 'Careful, Noa. Talk like that and I will move in behind the counter.',
+        textKey: 'ambient.noa.2',
+      },
+    ],
+  },
+  {
     id: 'npc-giant',
     name: 'The Giant',
     nameKey: 'npc.Giant',
