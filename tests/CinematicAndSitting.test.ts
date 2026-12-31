@@ -16,7 +16,7 @@ import {
   createSteakPlateMesh,
 } from '../src/game/CinematicController';
 
-describe('Stream D: Cinematic Dialogues, Auto-Advance, Wolt & Steak Eating Cutscenes + Player Sitting', () => {
+describe('Stream D: Cinematic Dialogues, Auto-Advance, Radio Framing & Steak Eating Cutscene + Player Sitting', () => {
   let bus: EventBus<GameEvents>;
   let collision: CollisionManager;
   let dialogue: DialogueManager;
@@ -273,46 +273,36 @@ describe('Stream D: Cinematic Dialogues, Auto-Advance, Wolt & Steak Eating Cutsc
     });
   });
 
-  describe('4. CinematicController Lunch & Steak Cutscenes', () => {
-    it('executes Wolt Lunch Discovery cutscene across camera shots and finishes cleanly', () => {
-      let finished = false;
-      const customStaffTable = {
-        position: new THREE.Vector3(27.5, 11.4, 21.4), // Floor 3 staff corridor table
-        facingYaw: Math.PI / 2,
-      };
-
-      cinematic.startLunchDiscoveryCutscene(customStaffTable, () => {
-        finished = true;
-      });
-
-      expect(cinematic.isCutsceneActive()).toBe(true);
-      expect(cinematic.getCutscenePhase()).toBe('arrive');
-
-      // Update through arrive phase (~1.5s)
-      cinematic.update(1.6);
-      expect(cinematic.getCutscenePhase()).toBe('bag_closeup');
-
-      // Update through bag close-up phase (~1.8s)
-      cinematic.update(1.9);
-      expect(cinematic.getCutscenePhase()).toBe('reaction');
-      expect(dialogue.isActive()).toBe(true);
-      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.1');
-
-      // Advance lines using E or skipOrAdvance()
-      cinematic.skipOrAdvance();
-      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.2');
-
-      cinematic.skipOrAdvance();
-      expect(dialogue.getCurrentLine()?.textKey).toBe('m7.wolt.3');
-
-      // Advance past last line
-      cinematic.skipOrAdvance();
-      expect(dialogue.isActive()).toBe(false);
-
-      // Final update step transitions to done
-      cinematic.update(0.5);
-      expect(cinematic.isCutsceneActive()).toBe(false);
-      expect(finished).toBe(true);
+  describe('4. Radio Dialogue Framing & Steak Cutscene', () => {
+    it('frames Kfir (not the distant Giant) during the Wolt radio call', () => {
+      // Giant is registered far away in the emergency stairwell.
+      cinematic.registerSpeaker('THE GIANT', new THREE.Vector3(48.35, 11.4, 23.55), -Math.PI / 2, 1.9, true);
+      dialogue.start('THE GIANT', [
+        {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          text: 'Giant, copy? Omer and I are ordering Wolt.',
+          textKey: 'm7.radioGiant.1',
+          channel: 'radio',
+        },
+        {
+          speaker: 'THE GIANT',
+          speakerKey: 'speaker.THE GIANT',
+          text: 'Yes. Double shawarma, extra garlic, no pickles.',
+          textKey: 'm7.radioGiant.4',
+          channel: 'radio',
+        },
+      ]);
+      expect(dialogue.hasRadioLines()).toBe(true);
+      dialogue.advance();
+      expect(dialogue.getCurrentLine()?.speakerKey).toBe('speaker.THE GIANT');
+      const frame = cinematic.calculateDialogueCameraFrame('THE GIANT', 'speaker.THE GIANT');
+      // Camera stays with Kfir at the origin, never flies to the stairwell.
+      expect(frame.lookAt.x).toBeCloseTo(playerController.position.x, 1);
+      expect(frame.lookAt.z).toBeCloseTo(playerController.position.z, 1);
+      expect(frame.position.distanceTo(playerController.position)).toBeLessThan(3);
+      dialogue.close();
+      expect(dialogue.hasRadioLines()).toBe(false);
     });
 
     it('creates steak plate mesh with ribeye, garlic butter, and cutlery', () => {
@@ -429,30 +419,7 @@ describe('Stream D: Cinematic Dialogues, Auto-Advance, Wolt & Steak Eating Cutsc
       expect(fadeEvents.length).toBeGreaterThanOrEqual(5);
     });
 
-    it('triggers fade-to-black curtains when entering and exiting Wolt lunch and Steak eating cutscenes', () => {
-      // Wolt lunch cutscene starts with fade-from-black curtain
-      cinematic.startLunchDiscoveryCutscene({
-        position: new THREE.Vector3(27.5, 11.4, 21.4),
-        facingYaw: 0,
-      });
-      expect(cinematic.isFadeActive()).toBe(true);
-      expect(cinematic.getFadeState().opacity).toBe(1);
-
-      // Fade clears smoothly over ~0.55s
-      cinematic.update(0.1);
-      cinematic.update(0.5);
-      expect(cinematic.getFadeState().opacity).toBe(0);
-
-      cinematic.stopAll();
-      // Stopping / finishing cutscene triggers exit fade-from-black curtain
-      expect(cinematic.isFadeActive()).toBe(true);
-      expect(cinematic.getFadeState().opacity).toBe(1);
-
-      // Clear fade before testing Steak eating cutscene
-      cinematic.updateFade(0.1);
-      cinematic.updateFade(0.5);
-      expect(cinematic.isFadeActive()).toBe(false);
-
+    it('triggers fade-to-black curtains when entering and exiting the Steak eating cutscene', () => {
       // Steak cutscene fades to black before cutting to the dining table
       cinematic.startSteakEatingCutscene(new THREE.Vector3(34.0, 5.8, -8.2));
       cinematic.update(0.9);

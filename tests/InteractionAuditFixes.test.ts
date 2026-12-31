@@ -22,7 +22,6 @@ import {
   RESTROOM_CLEANER_YAW,
   setupRestroomInteractions,
 } from '../src/world/RestroomBuilder';
-import { WORLD_ANCHORS } from '../src/world/WorldAnchors';
 import { WorldManager } from '../src/world/WorldManager';
 
 describe('Interaction, Dialogue, Camera & Mission Audit Regression Suite', () => {
@@ -82,6 +81,7 @@ describe('Interaction, Dialogue, Camera & Mission Audit Regression Suite', () =>
       'employee-maya': 'MAYA',
       'employee-yossi': 'YOSSI',
       'npc-giant': 'GIANT',
+      'employee-noa': 'NOA',
       'guard-avi': 'AVI',
       'guard-omer': 'OMER',
     };
@@ -97,31 +97,29 @@ describe('Interaction, Dialogue, Camera & Mission Audit Regression Suite', () =>
     }
   });
 
-  it('plants Kfir on Floor 3 (y = 11.4) during Wolt lunch cutscene even when given tabletop anchor (y = 12.15)', () => {
+  it('keeps saleswoman Noa pinned behind the restaurant counter during dialogue clearance', () => {
+    const palette = createPalette(new AssetManager());
     const collision = new CollisionManager();
-    const bus = new EventBus<GameEvents>();
-    const dialogue = new DialogueManager(bus);
-    const camera = new ThirdPersonCamera(16 / 9, collision);
-    const player = new PlayerController(new THREE.Vector3(0, 0, 0), collision, bus, 1);
-    const cinematic = new CinematicController({
-      thirdPersonCamera: camera,
-      playerController: player,
-      dialogue,
-      collision,
-      eventBus: bus,
+    const dialogue = new DialogueManager();
+    const noaDef = EMPLOYEE_NPCS.find((n) => n.id === 'employee-noa')!;
+    const noa = new NPCInteraction(noaDef, palette, collision, dialogue);
+    const home = noa.getWorldPosition().clone();
+    expect(home.z).toBeLessThan(-12.7); // behind the counter
+
+    // A dialogue clearance zone right on top of her must not shove her out.
+    noa.clearFromDialogueZone({
+      floor: 2,
+      centers: [home.clone(), new THREE.Vector3(37.6, 5.8, -11.4)],
+      radius: 1.8,
+      activeSpeakerName: 'KFIR',
     });
-
-    cinematic.startLunchDiscoveryCutscene({
-      position: WORLD_ANCHORS.floor3.woltOrder.position,
-      facingYaw: 0,
+    noa.update(0.5, new THREE.Vector3(37.6, 5.8, -11.0), [], {
+      floor: 2,
+      centers: [home.clone()],
+      radius: 1.8,
+      activeSpeakerName: 'KFIR',
     });
-    expect(player.position.y).toBeCloseTo(11.4, 2);
-
-    cinematic.update(2.0);
-    expect(player.position.y).toBeCloseTo(11.4, 2);
-
-    cinematic.stopAll();
-    expect(player.position.y).toBeCloseTo(11.4, 2);
+    expect(noa.getWorldPosition().distanceTo(home)).toBeLessThan(0.01);
   });
 
   it('preserves active M07 completion dialogue (and its onClose callback) when Steak Eating Cutscene enters sit_and_eat', () => {
@@ -226,7 +224,7 @@ describe('Interaction, Dialogue, Camera & Mission Audit Regression Suite', () =>
     egg.dispose();
   });
 
-  it('gives M07 Omer and Avi a 2-line exchange with Kfir reply', () => {
+  it('gives M07 Omer the hungry talk, then a 2-line contextual exchange', () => {
     const bus = new EventBus<GameEvents>();
     const dialogue = new DialogueManager(bus);
     const phone = new PhoneManager(bus, true);
@@ -242,6 +240,14 @@ describe('Interaction, Dialogue, Camera & Mission Audit Regression Suite', () =>
     mm.registerNpcs([omer]);
     mm.startCampaign(2); // mission-07
 
+    // Hungry talk objective: 4 lines, advances to the Giant radio call
+    omer.onInteract();
+    expect(dialogue.getState().total).toBe(4);
+    expect(dialogue.getCurrentLine()?.textKey).toBe('m7.hungry.1');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m7-radio-giant');
+
+    // Contextual 2-line exchange while the Wolt order is in flight
     omer.onInteract();
     expect(dialogue.getState().total).toBe(2);
     expect(dialogue.getCurrentLine()?.textKey).toBe('m7.npc.omer.1');

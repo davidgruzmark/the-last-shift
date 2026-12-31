@@ -246,10 +246,6 @@ export class MissionPropsController {
   private m5BottleCollected = false;
   private m5PickupAnim = -1;
 
-  // M07 Lunch Break: Stolen Wolt delivery order on the Staff Break Room table
-  private readonly m7WoltBagProp: SimpleMissionProp;
-  private m7WoltBagChecked = false;
-
   // M11 Perfume Drawer: permanent control-room dresser, sliding drawer with
   // both emergency bottles, and the spray-scene particle burst.
   private readonly perfumeDrawerProp: SimpleMissionProp;
@@ -744,119 +740,6 @@ export class MissionPropsController {
       },
     });
 
-    // --- M07 Lunch Break: Stolen Wolt Order on the upstairs staff break table ---
-    // WORLD_ANCHORS.floor3.woltOrder sits at tabletop height (12.15), so keep prop flush on top.
-    const woltStage = new THREE.Group();
-    const woltGroup = new THREE.Group();
-    woltGroup.position.y = 0.005;
-
-    const woltBlueMat = new THREE.MeshStandardMaterial({ color: 0x009de0, roughness: 0.65 });
-    const woltDarkBlueMat = new THREE.MeshStandardMaterial({ color: 0x007ab8, roughness: 0.75 });
-    const boxCreamMat = new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.8 });
-    const darkInteriorMat = new THREE.MeshStandardMaterial({ color: 0x3b2f28, roughness: 0.9 });
-    const fryGoldMat = new THREE.MeshStandardMaterial({ color: 0xe8b84b, roughness: 0.6 });
-    const dipSauceMat = new THREE.MeshStandardMaterial({ color: 0xd9483b, roughness: 0.55 });
-
-    // Light-blue Wolt delivery bag with open crumpled cuff & "KFIR" white receipt strip
-    const woltBagGroup = new THREE.Group();
-    woltBagGroup.position.set(-0.2, 0, -0.02);
-    woltBagGroup.rotation.y = 0.24;
-    const woltBagBody = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.30, 0.19), woltBlueMat);
-    woltBagBody.position.y = 0.15;
-    const woltBagInterior = new THREE.Mesh(
-      new THREE.BoxGeometry(0.25, 0.04, 0.14),
-      woltDarkBlueMat,
-    );
-    woltBagInterior.position.y = 0.295;
-    const bagCuffL = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.04, 0.03), woltBlueMat);
-    bagCuffL.position.set(0, 0.31, 0.095);
-    bagCuffL.rotation.x = 0.35;
-    const bagCuffR = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.04, 0.03), woltBlueMat);
-    bagCuffR.position.set(0, 0.31, -0.095);
-    bagCuffR.rotation.x = -0.35;
-    const receiptSlip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, 0.012), palette.white);
-    receiptSlip.position.set(0.02, 0.17, 0.098);
-    receiptSlip.rotation.z = -0.06;
-    const inkStripe1 = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.014, 0.006), darkInteriorMat);
-    inkStripe1.position.set(0.02, 0.20, 0.104);
-    const inkStripe2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.010, 0.006), woltDarkBlueMat);
-    inkStripe2.position.set(0.01, 0.17, 0.104);
-    woltBagGroup.add(
-      woltBagBody,
-      woltBagInterior,
-      bagCuffL,
-      bagCuffR,
-      receiptSlip,
-      inkStripe1,
-      inkStripe2,
-    );
-
-    // Opened empty takeout box with three leftover cold fries
-    const takeoutGroup = new THREE.Group();
-    takeoutGroup.position.set(0.22, 0, 0.08);
-    takeoutGroup.rotation.y = -0.32;
-    const woltBoxBase = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.065, 0.20), boxCreamMat);
-    woltBoxBase.position.y = 0.0325;
-    const boxHollow = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.015, 0.16), darkInteriorMat);
-    boxHollow.position.y = 0.062;
-    const boxLid = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.016, 0.20), boxCreamMat);
-    boxLid.position.set(0, 0.14, -0.14);
-    boxLid.rotation.x = -Math.PI * 0.42;
-    const fry1 = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.016, 0.016), fryGoldMat);
-    fry1.position.set(-0.04, 0.074, 0.02);
-    fry1.rotation.y = 0.4;
-    const fry2 = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.016, 0.016), fryGoldMat);
-    fry2.position.set(0.05, 0.074, -0.02);
-    fry2.rotation.y = -0.5;
-    const fry3 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.016, 0.016), fryGoldMat);
-    fry3.position.set(0.11, 0.008, 0.13);
-    fry3.rotation.y = 0.85;
-    takeoutGroup.add(woltBoxBase, boxHollow, boxLid, fry1, fry2, fry3);
-
-    // Crumpled white napkin & tipped dip cup
-    const woltNapkin = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.024, 0.10), palette.white);
-    woltNapkin.position.set(0.03, 0.012, -0.16);
-    woltNapkin.rotation.y = 0.6;
-    const dipCup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.032, 0.026, 0.045, 8),
-      palette.white,
-    );
-    dipCup.position.set(0.25, 0.028, -0.15);
-    dipCup.rotation.z = Math.PI * 0.48;
-    const dipSmudge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.006, 0.05), dipSauceMat);
-    dipSmudge.position.set(0.30, 0.003, -0.15);
-
-    woltGroup.add(woltBagGroup, takeoutGroup, woltNapkin, dipCup, dipSmudge);
-    woltStage.add(woltGroup);
-
-    this.m7WoltBagProp = new SimpleMissionProp({
-      id: 'm7-wolt-bag',
-      type: 'interact',
-      position: WORLD_ANCHORS.floor3.woltOrder.position,
-      floor: WORLD_ANCHORS.floor3.woltOrder.floor,
-      promptText: 'PRESS E TO CHECK YOUR WOLT ORDER',
-      radius: 2.9,
-      priority: 1.8,
-      ringY: 0.015,
-      colliderIds: ['f3-break-table'],
-      mesh: woltStage,
-      isEligible: () => {
-        const objId = this.missions.getActiveObjective()?.id;
-        return (
-          this.missions.getActiveMission()?.id === 'mission-07' &&
-          !this.m7WoltBagChecked &&
-          (objId === 'm7-return-control' || objId === 'm7-check-wolt')
-        );
-      },
-      onTrigger: () => {
-        if (this.m7WoltBagChecked) return;
-        this.m7WoltBagChecked = true;
-        this.m7WoltBagProp.setPassiveDisplay(true);
-        this.missions.notifyInteract('m7-wolt-bag');
-      },
-    });
-
-
     // --- M11: Perfume dresser against the control-room west wall ---
     const dresser = new THREE.Group();
     dresser.name = 'PerfumeDresser';
@@ -980,7 +863,6 @@ export class MissionPropsController {
       this.m5ClueBagProp,
       this.m5SuspectConfrontProp,
       this.m5PerfumeBottleProp,
-      this.m7WoltBagProp,
       this.perfumeDrawerProp,
       this.homeDoorLockProp,
     ];
@@ -1168,7 +1050,6 @@ export class MissionPropsController {
     this.m5BottleRig.group.position.set(0, 0.52, 0);
     this.m5BottleRig.group.rotation.set(0, 0, 0);
     this.m5BottleRig.group.scale.setScalar(1.25);
-    this.m7WoltBagChecked = false;
     this.drawerOpenAmount = 0;
     this.drawerOpenTarget = 0;
     this.sprayTimer = -1;
@@ -1309,25 +1190,6 @@ export class MissionPropsController {
       }
     });
 
-    this.progression.registerRule('m7-lunch-wolt', (state: WorldProgressionState) => {
-      const m7 = state.activeMissionId === 'mission-07';
-      const objId = state.activeObjectiveId;
-      if (
-        m7 &&
-        !this.m7WoltBagChecked &&
-        (objId === 'm7-return-control' || objId === 'm7-check-wolt')
-      ) {
-        this.m7WoltBagProp.setVisible(true);
-      } else if (
-        m7 &&
-        (this.m7WoltBagChecked || objId === 'm7-reach-kitchen' || objId === 'm7-cook-steak')
-      ) {
-        this.m7WoltBagProp.setPassiveDisplay(true);
-      } else {
-        this.m7WoltBagProp.setVisible(false);
-      }
-    });
-
     this.progression.registerRule('m11-perfume-drawer', (state: WorldProgressionState) => {
       // The dresser is permanent furniture: interactive only during its
       // objective, passive display otherwise (drawer stays as left).
@@ -1412,11 +1274,6 @@ export class MissionPropsController {
       if (choice === 'acqua-di-gio' || choice === 'le-male-le-parfum') {
         this.startPerfumeSpray(choice);
       }
-      return;
-    }
-    if (eventId === 'm7_wolt_bag_cutscene') {
-      this.m7WoltBagChecked = true;
-      this.m7WoltBagProp.setPassiveDisplay(true);
       return;
     }
     if (eventId === 'm2_start_cart') {

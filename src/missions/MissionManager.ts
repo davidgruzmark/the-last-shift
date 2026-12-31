@@ -20,6 +20,15 @@ import {
   getCampaignOrdinal,
   REMOVED_MISSION_IDS,
 } from './MissionDefinitions';
+import {
+  buildCourierLines,
+  buildGiantRadioLines,
+  buildWoltOrderLines,
+  migrateWoltObjectiveIndex,
+  WOLT_COURIER_INTERACT_ID,
+  WOLT_ORDER_INTERACT_ID,
+  WOLT_RADIO_INTERACT_ID,
+} from './WoltBridge';
 import type {
   InvestigationState,
   MissionDefinition,
@@ -78,7 +87,10 @@ export class MissionManager {
   private m8CctvChecked = false;
   private m0ConfrontedOutOfOrder = false;
   private m8ConfrontedOutOfOrder = false;
-  private m7CutsceneDialogueDelivered = false;
+  // Wolt bridge scene guard: bumped whenever a reset/test/restore cancels
+  // a playing scripted scene so its onClose cannot advance the wrong flow.
+  private woltSceneToken = 0;
+  private woltOrderChoice: string | null = null;
   private m9RadioDelivered = false;
   private perfumeChoice: PerfumeChoice | null = null;
   private stellaTakenHome = false;
@@ -322,7 +334,8 @@ export class MissionManager {
     this.m8CctvChecked = false;
     this.m0ConfrontedOutOfOrder = false;
     this.m8ConfrontedOutOfOrder = false;
-    this.m7CutsceneDialogueDelivered = false;
+    this.woltSceneToken += 1;
+    this.woltOrderChoice = null;
 
     this.testingMode = false;
     this.testingMission = null;
@@ -437,7 +450,17 @@ export class MissionManager {
 
     const targetMission = this.missions[resolvedIdx];
     const maxObj = Math.max(0, targetMission.objectives.length - 1);
-    const clampedObj = resetObj ? 0 : Math.max(0, Math.min(data.objectiveIndex, maxObj));
+    // Revision 4 rewrote mission-07 with the Wolt bridge intro: pre-4
+    // objective indices map onto the new stages (old stolen-bag check ->
+    // meet the courier; past the intro -> restaurant/steak).
+    const migratedObjIndex =
+      !resetObj &&
+      (data.campaignRevision ?? 1) < 4 &&
+      targetMission.id === 'mission-07' &&
+      data.activeMissionId === 'mission-07'
+        ? migrateWoltObjectiveIndex(data.objectiveIndex)
+        : data.objectiveIndex;
+    const clampedObj = resetObj ? 0 : Math.max(0, Math.min(migratedObjIndex, maxObj));
 
     this.completedSubTargets.clear();
     if (!resetObj) {
@@ -528,6 +551,8 @@ export class MissionManager {
   }
 
   resetCampaign(): void {
+    this.woltSceneToken += 1;
+    this.woltOrderChoice = null;
     this.pendingDialogueScenes.length = 0;
     this.deferredAction = null;
     this.testingMode = false;
@@ -595,7 +620,8 @@ export class MissionManager {
     this.m8CctvChecked = false;
     this.m0ConfrontedOutOfOrder = false;
     this.m8ConfrontedOutOfOrder = false;
-    this.m7CutsceneDialogueDelivered = false;
+    this.woltSceneToken += 1;
+    this.woltOrderChoice = null;
     this.testingMission = mission;
     if (mission.id === 'mission-11') this.perfumeChoice = null;
     this.resetLiorRunState();
@@ -1203,13 +1229,49 @@ export class MissionManager {
       return;
     }
 
+    // Wolt bridge scripted scenes: the interact starts a dialogue scene and
+    // the objective only advances when the scene closes.
+    if (mission.id === 'mission-07' && obj.targetId === targetId) {
+      if (targetId === WOLT_RADIO_INTERACT_ID && obj.id === 'm7-radio-giant') {
+        this.startWoltScene('m7-radio-giant', i18n.t('speaker.THE GIANT'), buildGiantRadioLines());
+        return;
+      }
+      if (targetId === WOLT_ORDER_INTERACT_ID && obj.id === 'm7-order-wolt') {
+        this.startWoltScene(
+          'm7-order-wolt',
+          i18n.t('speaker.WOLT APP'),
+          buildWoltOrderLines(),
+          (choiceId) => {
+            this.woltOrderChoice = choiceId;
+          },
+          () => {
+            this.phone.receiveMessage(
+              i18n.t('speaker.WOLT APP'),
+              i18n.t('m7.order.phoneMsg'),
+              undefined,
+              true,
+              'work',
+              'm7.order.phoneMsg',
+              'speaker.WOLT APP',
+            );
+          },
+        );
+        return;
+      }
+      if (targetId === WOLT_COURIER_INTERACT_ID && obj.id === 'm7-meet-courier') {
+        this.startWoltScene(
+          'm7-meet-courier',
+          i18n.t('speaker.WOLT COURIER'),
+          buildCourierLines(),
+        );
+        return;
+      }
+    }
+
     if (
       (obj.type === 'interact' || obj.type === 'collect' || obj.type === 'activate_switch') &&
       obj.targetId === targetId
     ) {
-      if (targetId === 'm7-wolt-bag') {
-        this.eventBus.emit('mission:scriptEvent', { eventId: 'm7_wolt_bag_cutscene' });
-      }
       this.completeCurrentObjective();
       return;
     }
@@ -1295,19 +1357,6 @@ export class MissionManager {
       return;
     }
 
-    // Mission 07: interacting with the stolen Wolt bag directly advances past Control Room arrival if needed
-    if (
-      mission.id === 'mission-07' &&
-      targetId === 'm7-wolt-bag' &&
-      obj.id === 'm7-return-control'
-    ) {
-      this.eventBus.emit('mission:scriptEvent', { eventId: 'm7_wolt_bag_cutscene' });
-      const woltIdx = mission.objectives.findIndex((o) => o.id === 'm7-check-wolt');
-      if (woltIdx >= 0) {
-        this.objectiveIndex = woltIdx;
-        this.completeCurrentObjective();
-      }
-    }
   }
 
   notifyNpcTalked(npcId: string): void {
@@ -1334,6 +1383,45 @@ export class MissionManager {
       });
       this.emitState();
     }
+  }
+
+  /** Choice picked in the Wolt phone-ordering scene, if any. */
+  getWoltOrderChoice(): string | null {
+    return this.woltOrderChoice;
+  }
+
+  /**
+   * Cancels any playing Wolt bridge scene: its onClose will no longer
+   * advance the objective. Called before resets/test launches close the
+   * dialogue out from under the scene.
+   */
+  cancelWoltScenes(): void {
+    this.woltSceneToken += 1;
+  }
+
+  private startWoltScene(
+    objectiveId: string,
+    title: string,
+    lines: DialogueLine[],
+    onChoice?: (choiceId: string) => void,
+    onSceneDone?: () => void,
+  ): void {
+    // startDialogueScene queues behind any active conversation, so the
+    // scene can never be dropped (which would softlock the objective).
+    const token = ++this.woltSceneToken;
+    this.startDialogueScene(
+      title,
+      lines,
+      () => {
+        if (token !== this.woltSceneToken) return;
+        if (this.status !== 'active') return;
+        if (this.getActiveMission()?.id !== 'mission-07') return;
+        if (this.getActiveObjective()?.id !== objectiveId) return;
+        onSceneDone?.();
+        this.completeCurrentObjective();
+      },
+      onChoice,
+    );
   }
 
   continueAfterCompletion(): void {
@@ -1475,11 +1563,6 @@ export class MissionManager {
       return;
     }
 
-    if (obj.id === 'm7-check-wolt') {
-      this.m7CutsceneDialogueDelivered = true;
-      this.eventBus.emit('mission:scriptEvent', { eventId: 'm7_wolt_bag_cutscene' });
-    }
-
     if (obj.id === 'm9-hang-up' && !this.m9RadioDelivered) {
       this.triggerLastShiftManagerRadio();
     }
@@ -1575,45 +1658,57 @@ export class MissionManager {
       );
     }
 
-    // Contextual Control Room guard lines during Mission 5 Lunch Break -> Wolt discovery
-    if (
-      this.getActiveMission()?.id === 'mission-07' &&
-      (obj.id === 'm7-return-control' || obj.id === 'm7-check-wolt')
-    ) {
-      this.npcs.get('guard-avi')?.setMissionDialogue(
-        [
-          {
-            speaker: 'AVI (SECURITY)',
-            speakerKey: 'speaker.AVI (SECURITY)',
-            text: "Cameras are green across all three floors, Kfir. Grab your Wolt bag at the staff table upstairs—and don't leave the fries unattended!",
-            textKey: 'm7.npc.avi.1',
-          },
-          {
-            speaker: 'KFIR',
-            speakerKey: 'speaker.KFIR',
-            text: 'Copy that, Avi—heading up to grab my lunch before it gets cold.',
-            textKey: 'm7.npc.avi.2',
-          },
-        ],
-        null,
-      );
-      this.npcs.get('guard-omer')?.setMissionDialogue(
-        [
-          {
-            speaker: 'OMER (SECURITY)',
-            speakerKey: 'speaker.OMER (SECURITY)',
-            text: "I swear I didn't touch the staff table upstairs, bro... though it sure smelled like shawarma around here twenty minutes ago.",
-            textKey: 'm7.npc.omer.1',
-          },
-          {
-            speaker: 'KFIR',
-            speakerKey: 'speaker.KFIR',
-            text: 'Relax, Omer—I am heading up to check on my order right now.',
-            textKey: 'm7.npc.omer.2',
-          },
-        ],
-        null,
-      );
+    // Contextual Control Room guard lines during the Wolt bridge lunch break.
+    // Omer's override only applies after the hungry talk objective, so it
+    // never overwrites that objective's own mission dialogue.
+    if (this.getActiveMission()?.id === 'mission-07') {
+      if (
+        obj.id === 'm7-hungry-omer' ||
+        obj.id === 'm7-radio-giant' ||
+        obj.id === 'm7-order-wolt' ||
+        obj.id === 'm7-meet-courier'
+      ) {
+        this.npcs.get('guard-avi')?.setMissionDialogue(
+          [
+            {
+              speaker: 'AVI (SECURITY)',
+              speakerKey: 'speaker.AVI (SECURITY)',
+              text: 'Cameras are green across all three floors, Kfir. I can hear Omer\u2019s stomach from here — order something before he eats the evidence.',
+              textKey: 'm7.npc.avi.1',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Copy that, Avi — Wolt is already on its way.',
+              textKey: 'm7.npc.avi.2',
+            },
+          ],
+          null,
+        );
+      }
+      if (
+        obj.id === 'm7-radio-giant' ||
+        obj.id === 'm7-order-wolt' ||
+        obj.id === 'm7-meet-courier'
+      ) {
+        this.npcs.get('guard-omer')?.setMissionDialogue(
+          [
+            {
+              speaker: 'OMER (SECURITY)',
+              speakerKey: 'speaker.OMER (SECURITY)',
+              text: 'If the Giant\u2019s double shawarma shows up and mine does not, I am defecting to the stairwell.',
+              textKey: 'm7.npc.omer.1',
+            },
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'Relax, Omer. Nobody touches anybody\u2019s fries. That is the law now.',
+              textKey: 'm7.npc.omer.2',
+            },
+          ],
+          null,
+        );
+      }
     }
   }
 
@@ -1655,11 +1750,6 @@ export class MissionManager {
     }
 
     if (obj.completionDialogue) {
-      if (this.m7CutsceneDialogueDelivered && obj.id === 'm7-check-wolt') {
-        this.m7CutsceneDialogueDelivered = false;
-        advanceOrFinish();
-        return;
-      }
       // Wait for story dialogue to finish cleanly before advancing/showing completion modal
       this.deferredAction = advanceOrFinish;
       let lines = obj.completionDialogue.lines;

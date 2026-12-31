@@ -129,38 +129,34 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M11 -> M08 -> M07 -> M10 -
     expect('money' in mm.getSnapshot()).toBe(false);
     expect(collectibles.hasCollected('security-commendation')).toBe(true);
 
-    // --- MISSION 3 (mission-07: Lunch Break -> Stolen Wolt -> Restaurant Discovery -> Steak Emergency) ---
+    // --- MISSION 3 (mission-07: Hungry Omer -> Giant radio -> Wolt order -> Courier -> Saleswoman -> Steak) ---
     mm.continueAfterCompletion();
     expect(mm.getActiveMission()?.id).toBe('mission-07');
     expect(mm.getSnapshot().campaignOrdinal).toBe(3);
     expect(mm.getStatus()).toBe('active');
-    expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
+    expect(mm.getActiveObjective()?.id).toBe('m7-hungry-omer');
     expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
 
-    mm.update(0.016, WORLD_ANCHORS.controlRoom.spawn.position.clone(), {
-      committedFloor: 1,
-      onTransition: false,
-      lastGroundedPos: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
-      lastGroundedFloor: 1,
-      supportingSurfaceId: 'f1-floor',
-    });
+    mm.notifyNpcTalked('guard-omer');
+    expect(mm.getActiveObjective()?.id).toBe('m7-radio-giant');
+    mm.notifyInteract('m7-radio-giant');
     while (dialogue.isActive()) dialogue.advance();
-    expect(mm.getActiveObjective()?.id).toBe('m7-check-wolt');
+    expect(mm.getActiveObjective()?.id).toBe('m7-order-wolt');
+
+    mm.notifyInteract('m7-order-wolt');
+    while (dialogue.isActive()) {
+      const line = dialogue.getCurrentLine();
+      if (line?.choices?.length) dialogue.choose(line.choices[0].id);
+      else dialogue.advance();
+    }
+    expect(mm.getActiveObjective()?.id).toBe('m7-meet-courier');
     expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
 
-    mm.notifyInteract('m7-wolt-bag');
+    mm.notifyInteract('m7-courier-bag');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getActiveObjective()?.id).toBe('m7-reach-kitchen');
-    expect(mm.getSnapshot().title).toBe('LUNCH BREAK');
 
-    mm.update(0.016, WORLD_ANCHORS.restaurant.steakStation.position.clone(), {
-      committedFloor: 2,
-      onTransition: false,
-      lastGroundedPos: WORLD_ANCHORS.restaurant.steakStation.position.clone(),
-      lastGroundedFloor: 2,
-      supportingSurfaceId: 'f2-slab-east-n',
-    });
-    while (dialogue.isActive()) dialogue.advance();
+    mm.notifyNpcTalked('employee-noa');
     expect(mm.getActiveObjective()?.id).toBe('m7-cook-steak');
     expect(mm.getSnapshot().title).toBe('STEAK EMERGENCY');
     expect(mm.getSnapshot().campaignOrdinal).toBe(3);

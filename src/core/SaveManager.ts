@@ -13,9 +13,13 @@ export const SAVE_VERSION = 1;
  * 3 = Final order: Perfume Drawer (mission-11), Security Breach, Steak,
  *     Code Brown, Lior's Loss, The Last Shift. Pre-3 saves migrate in
  *     MissionManager.restoreSaveState (active mission identity preserved).
+ * 4 = Wolt bridge intro to Steak (mission-07 objectives rewritten: hungry
+ *     Omer -> radio the Giant -> phone order -> courier -> saleswoman ->
+ *     steak). Pre-4 mid-Steak saves map onto the new stages in
+ *     MissionManager.restoreSaveState (see migrateWoltObjectiveIndex).
  * Saves without this field predate revision tracking and count as revision 1.
  */
-export const CAMPAIGN_REVISION = 3;
+export const CAMPAIGN_REVISION = 4;
 
 
 export interface CampaignSaveData {

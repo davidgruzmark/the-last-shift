@@ -100,24 +100,18 @@ describe('Mission 6 / mission-09 The Last Shift and HOME SWEET HOME', () => {
     const { bus, mm, dialogue } = makeHarness();
     mm.startCampaign(2);
     expect(mm.getActiveMission()?.id).toBe('mission-07');
-    mm.update(0.016, WORLD_ANCHORS.controlRoom.spawn.position.clone(), {
-      committedFloor: 1,
-      onTransition: false,
-      lastGroundedPos: WORLD_ANCHORS.controlRoom.spawn.position.clone(),
-      lastGroundedFloor: 1,
-      supportingSurfaceId: 'f1-floor',
-    });
+    mm.notifyNpcTalked('guard-omer');
+    mm.notifyInteract('m7-radio-giant');
     while (dialogue.isActive()) dialogue.advance();
-    mm.notifyInteract('m7-wolt-bag');
+    mm.notifyInteract('m7-order-wolt');
+    while (dialogue.isActive()) {
+      const line = dialogue.getCurrentLine();
+      if (line?.choices?.length) dialogue.choose(line.choices[0].id);
+      else dialogue.advance();
+    }
+    mm.notifyInteract('m7-courier-bag');
     while (dialogue.isActive()) dialogue.advance();
-    mm.update(0.016, WORLD_ANCHORS.restaurant.steakStation.position.clone(), {
-      committedFloor: 2,
-      onTransition: false,
-      lastGroundedPos: WORLD_ANCHORS.restaurant.steakStation.position.clone(),
-      lastGroundedFloor: 2,
-      supportingSurfaceId: 'f2-slab-east-n',
-    });
-    while (dialogue.isActive()) dialogue.advance();
+    mm.notifyNpcTalked('employee-noa');
     mm.notifyInteract('m7-steak-complete');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');

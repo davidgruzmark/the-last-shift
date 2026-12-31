@@ -26,6 +26,9 @@ export interface NpcDefinition {
   patrolSpeed?: number;
   allowControlRoomEntry?: boolean;
   seated?: boolean;
+  /** Fixed post (e.g. saleswoman behind a counter): never patrols, never
+   * gets pushed by dialogue clearance or NPC separation. */
+  pinned?: boolean;
   extraColliderIds?: readonly string[];
 }
 
@@ -94,6 +97,7 @@ export class NPCInteraction implements Interactable {
   private idleTime = Math.random() * Math.PI * 2;
   private walkCycle = 0;
   private seated = false;
+  private readonly pinned: boolean;
   private seatedYaw = 0;
   private activePath: THREE.Vector3[] = [];
   private pathIdx = 0;
@@ -127,6 +131,7 @@ export class NPCInteraction implements Interactable {
         ? def.patrolPoints.map((p) => p.clone())
         : null;
     this.patrolSpeed = def.patrolSpeed ?? 1.5;
+    this.pinned = def.pinned ?? false;
 
     const visualConfig: NpcVisualConfig = {
       ...(def.id === 'npc-giant' ? { badgeLabel: 'GIANT', badgeText: 'GIANT' } : {}),
@@ -351,6 +356,7 @@ export class NPCInteraction implements Interactable {
   }
 
   clearFromDialogueZone(clearance: DialogueClearanceZone): void {
+    if (this.pinned) return;
     this.enforceDialogueClearance(1 / 30, clearance, true);
   }
 
@@ -419,6 +425,12 @@ export class NPCInteraction implements Interactable {
       } else {
         this.lastPlayerPos.copy(playerPos);
       }
+    }
+    if (this.pinned) {
+      this.idleTime += dt * 2.2;
+      this.meshGroup.position.copy(this.worldPos);
+      this.applyArticulatedPose('idle', dt, 0);
+      return;
     }
     if (otherNpcs) {
       for (const other of otherNpcs) {

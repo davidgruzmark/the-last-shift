@@ -135,6 +135,11 @@ export class DialogueManager {
     return this.active;
   }
 
+  /** True while the playing scene is a walkie-talkie conversation. */
+  hasRadioLines(): boolean {
+    return this.active && this.lines.some((line) => line.channel === 'radio');
+  }
+
   getCurrentLine(): DialogueLine | null {
     if (!this.active) return null;
     const raw = this.lines[this.index];
