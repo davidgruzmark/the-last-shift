@@ -184,8 +184,10 @@ export const FRIEND_NPCS: NpcDefinition[] = [
       glassesColor: 0x8f9aa5,
       glassesMetalness: 0.88,
       glassesRoughness: 0.32,
-      shirtColor: 0x334155,
+      shirtColor: 0xf8fafc, // White shirt
+      jacketColor: 0x1e3f2b, // Dark green jacket over white shirt
       pantsColor: 0x1e293b,
+      shoeColor: 0xf4f6f8, // White shoes
       casual: true,
     },
     lines: [
@@ -233,13 +235,15 @@ export const FRIEND_NPCS: NpcDefinition[] = [
     visual: {
       skinColor: 0xe8bfa2,
       hairColor: 0x16161a, // Black hair
-      beardColor: 0x1a1718, // Black beard with subtle reddish tint
-      beardAccentColor: 0x6b281c,
+      beardColor: 0x1a1718, // Black beard with subtle brown accents
+      beardAccentColor: 0x5c4033,
       kippahColor: 0x141418, // Black kippah
-      buildScale: { width: 1.32, depth: 1.28, height: 1.0 },
+      buildScale: { width: 1.32, depth: 1.28, height: 1.055 }, // Matches Kfir's height
       shirtColor: 0xf8fafc, // White shirt
       jacketColor: 0x111827, // Black jacket over white shirt
       pantsColor: 0x27272a,
+      shoeColor: 0x16171a, // Black All Star sneakers
+      shoeStyle: 'allstar',
       casual: true,
     },
     lines: [
@@ -293,8 +297,9 @@ export const FRIEND_NPCS: NpcDefinition[] = [
       hairColor: 0x1b191d, // Short top hair with high-fade haircut
       hairStyle: 'highFade',
       beardColor: 0x17171b, // Black beard
-      buildScale: { width: 1.13, depth: 1.1, height: 0.9 }, // Slightly broader & somewhat shorter
-      shirtColor: 0x1d4ed8,
+      buildScale: { width: 1.26, depth: 1.18, height: 0.9 }, // Slightly wider & somewhat shorter
+      shirtColor: 0x6b7280, // Grey shirt
+      jacketColor: 0x14161a, // Black jacket over grey shirt
       pantsColor: 0x334155,
       casual: true,
     },

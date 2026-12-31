@@ -118,6 +118,67 @@ export function buildDistantHorizon(): DistantHorizonHandle {
 
   group.add(blocksMesh, glowMesh);
 
+  // Soft vertical-gradient atmospheric haze veils around the out-of-map perimeter
+  // so distant skyline geometry gradually fades & blurs into the horizon sky.
+  const createHazeAlphaTexture = (peakAlpha: number): THREE.CanvasTexture | null => {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 4;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    grad.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
+    grad.addColorStop(0.32, `rgba(255, 255, 255, ${(peakAlpha * 0.45).toFixed(3)})`);
+    grad.addColorStop(0.68, `rgba(255, 255, 255, ${peakAlpha.toFixed(3)})`);
+    grad.addColorStop(1.0, `rgba(255, 255, 255, ${(peakAlpha * 0.85).toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  const innerHazeTex = createHazeAlphaTexture(0.28);
+  const outerHazeTex = createHazeAlphaTexture(0.48);
+
+  const dayHaze = new THREE.Color(0x9bc7f0);
+  const nightHaze = new THREE.Color(0x162744);
+
+  const innerHazeMat = new THREE.MeshBasicMaterial({
+    color: dayHaze.clone(),
+    ...(innerHazeTex ? { alphaMap: innerHazeTex } : {}),
+    transparent: true,
+    opacity: innerHazeTex ? 1 : 0.14,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: false,
+  });
+  const innerHazeVeil = new THREE.Mesh(
+    new THREE.CylinderGeometry(108, 108, 42, 48, 1, true),
+    innerHazeMat,
+  );
+  innerHazeVeil.name = 'HorizonHazeVeil_Inner';
+  innerHazeVeil.position.set(24, 18, 12);
+
+  const outerHazeMat = new THREE.MeshBasicMaterial({
+    color: dayHaze.clone(),
+    ...(outerHazeTex ? { alphaMap: outerHazeTex } : {}),
+    transparent: true,
+    opacity: outerHazeTex ? 1 : 0.24,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: false,
+  });
+  const outerHazeVeil = new THREE.Mesh(
+    new THREE.CylinderGeometry(148, 148, 60, 48, 1, true),
+    outerHazeMat,
+  );
+  outerHazeVeil.name = 'HorizonHazeVeil_Outer';
+  outerHazeVeil.position.set(24, 24, 12);
+
+  group.add(innerHazeVeil, outerHazeVeil);
+
   const dayGround = new THREE.Color(0x627060);
   const nightGround = new THREE.Color(0x1b2638);
   const dayBlock = new THREE.Color(0x93a4b5);
@@ -128,6 +189,8 @@ export function buildDistantHorizon(): DistantHorizonHandle {
     updateTimeOfDay(nightFactor: number): void {
       horizonGroundMat.color.copy(dayGround).lerp(nightGround, nightFactor);
       blockMat.color.copy(dayBlock).lerp(nightBlock, nightFactor);
+      innerHazeMat.color.copy(dayHaze).lerp(nightHaze, nightFactor);
+      outerHazeMat.color.copy(dayHaze).lerp(nightHaze, nightFactor);
       glowMat.emissiveIntensity = THREE.MathUtils.lerp(0.06, 0.72, nightFactor);
     },
   };

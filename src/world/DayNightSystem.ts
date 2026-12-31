@@ -21,7 +21,7 @@ export function nightFactorForClockMinutes(clockMinutes: number): number {
 }
 
 const DAY_SKY_COLOR = new THREE.Color(0x9bc7f0);
-const NIGHT_SKY_COLOR = new THREE.Color(0x0b1530);
+const NIGHT_SKY_COLOR = new THREE.Color(0x162744);
 
 const DAY_HEMI_SKY = new THREE.Color(0xdceeff);
 const DAY_HEMI_GROUND = new THREE.Color(0x7d746b);
@@ -35,11 +35,21 @@ const NIGHT_FILL_COLOR = new THREE.Color(0x88b0f0);
 const LAMP_DAY_COLOR = new THREE.Color(0xf8fafc);
 const LAMP_NIGHT_COLOR = new THREE.Color(0xfde68a);
 
+function createSeededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state += 0x6d2b79f5;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function createSkyTexture(mode: TimeOfDay): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
+  canvas.width = 1024;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
@@ -52,59 +62,147 @@ function createSkyTexture(mode: TimeOfDay): THREE.CanvasTexture | null {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Soft sun halo
-    const sunGrad = ctx.createRadialGradient(390, 62, 4, 390, 62, 48);
+    // Soft sun halo (full-canvas fill so gradient never clips into a square)
+    const sunGrad = ctx.createRadialGradient(780, 124, 8, 780, 124, 110);
     sunGrad.addColorStop(0, 'rgba(255, 252, 232, 0.98)');
-    sunGrad.addColorStop(0.35, 'rgba(254, 240, 138, 0.55)');
+    sunGrad.addColorStop(0.32, 'rgba(254, 240, 138, 0.5)');
     sunGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
     ctx.fillStyle = sunGrad;
-    ctx.fillRect(335, 10, 110, 110);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // Subtle procedural cirrus clouds
     ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
     [
-      [92, 64, 58, 12],
-      [130, 60, 44, 10],
-      [250, 48, 70, 13],
-      [295, 52, 48, 9],
-      [440, 82, 54, 11],
+      [184, 128, 116, 22],
+      [260, 120, 88, 18],
+      [500, 96, 140, 24],
+      [590, 104, 96, 17],
+      [880, 164, 108, 21],
     ].forEach(([cx, cy, rx, ry]) => {
       ctx.beginPath();
       ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
     });
   } else {
-    grad.addColorStop(0.0, '#020617');
-    grad.addColorStop(0.45, '#0b1530');
-    grad.addColorStop(0.75, '#172554');
-    grad.addColorStop(1.0, '#1e293b');
+    // Rich natural midnight-indigo gradient blending smoothly into NIGHT_SKY_COLOR horizon fog
+    grad.addColorStop(0.0, '#071022');
+    grad.addColorStop(0.28, '#0c1a36');
+    grad.addColorStop(0.52, '#13264a');
+    grad.addColorStop(0.72, '#1a3159');
+    grad.addColorStop(0.88, '#1f365c');
+    grad.addColorStop(1.0, '#162744');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Deterministic procedural stars in upper hemisphere
-    for (let i = 0; i < 160; i++) {
-      const sx = (i * 197 + 29) % canvas.width;
-      const sy = (i * 89 + 13) % Math.floor(canvas.height * 0.58);
-      const radius = i % 7 === 0 ? 1.65 : i % 3 === 0 ? 1.15 : 0.75;
-      const alpha = i % 5 === 0 ? 0.92 : 0.6;
-      ctx.fillStyle = `rgba(241, 245, 249, ${alpha})`;
+    // Subtle Milky Way stardust band angled softly across upper sky
+    ctx.save();
+    ctx.translate(canvas.width * 0.52, canvas.height * 0.24);
+    ctx.rotate(-0.22);
+    const mwGrad = ctx.createRadialGradient(0, 0, 24, 0, 0, 360);
+    mwGrad.addColorStop(0.0, 'rgba(162, 188, 232, 0.085)');
+    mwGrad.addColorStop(0.45, 'rgba(120, 152, 208, 0.04)');
+    mwGrad.addColorStop(1.0, 'rgba(120, 152, 208, 0)');
+    ctx.fillStyle = mwGrad;
+    ctx.scale(1.6, 0.34);
+    ctx.beginPath();
+    ctx.arc(0, 0, 360, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Soft atmospheric night horizon glow (warm-slate coastal city bounce)
+    const horizonGlow = ctx.createLinearGradient(0, canvas.height * 0.48, 0, canvas.height * 0.85);
+    horizonGlow.addColorStop(0, 'rgba(56, 86, 134, 0)');
+    horizonGlow.addColorStop(0.6, 'rgba(56, 86, 134, 0.22)');
+    horizonGlow.addColorStop(1, 'rgba(22, 39, 68, 0)');
+    ctx.fillStyle = horizonGlow;
+    ctx.fillRect(0, canvas.height * 0.48, canvas.width, canvas.height * 0.38);
+
+    // Natural pseudo-random starfield (no diagonal grid pattern)
+    const rand = createSeededRandom(20261231);
+    const starTints = ['240, 246, 255', '214, 232, 255', '255, 244, 224', '228, 238, 252'];
+    for (let i = 0; i < 320; i++) {
+      const sx = rand() * canvas.width;
+      const heightBias = Math.pow(rand(), 1.35);
+      const sy = heightBias * canvas.height * 0.56;
+      const horizonFade = 1 - Math.max(0, (sy / (canvas.height * 0.56) - 0.55) / 0.45);
+      const roll = rand();
+      const radius = roll > 0.96 ? 1.8 : roll > 0.8 ? 1.25 : 0.72 + rand() * 0.35;
+      const alpha = (0.32 + rand() * 0.6) * horizonFade;
+      const tint = starTints[i % starTints.length];
+
+      ctx.fillStyle = `rgba(${tint}, ${alpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(sx, sy, radius, 0, Math.PI * 2);
       ctx.fill();
+
+      // Delicate glow on the brightest stars
+      if (roll > 0.965 && horizonFade > 0.5) {
+        const starGlow = ctx.createRadialGradient(sx, sy, 0.5, sx, sy, 6.5);
+        starGlow.addColorStop(0, `rgba(${tint}, ${(alpha * 0.55).toFixed(3)})`);
+        starGlow.addColorStop(1, `rgba(${tint}, 0)`);
+        ctx.fillStyle = starGlow;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // Glowing moon disc
-    const moonGlow = ctx.createRadialGradient(132, 54, 8, 132, 54, 42);
-    moonGlow.addColorStop(0, 'rgba(248, 250, 252, 0.96)');
-    moonGlow.addColorStop(0.32, 'rgba(186, 230, 253, 0.42)');
-    moonGlow.addColorStop(1, 'rgba(147, 197, 253, 0)');
-    ctx.fillStyle = moonGlow;
-    ctx.fillRect(86, 8, 94, 94);
+    // Subtle wispy night cirrus clouds
+    const drawNightCloud = (cx: number, cy: number, rx: number, ry: number, alpha: number): void => {
+      const cg = ctx.createRadialGradient(cx, cy, rx * 0.08, cx, cy, rx);
+      cg.addColorStop(0, `rgba(148, 178, 224, ${alpha})`);
+      cg.addColorStop(0.6, `rgba(116, 146, 198, ${(alpha * 0.45).toFixed(3)})`);
+      cg.addColorStop(1, 'rgba(92, 122, 172, 0)');
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ry / rx);
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    drawNightCloud(210, 148, 140, 22, 0.095);
+    drawNightCloud(325, 134, 110, 18, 0.075);
+    drawNightCloud(620, 168, 165, 24, 0.07);
+    drawNightCloud(840, 126, 130, 19, 0.065);
 
-    ctx.fillStyle = '#f8fafc';
+    // Unclipped atmospheric moon halo + softly shaded moon disc
+    const mx = 264;
+    const my = 112;
+    const outerGlow = ctx.createRadialGradient(mx, my, 12, mx, my, 145);
+    outerGlow.addColorStop(0.0, 'rgba(226, 240, 255, 0.55)');
+    outerGlow.addColorStop(0.22, 'rgba(168, 204, 248, 0.24)');
+    outerGlow.addColorStop(0.55, 'rgba(104, 148, 214, 0.07)');
+    outerGlow.addColorStop(1.0, 'rgba(104, 148, 214, 0)');
+    ctx.fillStyle = outerGlow;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(132, 54, 12, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(mx, my, 20, 0, Math.PI * 2);
+    ctx.clip();
+
+    const moonDisc = ctx.createRadialGradient(mx - 6, my - 6, 3, mx, my, 22);
+    moonDisc.addColorStop(0.0, '#f8fafc');
+    moonDisc.addColorStop(0.7, '#dce7f5');
+    moonDisc.addColorStop(1.0, '#a8bdd8');
+    ctx.fillStyle = moonDisc;
+    ctx.fillRect(mx - 22, my - 22, 44, 44);
+
+    // Soft lunar mare patches
+    ctx.fillStyle = 'rgba(116, 138, 170, 0.24)';
+    [
+      [mx - 5, my - 4, 6.5, 5],
+      [mx + 6, my + 3, 5.5, 4.5],
+      [mx - 1, my + 8, 4.8, 3.8],
+      [mx + 5, my - 8, 3.6, 3.2],
+    ].forEach(([cx, cy, rx, ry]) => {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -154,7 +252,7 @@ export class DayNightSystem {
 
     this.nightDomeMat = new THREE.MeshBasicMaterial({
       ...(nightTex ? { map: nightTex } : {}),
-      color: nightTex ? 0xffffff : 0x0b1530,
+      color: nightTex ? 0xffffff : 0x162744,
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
@@ -162,9 +260,9 @@ export class DayNightSystem {
       opacity: 0,
     });
 
-    const dayDome = new THREE.Mesh(new THREE.SphereGeometry(185, 24, 16), this.dayDomeMat);
+    const dayDome = new THREE.Mesh(new THREE.SphereGeometry(185, 48, 32), this.dayDomeMat);
     dayDome.name = 'SkyDome_Day';
-    const nightDome = new THREE.Mesh(new THREE.SphereGeometry(183, 24, 16), this.nightDomeMat);
+    const nightDome = new THREE.Mesh(new THREE.SphereGeometry(183, 48, 32), this.nightDomeMat);
     nightDome.name = 'SkyDome_Night';
     this.skyGroup.add(dayDome, nightDome);
 
@@ -328,8 +426,8 @@ export class DayNightSystem {
       }
       if (scene.fog instanceof THREE.Fog) {
         scene.fog.color.copy(targetBg);
-        scene.fog.near = THREE.MathUtils.lerp(78, 68, this.nightFactor);
-        scene.fog.far = THREE.MathUtils.lerp(245, 235, this.nightFactor);
+        scene.fog.near = THREE.MathUtils.lerp(68, 58, this.nightFactor);
+        scene.fog.far = THREE.MathUtils.lerp(195, 185, this.nightFactor);
       }
     }
 

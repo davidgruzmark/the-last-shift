@@ -13,6 +13,9 @@ export interface NpcVisualConfig {
   hairColor?: number;
   shirtColor?: number;
   pantsColor?: number;
+  shoeColor?: number;
+  shoeStyle?: 'default' | 'allstar';
+  hoodie?: boolean;
   casual?: boolean;
   variant?: 'default' | 'female';
   hairStyle?: 'short' | 'ponytail' | 'highFade' | 'curly';
@@ -90,6 +93,71 @@ function getMetallicStudioEnvMap(): THREE.CubeTexture | null {
   return cube;
 }
 
+const ponytailTextureCache = new Map<number, THREE.CanvasTexture | null>();
+function getPonytailHairTexture(baseHex: number): THREE.CanvasTexture | null {
+  if (ponytailTextureCache.has(baseHex)) return ponytailTextureCache.get(baseHex) ?? null;
+  if (typeof document === 'undefined') {
+    ponytailTextureCache.set(baseHex, null);
+    return null;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    ponytailTextureCache.set(baseHex, null);
+    return null;
+  }
+
+  const base = new THREE.Color(baseHex);
+  const dark = base.clone().multiplyScalar(0.58);
+  const mid = base.clone().multiplyScalar(1.12);
+  const sheen = base.clone().lerp(new THREE.Color(0x8a6d5a), 0.34);
+
+  const vertGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  vertGrad.addColorStop(0.0, `#${dark.getHexString()}`);
+  vertGrad.addColorStop(0.22, `#${base.getHexString()}`);
+  vertGrad.addColorStop(0.58, `#${mid.getHexString()}`);
+  vertGrad.addColorStop(1.0, `#${dark.getHexString()}`);
+  ctx.fillStyle = vertGrad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Subtle layered vertical hair strands for depth
+  for (let i = 0; i < 28; i++) {
+    const x = (i / 28) * canvas.width + ((i * 17) % 5) * 0.35;
+    const width = i % 3 === 0 ? 2.2 : 1.2;
+    const isLight = i % 4 === 0;
+    ctx.fillStyle = isLight
+      ? `rgba(${Math.round(sheen.r * 255)}, ${Math.round(sheen.g * 255)}, ${Math.round(sheen.b * 255)}, 0.42)`
+      : 'rgba(8, 5, 5, 0.34)';
+    ctx.fillRect(x, 0, width, canvas.height);
+  }
+
+  // Soft curved specular sheen band along the upper-middle curve of the ponytail
+  const sheenGrad = ctx.createLinearGradient(0, 26, 0, 56);
+  sheenGrad.addColorStop(0.0, 'rgba(255, 240, 228, 0)');
+  sheenGrad.addColorStop(0.5, 'rgba(255, 240, 228, 0.22)');
+  sheenGrad.addColorStop(1.0, 'rgba(255, 240, 228, 0)');
+  ctx.fillStyle = sheenGrad;
+  ctx.fillRect(0, 26, canvas.width, 30);
+
+  // Gentle side vignette so strands wrap smoothly around box faces
+  const sideGrad = ctx.createLinearGradient(0, 0, canvas.width, 0);
+  sideGrad.addColorStop(0.0, 'rgba(0, 0, 0, 0.26)');
+  sideGrad.addColorStop(0.18, 'rgba(0, 0, 0, 0)');
+  sideGrad.addColorStop(0.82, 'rgba(0, 0, 0, 0)');
+  sideGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.26)');
+  ctx.fillStyle = sideGrad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  ponytailTextureCache.set(baseHex, tex);
+  return tex;
+}
+
 /**
  * Articulated Stylized Low-Poly IKEA employee NPC matching Kfir's art direction,
  * supporting walking, idle, sitting, and distinct default/female silhouettes.
@@ -117,12 +185,15 @@ export function createNpcModel(
     isSecurityUniform ? 0.86 : 0.85,
   );
   const isCasual = config.casual === true;
+  const shoeStyle = config.shoeStyle ?? 'default';
   const shoesMat = new THREE.MeshStandardMaterial({
-    color: isSecurityUniform ? IKEA_COLORS.boots : 0x1d1e22,
+    color: config.shoeColor ?? (isSecurityUniform ? IKEA_COLORS.boots : 0x1d1e22),
     roughness: isSecurityUniform ? 0.72 : 0.75,
     metalness: isSecurityUniform ? 0.1 : 0.04,
     flatShading: true,
   });
+  const soleWhiteMat = shoeStyle === 'allstar' ? mat(0xf1f5f9, 0.62) : null;
+  const soleStripeMat = shoeStyle === 'allstar' ? mat(0x111318, 0.7) : null;
   const collarMat = isSecurityUniform ? mat(IKEA_COLORS.poloCollar, 0.8) : null;
   const eyeMat = mat(0x141418, 0.3);
 
@@ -171,12 +242,49 @@ export function createNpcModel(
       pantsMat,
     );
     shin.position.y = (shinBottom - kneeY) / 2;
+    const shoeBaseW = shoeW * wScale;
+    const shoeBaseD = 0.21 * dScale;
+    const shoeY = -0.68 * hScale - kneeY;
     const shoe = new THREE.Mesh(
-      new THREE.BoxGeometry(shoeW * wScale, 0.095, 0.21 * dScale),
+      new THREE.BoxGeometry(shoeBaseW, 0.095, shoeBaseD),
       shoesMat,
     );
-    shoe.position.set(0, -0.68 * hScale - kneeY, 0.028 * dScale);
+    shoe.name = 'NpcShoe';
+    shoe.position.set(0, shoeY, 0.028 * dScale);
     knee.add(shin, shoe);
+
+    if (shoeStyle === 'allstar' && soleWhiteMat && soleStripeMat) {
+      const sole = new THREE.Mesh(
+        new THREE.BoxGeometry(shoeBaseW * 1.03, 0.028, shoeBaseD * 1.03),
+        soleWhiteMat,
+      );
+      sole.name = 'NpcShoeSole';
+      sole.position.set(0, shoeY - 0.036, 0.028 * dScale);
+
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(shoeBaseW * 1.04, 0.008, shoeBaseD * 1.035),
+        soleStripeMat,
+      );
+      stripe.name = 'NpcShoeStripe';
+      stripe.position.set(0, shoeY - 0.024, 0.028 * dScale);
+
+      const toeCap = new THREE.Mesh(
+        new THREE.BoxGeometry(shoeBaseW * 1.02, 0.044, shoeBaseD * 0.28),
+        soleWhiteMat,
+      );
+      toeCap.name = 'NpcShoeToeCap';
+      toeCap.position.set(0, shoeY - 0.012, 0.028 * dScale + shoeBaseD * 0.38);
+
+      const laces = new THREE.Mesh(
+        new THREE.BoxGeometry(shoeBaseW * 0.56, 0.014, shoeBaseD * 0.32),
+        soleWhiteMat,
+      );
+      laces.name = 'NpcShoeLaces';
+      laces.position.set(0, shoeY + 0.044, 0.028 * dScale + shoeBaseD * 0.14);
+
+      knee.add(sole, stripe, toeCap, laces);
+    }
+
     legPivot.add(thigh, knee);
     hips.add(legPivot);
     return { legPivot, knee };
@@ -188,19 +296,29 @@ export function createNpcModel(
     armPivot.position.set(x * wScale, 0.44 * hScale, 0);
     const scaledSleeveW = sleeveW * wScale;
     const scaledArmW = armW * Math.sqrt(wScale);
+    const hasLongSleeves = config.jacketColor !== undefined || config.hoodie === true;
     const sleeveMat = config.jacketColor !== undefined ? mat(config.jacketColor, 0.78) : shirtMat;
     const sleeve = new THREE.Mesh(
       new THREE.BoxGeometry(scaledSleeveW, 0.19 * hScale, (sleeveW + 0.01) * dScale),
       sleeveMat,
     );
     sleeve.position.y = -0.08 * hScale;
-    const lowerArmMat = config.jacketColor !== undefined ? sleeveMat : skinMat;
+    const lowerArmMat = hasLongSleeves ? sleeveMat : skinMat;
     const arm = new THREE.Mesh(
-      new THREE.BoxGeometry(scaledArmW, 0.31 * hScale, scaledArmW),
+      new THREE.BoxGeometry(scaledArmW, (hasLongSleeves ? 0.24 : 0.31) * hScale, scaledArmW),
       lowerArmMat,
     );
-    arm.position.y = -0.31 * hScale;
+    arm.position.y = (hasLongSleeves ? -0.275 : -0.31) * hScale;
     armPivot.add(sleeve, arm);
+    if (hasLongSleeves) {
+      const hand = new THREE.Mesh(
+        new THREE.BoxGeometry(scaledArmW * 0.94, 0.08 * hScale, scaledArmW * 0.94),
+        skinMat,
+      );
+      hand.name = 'NpcHand';
+      hand.position.y = -0.43 * hScale;
+      armPivot.add(hand);
+    }
     if (isSecurityUniform && collarMat) {
       const sleeveCuff = new THREE.Mesh(
         new THREE.BoxGeometry((sleeveW + 0.006) * wScale, 0.025 * hScale, (sleeveW + 0.016) * dScale),
@@ -283,7 +401,36 @@ export function createNpcModel(
     chest.name = 'FemaleTorso';
     chest.position.y = 0.25;
     torso.add(chest);
-    if (!isCasual) {
+    if (config.hoodie === true) {
+      const hoodieShadeMat = mat(
+        new THREE.Color(config.shirtColor ?? 0x181a1f).offsetHSL(0, 0, 0.05).getHex(),
+        0.86,
+      );
+      const stringMat = mat(0xd1d5db, 0.65);
+
+      const hoodCollar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.065, 0.22), hoodieShadeMat);
+      hoodCollar.name = 'FemaleHoodieCollar';
+      hoodCollar.position.set(0, 0.495, -0.005);
+
+      const hoodBack = new THREE.Mesh(new THREE.BoxGeometry(0.285, 0.14, 0.12), hoodieShadeMat);
+      hoodBack.name = 'FemaleHoodieHood';
+      hoodBack.position.set(0, 0.455, -0.145);
+      hoodBack.rotation.x = 0.26;
+
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.14, 0.032), hoodieShadeMat);
+      pocket.name = 'FemaleHoodiePocket';
+      pocket.position.set(0, 0.135, 0.102);
+
+      const stringGeo = new THREE.BoxGeometry(0.012, 0.115, 0.012);
+      const stringL = new THREE.Mesh(stringGeo, stringMat);
+      stringL.name = 'FemaleHoodieStringL';
+      stringL.position.set(0.042, 0.415, 0.11);
+      const stringR = new THREE.Mesh(stringGeo, stringMat);
+      stringR.name = 'FemaleHoodieStringR';
+      stringR.position.set(-0.042, 0.415, 0.11);
+
+      torso.add(hoodCollar, hoodBack, pocket, stringL, stringR);
+    } else if (!isCasual) {
       const collar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.065, 0.18), palette.ikeaBlue);
       collar.name = 'NpcCollar';
       collar.position.set(0, 0.505, 0.01);
@@ -358,20 +505,42 @@ export function createNpcModel(
     } else if (hairStyle === 'ponytail') {
       const hairTieMat = isCasual ? mat(0x2a2428, 0.72) : palette.ikeaBlue;
       const hairTie = new THREE.Mesh(
-        new THREE.BoxGeometry(0.11, 0.055, 0.05),
+        new THREE.BoxGeometry(0.112, 0.055, 0.052),
         hairTieMat,
       );
       hairTie.name = 'FemaleHairTie';
       hairTie.position.set(0, 0.225, -0.215);
-      const ponytail = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.32, 0.095), hairMat);
+
+      const ponytailTex = getPonytailHairTexture(config.hairColor ?? 0x3b281c);
+      const ponytailMat = ponytailTex
+        ? new THREE.MeshStandardMaterial({
+          map: ponytailTex,
+          color: 0xffffff,
+          roughness: 0.76,
+          metalness: 0.04,
+          flatShading: false,
+        })
+        : hairMat;
+
+      const ponytail = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.32, 0.098), ponytailMat);
       ponytail.name = 'FemalePonytail';
       ponytail.position.set(0, 0.075, -0.255);
       ponytail.rotation.x = 0.24;
-      const ponytailTip = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.12, 0.075), hairMat);
+
+      const ponytailRidge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.082, 0.24, 0.028),
+        ponytailMat,
+      );
+      ponytailRidge.name = 'FemalePonytailStrand';
+      ponytailRidge.position.set(0, 0.08, -0.305);
+      ponytailRidge.rotation.x = 0.24;
+
+      const ponytailTip = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.125, 0.076), ponytailMat);
       ponytailTip.name = 'FemalePonytailTip';
       ponytailTip.position.set(0, -0.11, -0.305);
       ponytailTip.rotation.x = 0.14;
-      headGroup.add(hairTie, ponytail, ponytailTip);
+
+      headGroup.add(hairTie, ponytail, ponytailRidge, ponytailTip);
     }
 
     if (config.glasses === 'round') {

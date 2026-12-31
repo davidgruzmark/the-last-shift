@@ -293,7 +293,7 @@ export class GameEngine {
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(0x9bc7f0);
-    this.scene.fog = new THREE.Fog(0x9bc7f0, 78, 245);
+    this.scene.fog = new THREE.Fog(0x9bc7f0, 68, 195);
 
     // Image-based ambient light (the "HDRI sky" idea, generated locally by
     // RoomEnvironment — no download). Gives metals, glass, car paint and
@@ -327,6 +327,7 @@ export class GameEngine {
       this.surveillance.getWallFeedTextures(),
     );
     this.worldManager.dayNight.resetShift();
+    this.phone.setClockProvider(() => formatShiftClock(this.worldManager.dayNight.getClockMinutes()));
     this.scene.add(this.worldManager.root);
     this.roadTraffic = new RoadTrafficSystem(this.worldManager.palette, this.collision);
     this.scene.add(this.roadTraffic.group);

@@ -277,11 +277,12 @@ function buildShiranHouse(
   const shiran = createNpcModel(palette, {
     variant: 'female',
     casual: true,
+    hoodie: true,
     hairStyle: 'ponytail',
     skinColor: 0xb88462,
     hairColor: 0x140e0c,
-    shirtColor: 0x6b4c7a,
-    pantsColor: 0x2c3340,
+    shirtColor: 0x181a1f, // Black hoodie
+    pantsColor: 0x2f5a8a, // Blue jeans
   });
   shiran.root.name = 'npc-shiran';
   shiran.hips.name = 'npc-shiran-hips';

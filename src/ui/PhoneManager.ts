@@ -76,8 +76,8 @@ const FRIENDS_BURST_SCRIPTS: Record<
     { delaySec: 7.2, memberId: 'mor', textKey: 'friends.msg.shift2' },
   ],
   'm2-complete': [
-    { delaySec: 0, memberId: 'lior', textKey: 'friends.msg.m2_1' },
-    { delaySec: 3.4, memberId: 'david', textKey: 'friends.msg.m2_2' },
+    { delaySec: 2.2, memberId: 'lior', textKey: 'friends.msg.m2_1' },
+    { delaySec: 5.6, memberId: 'david', textKey: 'friends.msg.m2_2' },
   ],
   'm3-daytona': [
     { delaySec: 0, memberId: 'mor', textKey: 'friends.msg.m3_1' },
@@ -94,13 +94,13 @@ const FRIENDS_BURST_SCRIPTS: Record<
     { delaySec: 6.4, memberId: 'mor', textKey: 'friends.msg.m6_3' },
   ],
   'm7-complete': [
-    { delaySec: 0, memberId: 'mor', textKey: 'friends.msg.m7_1' },
-    { delaySec: 3.0, memberId: 'david', textKey: 'friends.msg.m7_2' },
+    { delaySec: 2.2, memberId: 'mor', textKey: 'friends.msg.m7_1' },
+    { delaySec: 5.2, memberId: 'david', textKey: 'friends.msg.m7_2' },
   ],
   'm8-complete': [
-    { delaySec: 0, memberId: 'lior', textKey: 'friends.msg.m8_1' },
-    { delaySec: 2.8, memberId: 'mor', textKey: 'friends.msg.m8_2' },
-    { delaySec: 5.6, memberId: 'david', textKey: 'friends.msg.m8_3' },
+    { delaySec: 2.2, memberId: 'lior', textKey: 'friends.msg.m8_1' },
+    { delaySec: 5.0, memberId: 'mor', textKey: 'friends.msg.m8_2' },
+    { delaySec: 7.8, memberId: 'david', textKey: 'friends.msg.m8_3' },
   ],
 };
 
@@ -131,6 +131,7 @@ export class PhoneManager {
   private callStatus: 'ringing' | 'connected' | null = null;
   private openedForCall = false;
   private readonly eventBus?: EventBus<GameEvents>;
+  private clockProvider?: () => string;
 
   constructor(eventBus?: EventBus<GameEvents>, seedDefaultMessages = true) {
     this.eventBus = eventBus;
@@ -445,7 +446,14 @@ export class PhoneManager {
     return msg;
   }
 
+  setClockProvider(provider: () => string): void {
+    this.clockProvider = provider;
+  }
+
   private formatNow(): string {
+    if (this.clockProvider) {
+      return this.clockProvider();
+    }
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
