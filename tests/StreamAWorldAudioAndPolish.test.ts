@@ -324,6 +324,10 @@ describe('Stream A: Audio, Environment 3D, Restroom, Traffic & Day-Night Shift',
       expect(enteringPose.lookAt.x).toBeGreaterThanOrEqual(41.8);
 
       // 4. E exits through the opening door and closes it before restoring gameplay.
+      // (after the post-fart shock cutaway lands)
+      for (let i = 0; i < 200 && easterEgg.isFartShockActive(); i++) {
+        easterEgg.update(playerPos, 2, 0.05);
+      }
       easterEgg.toggleDoor();
       expect(easterEgg.getStallState()).toBe('exiting');
       expect(isDoorColliderEnabled()).toBe(false);

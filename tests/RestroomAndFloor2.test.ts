@@ -7,9 +7,11 @@ import { AssetManager } from '../src/core/AssetManager';
 import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { i18n } from '../src/i18n/LocalizationManager';
 import { InteractionManager } from '../src/interaction/InteractionManager';
+import { CustomerAISystem } from '../src/npcs/CustomerAI';
 import { DialogueManager } from '../src/npcs/DialogueManager';
 import { CollisionManager } from '../src/world/CollisionManager';
 import {
+  FART_SHOCK_TOTAL_SEC,
   RESTROOM_BOUNDS,
   RESTROOM_CLEANER_POS,
   RESTROOM_SINK_MIRROR_POS,
@@ -183,6 +185,8 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     );
     let stallExitedEvents = 0;
     bus.on('restroom:stallExited', () => stallExitedEvents++);
+    let fartHeardEvents = 0;
+    bus.on('restroom:fartHeard', () => fartHeardEvents++);
     const f2FloorState = {
       committedFloor: 2 as const,
       onTransition: false,
@@ -240,6 +244,24 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
       .toBeGreaterThan(0);
     expect(easterEgg.stallDoorInteractable?.getPromptText()).toBe('[E] Exit stall');
 
+    // 2b. Post-fart shock cutaway: the store hears it once, exit is held
+    // while the camera zooms out to the customers and back to the stall.
+    expect(easterEgg.isFartShockActive()).toBe(true);
+    const stallPose = easterEgg.getStallCameraPose();
+    bus.emit('input:interact', {});
+    expect(easterEgg.getStallState()).toBe('occupied');
+    let widestX = stallPose.position.x;
+    for (let i = 0; i < 200 && easterEgg.isFartShockActive(); i++) {
+      easterEgg.update(playerPosition, 2, 0.05);
+      widestX = Math.min(widestX, easterEgg.getStallCameraPose().position.x);
+    }
+    expect(fartHeardEvents).toBe(1);
+    expect(widestX).toBeLessThan(33); // pulled out west of the restroom entrance
+    expect(easterEgg.isFartShockActive()).toBe(false);
+    expect(easterEgg.getStallCameraPose().position.x).toBeCloseTo(stallPose.position.x, 2);
+    expect(FART_SHOCK_TOTAL_SEC).toBeGreaterThan(4);
+    expect(FART_SHOCK_TOTAL_SEC).toBeLessThan(7);
+
     // 3. The input:interact (E) EventBus flow starts a smooth exit even if distance
     // or normal interaction gating would not expose the stall target.
     bus.emit('input:interact', {});
@@ -292,6 +314,9 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     for (let i = 0; i < 50 && easterEgg.getStallState() === 'entering'; i++) {
       easterEgg.update(playerPosition, 2, 0.05);
     }
+    for (let i = 0; i < 200 && easterEgg.isFartShockActive(); i++) {
+      easterEgg.update(playerPosition, 2, 0.05);
+    }
     easterEgg.stallDoorInteractable?.onInteract();
     for (let i = 0; i < 50 && easterEgg.getStallState() !== 'closed'; i++) {
       easterEgg.update(playerPosition, 2, 0.05);
@@ -322,6 +347,43 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     expect(standalone.getObjectByName('Floor2Restrooms')).toBeDefined();
     expect(standalone.getObjectByName('f2-rest-cashier')).toBeUndefined(); // Noa is an NPC, not a static rig
     expect(standalone.getObjectByName('f2-rest-ice-cream-machine')).toBeDefined();
+  });
+
+  it('freezes customers in shock at the fart, stages extras in frame, then resumes routines', () => {
+    const assets = new AssetManager();
+    const collision = new CollisionManager();
+    const world = new WorldManager(assets, collision, []);
+    const customers = new CustomerAISystem(world.palette, collision);
+    const playerPos = new THREE.Vector3(42.35, FLOOR2_Y, 17.15);
+
+    expect(customers.getFartShockExtraCount()).toBe(0);
+    customers.triggerFartShock(3);
+    expect(customers.isFartShockActive()).toBe(true);
+    expect(customers.getFartShockExtraCount()).toBe(4);
+
+    // Roaming customers hold position while shocked.
+    const before = customers.getCustomerStates().map((s) => s.position.clone());
+    for (let i = 0; i < 40; i++) customers.update(0.05, playerPos, 2, []);
+    const during = customers.getCustomerStates();
+    during.forEach((s, i) => {
+      if (s.escalatorPhase === 'none') {
+        expect(s.position.distanceTo(before[i])).toBeLessThan(0.01);
+      }
+    });
+    expect(customers.isFartShockActive()).toBe(true);
+
+    // After the shock the extras vanish and routines move again.
+    for (let i = 0; i < 40 && customers.isFartShockActive(); i++) {
+      customers.update(0.05, playerPos, 2, []);
+    }
+    expect(customers.isFartShockActive()).toBe(false);
+    expect(customers.getFartShockExtraCount()).toBe(0);
+    const frozenAt = customers.getCustomerStates().map((s) => s.position.clone());
+    for (let i = 0; i < 120; i++) customers.update(0.05, playerPos, 2, []);
+    const moved = customers
+      .getCustomerStates()
+      .some((s, i) => s.position.distanceTo(frozenAt[i]) > 0.2);
+    expect(moved).toBe(true);
   });
 
   it('ships quick-reverb-fart.mp3 (>30KB) and plays safely in Node without throwing', () => {
