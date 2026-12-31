@@ -282,6 +282,9 @@ export class InputManager {
     if (event.code === 'KeyV' && isFreshPress) {
       this.eventBus.emit('input:aimToggle', {});
     }
+    if (event.code === 'KeyX' && isFreshPress) {
+      this.eventBus.emit('input:shoulderSwap', {});
+    }
     if (event.code === 'KeyF' && isFreshPress) {
       this.eventBus.emit('input:fire', {});
     }
@@ -370,7 +373,7 @@ export class InputManager {
   };
 
   private handleMouseMove = (event: MouseEvent): void => {
-    if (this.pointerLocked || this.isDragging) {
+    if (this.pointerLocked || this.isDragging || this.isAimingHeld) {
       this.lookDeltaX += event.movementX;
       this.lookDeltaY += event.movementY;
     }

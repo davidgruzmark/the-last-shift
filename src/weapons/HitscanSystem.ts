@@ -43,6 +43,7 @@ function intersectRaySphereOrCylinder(
   radius: number,
   height: number,
   maxDist: number,
+  minDist = 0.05,
 ): number | null {
   // Approximate standing humanoid / prop volume via 2 stacked spheres for fast, accurate arcade hits
   const testSphere = (cy: number, r: number): number | null => {
@@ -54,7 +55,7 @@ function intersectRaySphereOrCylinder(
     const disc = b * b - c;
     if (disc < 0) return null;
     const t = -b - Math.sqrt(disc);
-    if (t > 0.05 && t <= maxDist) return t;
+    if (t >= minDist && t <= maxDist) return t;
     return null;
   };
 
@@ -90,17 +91,28 @@ export class HitscanSystem {
     dynamicProps?: DynamicPropSystem,
     shootableTargets: readonly ShootableTarget[] = [],
     maxDistance = 55,
+    minDistance = 0.05,
   ): HitscanShotResult {
     const dir = rayDirection.clone().normalize();
+    const safeMinDist = Math.max(0.05, Math.min(minDistance, maxDistance - 0.1));
 
     // 1. Solid world geometry check (ignore NPC & mission cart/forklift colliders tested explicitly below)
-    const wallHit = this.collision.raycastWorld(
-      rayOrigin,
+    const wallRayStart =
+      safeMinDist > 0.05 ? rayOrigin.clone().addScaledVector(dir, safeMinDist) : rayOrigin;
+    const wallRayLen = Math.max(0.1, maxDistance - (safeMinDist > 0.05 ? safeMinDist : 0));
+    const rawWallHit = this.collision.raycastWorld(
+      wallRayStart,
       dir,
-      maxDistance,
+      wallRayLen,
       ['kfir', 'm1-cart-col', 'm2-cart-col', 'm4-forklift-col'],
       ['npc-col-'],
     );
+    const wallHit = rawWallHit
+      ? {
+          point: rawWallHit.point,
+          distance: rawWallHit.distance + (safeMinDist > 0.05 ? safeMinDist : 0),
+        }
+      : null;
     const maxAllowedDist = wallHit ? wallHit.distance : maxDistance;
 
     // 2. Check active mission shootable targets (e.g., M02 cart brake latch, M04 emergency cut-off, M05 suspect warning)
@@ -117,6 +129,7 @@ export class HitscanSystem {
         target.radius,
         target.height,
         bestTargetDist,
+        safeMinDist,
       );
       if (t !== null && t < bestTargetDist) {
         bestTargetDist = t;
@@ -145,7 +158,15 @@ export class HitscanSystem {
 
     for (const npc of npcs) {
       npcPos.copy(npc.getWorldPosition());
-      const t = intersectRaySphereOrCylinder(rayOrigin, dir, npcPos, 0.44, 1.75, bestNpcDist);
+      const t = intersectRaySphereOrCylinder(
+        rayOrigin,
+        dir,
+        npcPos,
+        0.44,
+        1.75,
+        bestNpcDist,
+        safeMinDist,
+      );
       if (t !== null && t < bestNpcDist) {
         bestNpcDist = t;
         bestNpc = npc;
@@ -164,6 +185,7 @@ export class HitscanSystem {
           Math.max(0.32, prop.radius * 1.1),
           Math.max(0.45, prop.height),
           bestPropDist,
+          safeMinDist,
         );
         if (t !== null && t < bestPropDist) {
           bestPropDist = t;

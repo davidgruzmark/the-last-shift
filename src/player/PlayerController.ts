@@ -116,7 +116,13 @@ export class PlayerController {
     }
   }
 
-  update(dt: number, input: InputState, cameraYaw: number, forceFaceYaw?: number): void {
+  update(
+    dt: number,
+    input: InputState,
+    cameraYaw: number,
+    forceFaceYaw?: number,
+    isAiming = false,
+  ): void {
     // If seated, standing up is triggered by movement input, jump, or interact (E via event)
     if (this.seated) {
       const wantsStandUp =
@@ -149,16 +155,18 @@ export class PlayerController {
       wishZ /= wishLen;
     }
 
-    // Track sustained Shift+movement for smooth Run -> Sprint energy ramp
-    if (hasMoveInput && input.sprint && this.grounded) {
+    // Track sustained Shift+movement for smooth Run -> Sprint energy ramp (disabled during ADS)
+    if (hasMoveInput && input.sprint && !isAiming && this.grounded) {
       this.sprintHoldTime += dt;
-    } else if (!input.sprint || !hasMoveInput) {
+    } else if (!input.sprint || !hasMoveInput || isAiming) {
       this.sprintHoldTime = 0;
     }
 
     let targetSpeed = 0;
     if (hasMoveInput) {
-      if (input.sprint) {
+      if (isAiming) {
+        targetSpeed = PLAYER_CONFIG.walkSpeed * 0.62;
+      } else if (input.sprint) {
         const sprintRamp = THREE.MathUtils.clamp(
           (this.sprintHoldTime - PLAYER_CONFIG.sprintRampDelay) / 0.45,
           0,

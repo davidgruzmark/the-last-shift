@@ -31,6 +31,7 @@ export const CONTROL_REFERENCE_ROWS: readonly ControlReferenceRow[] = [
   { keys: 'E', labelKey: 'controls.ref.interact', category: 'actions' },
   { keys: '1 / Tab', labelKey: 'controls.ref.pistol', category: 'actions' },
   { keys: 'RMB / V', labelKey: 'controls.ref.aim', category: 'actions' },
+  { keys: 'X', labelKey: 'controls.ref.shoulder', category: 'actions' },
   { keys: 'LMB / F', labelKey: 'controls.ref.fire', category: 'actions' },
   { keys: 'R', labelKey: 'controls.ref.reload', category: 'actions' },
   { keys: 'Q', labelKey: 'controls.ref.slowmo', category: 'actions' },
@@ -128,7 +129,7 @@ export function formatKeycapsHtml(rawText: string): string {
   const escaped = escapeHtmlBasic(rawText);
   return escaped
     .replace(
-      /\[(WASD|Shift|Space|Esc|Enter|Tab|RMB|LMB|F3|E|Q|R|F|V|P|C|H|1|2|3|4|1-4|E\s*\/\s*Enter)\]/gi,
+      /\[(WASD|Shift|Space|Esc|Enter|Tab|RMB|LMB|F3|E|Q|R|F|V|X|P|C|H|1|2|3|4|1-4|E\s*\/\s*Enter)\]/gi,
       (_match, key: string) => `<kbd class="kbd-cap">${key}</kbd>`,
     )
     .replace(/^WASD\b/, '<kbd class="kbd-cap">WASD</kbd>');

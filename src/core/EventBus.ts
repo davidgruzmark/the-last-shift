@@ -23,6 +23,7 @@ export interface GameEvents {
   'achievement:unlocked': { id: string; title: string; description: string };
   'input:weaponToggle': Record<string, never>;
   'input:aimToggle': Record<string, never>;
+  'input:shoulderSwap': Record<string, never>;
   'input:reload': Record<string, never>;
   'input:fire': Record<string, never>;
   'input:confirm': Record<string, never>;

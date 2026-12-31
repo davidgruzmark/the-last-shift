@@ -206,6 +206,7 @@ export class GameEngine {
   private readonly weaponModel: WeaponModel;
   private readonly hitscan: HitscanSystem;
   private readonly weaponHUD: WeaponHUD;
+  private recentWeaponFireTimer = 0;
   private readonly sunLight: THREE.DirectionalLight;
   private readonly hemiLight: THREE.HemisphereLight | null;
   private readonly atmosphereParticles = new AtmosphereParticles();
@@ -1399,6 +1400,20 @@ export class GameEngine {
       }
     });
 
+    this.eventBus.on('input:shoulderSwap', () => {
+      if (
+        this.state.activeOverlay !== 'none' ||
+        this.dialogue.isActive() ||
+        this.vehicleManager.isInVehicle() ||
+        this.footballMiniGame.isMatchActive()
+      ) {
+        return;
+      }
+      if (!this.weaponController.isDrawn()) return;
+      this.thirdPersonCamera.toggleShoulderSide();
+      sfx.playUiTick();
+    });
+
     this.eventBus.on('input:reload', () => {
       if (this.steakMiniGame.isActive()) {
         this.steakMiniGame.retry();
@@ -1450,11 +1465,19 @@ export class GameEngine {
       }
       if (!this.weaponController.isDrawn()) return;
       if (this.weaponController.tryFire()) {
+        this.recentWeaponFireTimer = 0.55;
         sfx.playGunshot();
         this.weaponModel.triggerMuzzleFlash();
         this.thirdPersonCamera.addImpulse(0.08, 0.015);
         const gaze = this.thirdPersonCamera.getGazeRay();
         const muzzlePos = this.weaponModel.getMuzzleWorldPosition();
+        const playerRef = this.playerController.position
+          .clone()
+          .setY(this.playerController.position.y + 1.35);
+        const minHitDist = Math.max(
+          0.25,
+          playerRef.sub(gaze.origin).dot(gaze.direction) - 0.15,
+        );
         const hit = this.hitscan.fireShot(
           gaze.origin,
           gaze.direction,
@@ -1466,6 +1489,8 @@ export class GameEngine {
             ...this.breachSystem.getShootableTargets(),
             ...this.parkingIntroSystem.getShootableTargets(),
           ],
+          55,
+          minHitDist,
         );
         if (hit.hitType === 'target' || hit.hitType === 'npc' || hit.hitType === 'prop') {
           this.weaponController.notifyHitTarget();
@@ -2058,6 +2083,9 @@ export class GameEngine {
       this.weaponController.update(worldDt);
       this.weaponModel.update(worldDt);
       this.hitscan.update(worldDt);
+      if (this.recentWeaponFireTimer > 0) {
+        this.recentWeaponFireTimer = Math.max(0, this.recentWeaponFireTimer - worldDt);
+      }
       this.input.setLaptopAimActive(this.weaponController.isAiming());
 
       if (this.cinematicController.isCutsceneActive()) {
@@ -2104,8 +2132,11 @@ export class GameEngine {
           this.weaponController.setKeyAimHeld(controlsActive && Boolean(inputState.keyAimHeld));
           const isAiming = this.weaponController.isAiming();
           this.input.setLaptopAimActive(isAiming);
+          const weaponDrawn = this.weaponController.isDrawn();
           const aimFaceYaw =
-            isAiming || this.weaponController.getState() === 'firing'
+            isAiming ||
+            this.weaponController.getState() === 'firing' ||
+            (weaponDrawn && this.recentWeaponFireTimer > 0)
               ? this.thirdPersonCamera.getYaw() + Math.PI
               : undefined;
           this.vehicleManager.updateIdle(worldDt);
@@ -2170,14 +2201,14 @@ export class GameEngine {
           } else if (this.dialogue.isActive()) {
             this.cinematicController.update(worldDt);
           } else {
-            const isSprinting = this.playerController.animState === 'sprint';
-            this.thirdPersonCamera.update(
-              PHYSICS_STEP,
-              this.playerController.position,
-              inputState,
-              isAiming,
-              isSprinting,
-            );
+            // Apply look input before player movement so aimFaceYaw & wish direction use this frame's yaw
+            this.thirdPersonCamera.applyLookDelta(inputState.lookDeltaX, inputState.lookDeltaY);
+            const resolvedAimYaw =
+              isAiming ||
+              this.weaponController.getState() === 'firing' ||
+              (weaponDrawn && this.recentWeaponFireTimer > 0)
+                ? this.thirdPersonCamera.getYaw() + Math.PI
+                : aimFaceYaw;
             if (
               controlsActive &&
               (Math.abs(inputState.moveX) > 0.05 || Math.abs(inputState.moveZ) > 0.05)
@@ -2194,13 +2225,23 @@ export class GameEngine {
               playerDt,
               inputState,
               this.thirdPersonCamera.getYaw(),
-              aimFaceYaw,
+              resolvedAimYaw,
+              isAiming,
             );
             if (!this.wasGrounded && this.playerController.grounded) {
               this.thirdPersonCamera.addImpulse(0.025, -0.008);
               sfx.playJumpLand();
             }
             this.wasGrounded = this.playerController.grounded;
+            const isSprinting = this.playerController.animState === 'sprint';
+            this.thirdPersonCamera.update(
+              PHYSICS_STEP,
+              this.playerController.position,
+              { ...inputState, lookDeltaX: 0, lookDeltaY: 0 },
+              isAiming,
+              isSprinting,
+              weaponDrawn,
+            );
           }
         }
       }
@@ -2236,6 +2277,7 @@ export class GameEngine {
             inputState,
             this.weaponController.isAiming(),
             this.playerController.animState === 'sprint',
+            this.weaponController.isDrawn(),
           );
         }
       }
