@@ -293,9 +293,13 @@ function drawTvGameplayScreen(ctx: CanvasRenderingContext2D, w: number, h: numbe
   ctx.ellipse(w / 2, 46, 76, 30, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#0a4ea3';
-  ctx.font = '900 34px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '900 40px "Arial Black", Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.strokeStyle = '#0a4ea3';
+  ctx.lineWidth = 6;
+  ctx.lineJoin = 'round';
+  ctx.strokeText('IKEA', w / 2, 48);
   ctx.fillText('IKEA', w / 2, 48);
   ctx.restore();
 

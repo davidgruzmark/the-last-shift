@@ -22,7 +22,9 @@ export const MUSIC_PATTERNS: Record<MusicMood, MoodPattern> = {
   // melody over a low bass, darker filter, ~half level. Still scaled by
   // the user's music volume/mute settings via the master gain.
   tension: { tempo: 0.38, notes: [185, 175, 165, 175], bass: [82, 82, 78, 73], wave: 'triangle', gainScale: 0.5, filterHz: 1600, melodyEvery: 2 },
-  minigame: { tempo: 0.18, notes: [330, 392, 440, 392, 349, 330, 294, 330], bass: [165, 196, 175, 165], wave: 'square', gainScale: 1, filterHz: 4200, melodyEvery: 1 },
+  // Soft triangle at reduced level: the old square wave at full gain
+  // made the steak minigame start with a sharp, alarming buzz.
+  minigame: { tempo: 0.2, notes: [330, 392, 440, 392, 349, 330, 294, 330], bass: [165, 196, 175, 165], wave: 'triangle', gainScale: 0.7, filterHz: 2600, melodyEvery: 1 },
   ending: { tempo: 0.5, notes: [262, 330, 392, 330, 294, 262], bass: [131, 147, 165, 147], wave: 'sine', gainScale: 1, filterHz: 4200, melodyEvery: 1 },
 };
 
@@ -36,6 +38,7 @@ export class MusicSystem {
   private mood: MusicMood = 'menu';
   private volume = 0.45;
   private muted = false;
+  private ducked = false;
   private step = 0;
   private nextNoteAt = 0;
   private started = false;
@@ -75,6 +78,25 @@ export class MusicSystem {
     this.applyGain();
   }
 
+  /** Duck under dialogue/cinematics/pause instead of competing with them. */
+  setDucked(ducked: boolean): void {
+    if (this.ducked === ducked) return;
+    this.ducked = ducked;
+    this.applyGain();
+  }
+
+  isDucked(): boolean {
+    return this.ducked;
+  }
+
+  /** Stop scheduling and fade the bed out (session teardown). */
+  stop(): void {
+    this.started = false;
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.15);
+    }
+  }
+
   getMood(): MusicMood {
     return this.mood;
   }
@@ -82,6 +104,7 @@ export class MusicSystem {
   start(): void {
     this.started = true;
     this.ensureContext();
+    this.applyGain();
   }
 
   update(): void {
@@ -134,8 +157,10 @@ export class MusicSystem {
 
   private applyGain(): void {
     if (!this.master || !this.ctx) return;
-    const gain = this.muted ? 0 : this.volume * 0.28 * MUSIC_PATTERNS[this.mood].gainScale;
-    this.master.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.04);
+    const gain =
+      (this.muted ? 0 : this.volume * 0.28 * MUSIC_PATTERNS[this.mood].gainScale) *
+      (this.ducked ? 0.32 : 1);
+    this.master.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.25);
   }
 
   private ensureContext(): AudioContext | null {

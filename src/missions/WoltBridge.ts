@@ -5,7 +5,7 @@ import type { DialogueLine } from '../npcs/DialogueManager';
  * Breach, Omer and Kfir are starving, Kfir radios the Giant to ask if he
  * wants in, orders Wolt on his phone, meets the courier at the main
  * entrance, discovers his own portion is missing, and heads to the Floor 2
- * restaurant — where the saleswoman (Noa), not the Shift Manager, tells
+ * restaurant — where the cashier, not the Shift Manager, tells
  * him about the kitchen emergency. Stage order is the objective order.
  */
 export const WOLT_STAGE_IDS = [

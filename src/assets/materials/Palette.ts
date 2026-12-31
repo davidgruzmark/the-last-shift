@@ -351,10 +351,17 @@ export function createPalette(assets: AssetManager): MaterialPalette {
     ctx.ellipse(w / 2, h / 2, w * 0.44, h * 0.4, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#0058A3';
-    ctx.font = '900 84px sans-serif';
+    // Real IKEA wordmark: extra-bold, tightly tracked, filling most of
+    // the oval. 900 weight alone at 84px read thin/small, so size up
+    // and stroke the glyphs in the same blue to thicken the strokes.
+    ctx.font = '900 112px "Arial Black", Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('IKEA', w / 2, h / 2 + 4);
+    ctx.strokeStyle = '#0058A3';
+    ctx.lineWidth = 9;
+    ctx.lineJoin = 'round';
+    ctx.strokeText('IKEA', w / 2, h / 2 + 5);
+    ctx.fillText('IKEA', w / 2, h / 2 + 5);
   });
 
   const hazardTex = assets.getOrCreateCanvasTexture(

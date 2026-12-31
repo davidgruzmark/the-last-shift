@@ -164,6 +164,23 @@ const FORKLIFT_BRAKE_DECEL = 5.8;
  * Manages all scripted 3D props, live CAM 04 Warehouse motion, physical moving cart/forklift
  * colliders, tipping warehouse boxes, and mission-scoped interactables for Missions 01-04.
  */
+/** Soft radial sprite so mist particles render as round puffs, not squares. */
+function createMistSpriteTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.45)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(canvas);
+}
+
 export class MissionPropsController {
   readonly group = new THREE.Group();
   private readonly missions: MissionManager;
@@ -254,9 +271,12 @@ export class MissionPropsController {
   private readonly leMaleBottle: THREE.Group;
   private readonly sprayPoints: THREE.Points;
   private readonly sprayVelocities: Float32Array;
+  private readonly sprayAges: Float32Array;
+  private readonly sprayLives: Float32Array;
   private drawerOpenAmount = 0;
   private drawerOpenTarget = 0;
   private sprayTimer = -1;
+  private sprayPuffsFired = 0;
   private sprayChoice: 'acqua-di-gio' | 'le-male-le-parfum' | null = null;
 
   // Kfir's house front door stays locked until the final mission.
@@ -775,33 +795,64 @@ export class MissionPropsController {
 
     const acquaRig = createPerfumeBottle('acqua-di-gio');
     this.acquaBottle = acquaRig.group;
-    this.acquaBottle.scale.setScalar(0.62);
+    this.acquaBottle.scale.setScalar(0.75);
     this.acquaBottle.position.set(-0.5, 0.72, -0.34);
+    this.acquaBottle.rotation.order = 'YXZ';
     this.acquaBottle.rotation.y = Math.PI / 2;
     const leMaleRig = createPerfumeBottle('jpg-le-male');
     this.leMaleBottle = leMaleRig.group;
-    this.leMaleBottle.scale.setScalar(0.62);
+    this.leMaleBottle.scale.setScalar(0.75);
     this.leMaleBottle.position.set(-0.5, 0.72, 0.34);
+    this.leMaleBottle.rotation.order = 'YXZ';
     this.leMaleBottle.rotation.y = Math.PI / 2;
     this.perfumeDrawerSlide.add(this.acquaBottle, this.leMaleBottle);
     dresser.add(this.perfumeDrawerSlide);
 
-    // Spray burst particles (hidden until a scent is chosen).
-    const sprayCount = 90;
+    // Spray mist: soft round sprites with per-particle size/alpha so the
+    // two puffs read as a visible cloud, not a few square dots. Hidden
+    // until a scent is chosen; particles start dead (age >= life).
+    const sprayCount = 320;
     const sprayPositions = new Float32Array(sprayCount * 3);
     this.sprayVelocities = new Float32Array(sprayCount * 3);
+    this.sprayAges = new Float32Array(sprayCount).fill(99);
+    this.sprayLives = new Float32Array(sprayCount).fill(99);
     const sprayGeo = new THREE.BufferGeometry();
     sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPositions, 3));
+    sprayGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(sprayCount), 1));
+    sprayGeo.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(sprayCount), 1));
     this.sprayPoints = new THREE.Points(
       sprayGeo,
-      new THREE.PointsMaterial({
-        color: 0xbfefff,
-        size: 0.045,
+      new THREE.ShaderMaterial({
         transparent: true,
-        opacity: 0.85,
         depthWrite: false,
+        uniforms: {
+          uColor: { value: new THREE.Color(0xeaf6ff) },
+          uScale: { value: 700 },
+          uMap: { value: createMistSpriteTexture() },
+        },
+        vertexShader: `
+          attribute float aSize;
+          attribute float aAlpha;
+          varying float vAlpha;
+          uniform float uScale;
+          void main() {
+            vAlpha = aAlpha;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            gl_PointSize = aSize * uScale / max(0.1, -mv.z);
+            gl_Position = projectionMatrix * mv;
+          }`,
+        fragmentShader: `
+          varying float vAlpha;
+          uniform vec3 uColor;
+          uniform sampler2D uMap;
+          void main() {
+            float a = texture2D(uMap, gl_PointCoord).a * vAlpha;
+            if (a < 0.003) discard;
+            gl_FragColor = vec4(uColor, a);
+          }`,
       }),
     );
+    this.sprayPoints.frustumCulled = false;
     this.sprayPoints.visible = false;
     dresser.add(this.sprayPoints);
 
@@ -1054,12 +1105,16 @@ export class MissionPropsController {
     this.drawerOpenTarget = 0;
     this.sprayTimer = -1;
     this.sprayChoice = null;
+    this.sprayPuffsFired = 0;
+    this.sprayAges.fill(99);
     this.sprayPoints.visible = false;
     this.perfumeDrawerSlide.position.x = 0;
     this.acquaBottle.position.set(-0.5, 0.72, -0.34);
     this.acquaBottle.rotation.set(0, Math.PI / 2, 0);
     this.leMaleBottle.position.set(-0.5, 0.72, 0.34);
     this.leMaleBottle.rotation.set(0, Math.PI / 2, 0);
+    this.acquaBottle.scale.setScalar(0.75);
+    this.leMaleBottle.scale.setScalar(0.75);
 
     this.lastProgressionSig = '';
     this.progression.clearFlags();
@@ -1354,26 +1409,55 @@ export class MissionPropsController {
     this.sprayChoice = choice;
     this.drawerOpenTarget = 1;
     this.sprayTimer = 0;
-    sfx.playPerfumeSpray();
-    const bottle = choice === 'acqua-di-gio' ? this.acquaBottle : this.leMaleBottle;
-    const origin = new THREE.Vector3(
-      bottle.position.x + 0.05,
-      bottle.position.y + 0.38,
-      bottle.position.z,
-    );
-    const positions = this.sprayPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < positions.count; i++) {
-      positions.setXYZ(i, origin.x, origin.y, origin.z);
-      const spread = 0.55;
-      this.sprayVelocities[i * 3] = 0.9 + Math.random() * 0.9;
-      this.sprayVelocities[i * 3 + 1] = (Math.random() - 0.25) * spread;
-      this.sprayVelocities[i * 3 + 2] = (Math.random() - 0.5) * spread;
-    }
-    positions.needsUpdate = true;
-    (this.sprayPoints.material as THREE.PointsMaterial).color.setHex(
-      choice === 'acqua-di-gio' ? 0x9be8e0 : 0xffd98a,
+    this.sprayPuffsFired = 0;
+    this.sprayAges.fill(99); // all particles dead until their puff fires
+    const material = this.sprayPoints.material as THREE.ShaderMaterial;
+    (material.uniforms.uColor.value as THREE.Color).setHex(
+      choice === 'acqua-di-gio' ? 0xe4f6f4 : 0xfff1d6,
     );
     this.sprayPoints.visible = true;
+  }
+
+  /** Test/inspection helper: how many mist particles are currently alive. */
+  getAliveSprayParticles(): number {
+    let alive = 0;
+    for (let i = 0; i < this.sprayAges.length; i++) {
+      if (this.sprayAges[i] < this.sprayLives[i]) alive++;
+    }
+    return alive;
+  }
+
+  /**
+   * Emits one mist puff from the raised bottle's nozzle, aimed out of the
+   * drawer toward Kfir (+X in dresser space) with a wide, soft cone.
+   */
+  private emitSprayPuff(bottle: THREE.Group, puffIndex: number): void {
+    sfx.playPerfumeSpray();
+    const parent = this.sprayPoints.parent;
+    if (!parent) return;
+    bottle.updateWorldMatrix(true, false);
+    parent.updateWorldMatrix(true, false);
+    const nozzleWorld = bottle.localToWorld(new THREE.Vector3(0, 0.56, 0));
+    const origin = parent.worldToLocal(nozzleWorld);
+    const positions = this.sprayPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const perPuff = Math.floor(positions.count / 2);
+    const start = puffIndex * perPuff;
+    for (let n = 0; n < perPuff; n++) {
+      const i = start + n;
+      positions.setXYZ(
+        i,
+        origin.x + (Math.random() - 0.5) * 0.03,
+        origin.y + (Math.random() - 0.5) * 0.03,
+        origin.z + (Math.random() - 0.5) * 0.03,
+      );
+      const speed = 1.15 + Math.random() * 0.95;
+      this.sprayVelocities[i * 3] = speed;
+      this.sprayVelocities[i * 3 + 1] = 0.2 * speed + (Math.random() - 0.5) * 0.62;
+      this.sprayVelocities[i * 3 + 2] = (Math.random() - 0.5) * 0.72;
+      this.sprayAges[i] = 0;
+      this.sprayLives[i] = 0.85 + Math.random() * 0.55;
+    }
+    positions.needsUpdate = true;
   }
 
   private updatePerfumeDrawer(dt: number): void {
@@ -1388,31 +1472,69 @@ export class MissionPropsController {
     const t = this.sprayTimer;
     const bottle =
       this.sprayChoice === 'acqua-di-gio' ? this.acquaBottle : this.leMaleBottle;
-    if (bottle) {
-      const lift = Math.sin(Math.min(1, t / 1.4) * Math.PI);
-      bottle.position.y = 0.72 + lift * 0.34;
-      bottle.rotation.z = -lift * 0.5;
+
+    // Raise the chosen bottle out of the drawer, tilt the nozzle toward
+    // Kfir, press twice ("pssh pssh" at t=0.45 and t=1.0), then set it back.
+    const smooth = (a: number, b: number) => {
+      const k = Math.max(0, Math.min(1, (t - a) / (b - a)));
+      return k * k * (3 - 2 * k);
+    };
+    const lift = smooth(0, 0.4) * (1 - smooth(1.55, 2.05));
+    const puffTimes = [0.45, 1.0];
+    let press = 0;
+    for (const puffAt of puffTimes) {
+      press = Math.max(press, Math.exp(-(((t - puffAt) / 0.075) ** 2)));
     }
+    if (bottle) {
+      bottle.position.x = -0.5 + lift * 0.26;
+      bottle.position.y = 0.72 + lift * 0.38 - press * 0.028;
+      bottle.rotation.x = lift * 0.52 + press * 0.07;
+    }
+    while (this.sprayPuffsFired < puffTimes.length && t >= puffTimes[this.sprayPuffsFired]) {
+      if (bottle) this.emitSprayPuff(bottle, this.sprayPuffsFired);
+      this.sprayPuffsFired++;
+    }
+
+    // Mist integration: drag, gentle rise, grow + fade over each life.
     const positions = this.sprayPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const sizes = this.sprayPoints.geometry.getAttribute('aSize') as THREE.BufferAttribute;
+    const alphas = this.sprayPoints.geometry.getAttribute('aAlpha') as THREE.BufferAttribute;
+    const drag = Math.exp(-1.7 * dt);
     for (let i = 0; i < positions.count; i++) {
+      if (this.sprayAges[i] >= this.sprayLives[i]) {
+        alphas.setX(i, 0);
+        continue;
+      }
+      this.sprayAges[i] += dt;
+      const lifeK = Math.min(1, this.sprayAges[i] / this.sprayLives[i]);
+      this.sprayVelocities[i * 3] *= drag;
+      this.sprayVelocities[i * 3 + 1] = this.sprayVelocities[i * 3 + 1] * drag + 0.32 * dt;
+      this.sprayVelocities[i * 3 + 2] *= drag;
       positions.setXYZ(
         i,
         positions.getX(i) + this.sprayVelocities[i * 3] * dt,
         positions.getY(i) + this.sprayVelocities[i * 3 + 1] * dt,
         positions.getZ(i) + this.sprayVelocities[i * 3 + 2] * dt,
       );
+      sizes.setX(i, 0.04 + lifeK * 0.17);
+      alphas.setX(i, 0.36 * Math.pow(Math.sin(Math.PI * lifeK), 0.65));
     }
     positions.needsUpdate = true;
-    (this.sprayPoints.material as THREE.PointsMaterial).opacity = Math.max(
-      0,
-      0.85 * (1 - t / 1.4),
-    );
-    if (t >= 1.4) {
+    sizes.needsUpdate = true;
+    alphas.needsUpdate = true;
+    const material = this.sprayPoints.material as THREE.ShaderMaterial;
+    if (typeof window !== 'undefined') {
+      material.uniforms.uScale.value =
+        window.innerHeight * Math.min(2, window.devicePixelRatio || 1) * 0.87;
+    }
+
+    if (t >= 2.15) {
       this.sprayTimer = -1;
+      this.sprayAges.fill(99);
       this.sprayPoints.visible = false;
       if (bottle) {
-        bottle.position.y = 0.72;
-        bottle.rotation.z = 0;
+        bottle.position.set(-0.5, 0.72, bottle.position.z);
+        bottle.rotation.x = 0;
       }
     }
   }

@@ -52,6 +52,8 @@ interface LimbRig {
   hips: THREE.Object3D;
   leftLeg: THREE.Object3D;
   rightLeg: THREE.Object3D;
+  leftKnee: THREE.Object3D;
+  rightKnee: THREE.Object3D;
   leftArm: THREE.Object3D;
   rightArm: THREE.Object3D;
   torso?: THREE.Object3D;
@@ -82,8 +84,10 @@ const SEATED_PHASES: ReadonlySet<EndingPhase> = new Set<EndingPhase>([
   'end',
 ]);
 
-const KEYS_DURATION = 1.0;
-const KITCHEN_DURATION = 1.9;
+const ARRIVE_DURATION = 1.1;
+const DOOR_DURATION = 1.6;
+const KEYS_DURATION = 1.6;
+const KITCHEN_DURATION = 2.2;
 const COUCH_WALK_DURATION = 2.5;
 const SIT_DURATION = 2.2;
 const PS5_DURATION = 1.7;
@@ -96,7 +100,11 @@ const PULLBACK_FADE_LEAD = 0.34;
 const KFIR_SEAT = new THREE.Vector3(47.85, 0, 105.72);
 const SHIRAN_SEAT = new THREE.Vector3(47.85, 0, 104.78);
 const KFIR_STAND_Y = 0.78;
-const SEATED_HIPS_Y = 0.46;
+const SEATED_HIPS_Y = 0.51;
+/** Thigh pitch + knee bend for a natural sit: thighs level on the sofa
+ * cushion (top y=0.42), shins vertical, feet flat on the floor. */
+const SEATED_THIGH_X = -1.2;
+const SEATED_KNEE_X = 1.18;
 
 const KFIR_WALK_PATH = buildPath([
   new THREE.Vector3(53.05, 0, 105.15),
@@ -108,12 +116,50 @@ const KFIR_WALK_PATH = buildPath([
 ]);
 
 const SHIRAN_WALK_PATH = buildPath([
-  new THREE.Vector3(50.5, 0, 100.18),
-  new THREE.Vector3(50.15, 0, 102.15),
+  new THREE.Vector3(49.55, 0, 102.9),
   new THREE.Vector3(49.1, 0, 103.5),
   new THREE.Vector3(48.35, 0, 104.78),
   SHIRAN_SEAT.clone(),
 ]);
+
+// Entry choreography: everyone WALKS these paths (with a walk cycle and
+// travel facing) instead of lerping/floating between poses.
+const KFIR_ARRIVE_PATH = buildPath([
+  new THREE.Vector3(50.5, 0, 96.6),
+  new THREE.Vector3(50.15, 0, 97.9),
+  new THREE.Vector3(49.82, 0, 98.85),
+]);
+const SHIRAN_DOOR_PATH = buildPath([
+  new THREE.Vector3(48.55, 0, 102.35),
+  new THREE.Vector3(49.9, 0, 101.55),
+  new THREE.Vector3(50.5, 0, 100.55),
+  new THREE.Vector3(50.5, 0, 100.18),
+]);
+const KFIR_ENTRY_PATH = buildPath([
+  new THREE.Vector3(49.82, 0, 98.85),
+  new THREE.Vector3(50.5, 0, 99.9),
+  new THREE.Vector3(50.9, 0, 100.9),
+  new THREE.Vector3(51.9, 0, 101.55),
+  new THREE.Vector3(52.85, 0, 101.72),
+]);
+const SHIRAN_ASIDE_PATH = buildPath([
+  new THREE.Vector3(50.5, 0, 100.18),
+  new THREE.Vector3(49.75, 0, 100.95),
+  new THREE.Vector3(49.3, 0, 101.8),
+]);
+const SHIRAN_KITCHEN_PATH = buildPath([
+  new THREE.Vector3(49.3, 0, 101.8),
+  new THREE.Vector3(49.55, 0, 102.9),
+]);
+const KFIR_KITCHEN_PATH = buildPath([
+  new THREE.Vector3(52.85, 0, 101.72),
+  new THREE.Vector3(53.35, 0, 103.4),
+  new THREE.Vector3(53.05, 0, 105.15),
+]);
+const DOOR_CAM_POS = new THREE.Vector3(51.45, 1.86, 96.45);
+const DOOR_CAM_LOOK = new THREE.Vector3(50.22, 1.38, 99.85);
+const KEYS_CAM_POS = new THREE.Vector3(54.35, 1.92, 100.85);
+const KEYS_CAM_LOOK = new THREE.Vector3(52.85, 0.95, 102.35);
 
 // --- Camera choreography keyframes ---
 const KITCHEN_CAM_POS = new THREE.Vector3(51.4, 2.05, 104.2);
@@ -226,8 +272,8 @@ export class HomeSweetHomeEnding {
   private readonly entertainment: HomeEntertainment | null;
   private phase: EndingPhase = 'idle';
   private elapsed = 0;
+  private sceneTime = 0;
   private dialogueStarted = false;
-  private stellaLineStarted = false;
   private callStarted = false;
   private finished = false;
   private ps5Powered = false;
@@ -261,18 +307,18 @@ export class HomeSweetHomeEnding {
     if (this.isActive()) return;
     this.phase = 'arrive';
     this.elapsed = 0;
+    this.sceneTime = 0;
     this.dialogueStarted = false;
-    this.stellaLineStarted = false;
     this.callStarted = false;
     this.finished = false;
     this.ps5Powered = false;
     this.blackoutRequested = false;
     this.deps.endingUI.hide();
     this.entertainment?.reset();
-    this.placeKfir(WORLD_ANCHORS.home.frontDoor.position, 0);
+    this.placeKfir(KFIR_ARRIVE_PATH.points[0], 0);
     this.restoreStandingPose();
     this.restoreShiranStandingPose();
-    this.setDoorOpen(false);
+    this.setDoorAngle(0);
     this.setKitchenLit(false);
     this.setShiranPosition(WORLD_ANCHORS.home.shiran.position, Math.PI);
     this.frameCamera(
@@ -286,35 +332,43 @@ export class HomeSweetHomeEnding {
   update(dt: number): void {
     if (!this.isActive()) return;
     this.elapsed += dt;
+    this.sceneTime += dt;
     this.entertainment?.update(dt);
+    this.updateWarmLight(dt);
 
-    if (this.phase === 'arrive' && this.elapsed >= 1.1) {
-      this.enterPhase('door');
+    if (this.phase === 'arrive') {
+      // Kfir walks the last steps up the path to the front door.
+      const t = clamp01(this.elapsed / ARRIVE_DURATION);
+      this.walkKfirAlong(KFIR_ARRIVE_PATH, easeInOutCubic(t), 0.47, t);
+      this.applyShiranIdle(Math.PI);
+      const camT = smoothstep(t);
+      this.frameCamera(
+        this.tmpVecC.set(50.5, 2.4, 93.2).lerp(this.tmpVecD.set(51.2, 1.95, 95.6), camT),
+        this.tmpVecA.set(50.5, 1.3, 100.4).lerp(DOOR_CAM_LOOK, camT),
+      );
+      if (this.elapsed >= ARRIVE_DURATION) this.enterPhase('door');
     } else if (this.phase === 'door') {
-      const t = Math.min(1, this.elapsed / 1.2);
-      this.setDoorOpen(t > 0.15);
-      this.setShiranPosition(
-        new THREE.Vector3(
-          THREE.MathUtils.lerp(48.55, 50.5, t),
-          0,
-          THREE.MathUtils.lerp(102.35, 100.18, t),
-        ),
-        Math.PI,
-      );
+      // The door swings open on its hinge, then Shiran walks through the
+      // doorway to greet him (walk cycle + travel facing, no sliding).
+      const t = clamp01(this.elapsed / DOOR_DURATION);
+      this.setDoorAngle(smoothstep(clamp01((t - 0.05) / 0.4)));
+      const walkT = clamp01((t - 0.3) / 0.7);
+      this.walkShiranAlong(SHIRAN_DOOR_PATH, easeInOutCubic(walkT), Math.PI, walkT);
       this.placeKfir(new THREE.Vector3(49.82, 0, 98.85), 0.47);
+      this.applyKfirIdle();
+      const camT = smoothstep(clamp01(t / 0.6));
       this.frameCamera(
-        new THREE.Vector3(51.45, 1.86, 96.45),
-        new THREE.Vector3(50.22, 1.38, 99.85),
+        this.tmpVecC.set(51.2, 1.95, 95.6).lerp(DOOR_CAM_POS, camT),
+        DOOR_CAM_LOOK,
       );
-      if (this.elapsed >= 1.3) this.enterPhase('dialogue');
+      if (this.elapsed >= DOOR_DURATION) this.enterPhase('dialogue');
     } else if (this.phase === 'dialogue') {
+      this.setDoorAngle(1);
       this.setShiranPosition(new THREE.Vector3(50.5, 0, 100.18), Math.PI);
+      this.applyShiranIdle(Math.PI);
       this.placeKfir(new THREE.Vector3(49.82, 0, 98.85), 0.47);
-      this.restoreStandingPose();
-      this.frameCamera(
-        new THREE.Vector3(51.45, 1.86, 96.45),
-        new THREE.Vector3(50.22, 1.38, 99.85),
-      );
+      this.applyKfirIdle();
+      this.frameCamera(DOOR_CAM_POS, DOOR_CAM_LOOK);
       if (!this.dialogueStarted) {
         this.dialogueStarted = true;
         this.deps.dialogue.start(i18n.t('speaker.SHIRAN'), [
@@ -340,45 +394,50 @@ export class HomeSweetHomeEnding {
         this.enterPhase('keys');
       }
     } else if (this.phase === 'keys') {
-      this.setDoorOpen(false);
-      // Stand south of the table so Kfir is not inside the keys mesh.
-      this.placeKfir(new THREE.Vector3(52.85, 0, 101.72), 0);
-      this.dropKeysAndWatch();
+      // Shiran steps aside, Kfir walks in through the doorway to the keys
+      // table, and the door swings shut behind him.
+      const t = clamp01(this.elapsed / KEYS_DURATION);
+      const asideT = clamp01(t / 0.55);
+      this.walkShiranAlong(SHIRAN_ASIDE_PATH, easeInOutCubic(asideT), undefined, asideT);
+      if (asideT >= 1) {
+        const kfirPos = this.deps.kfirRig.root.position;
+        this.applyShiranIdle(
+          Math.atan2(kfirPos.x - 49.3, kfirPos.z - 101.8),
+        );
+      }
+      const entryT = clamp01(t / 0.88);
+      this.walkKfirAlong(KFIR_ENTRY_PATH, easeInOutCubic(entryT), 0, entryT);
+      this.setDoorAngle(1 - smoothstep(clamp01((t - 0.5) / 0.4)));
+      if (t > 0.88) this.dropKeysAndWatch();
+      const camT = smoothstep(clamp01((t - 0.15) / 0.7));
       this.frameCamera(
-        new THREE.Vector3(54.35, 1.92, 100.85),
-        new THREE.Vector3(52.85, 0.95, 102.35),
+        this.tmpVecC.copy(DOOR_CAM_POS).lerp(KEYS_CAM_POS, camT),
+        this.tmpVecD.copy(DOOR_CAM_LOOK).lerp(KEYS_CAM_LOOK, camT),
       );
       if (this.elapsed >= KEYS_DURATION) this.enterPhase('kitchen');
     } else if (this.phase === 'kitchen') {
-      const t = Math.min(1, this.elapsed / (KITCHEN_DURATION - 0.15));
-      this.placeKfir(
-        new THREE.Vector3(
-          THREE.MathUtils.lerp(52.85, 53.05, t),
-          0,
-          THREE.MathUtils.lerp(101.72, 105.15, t),
-        ),
-        Math.PI / 2,
-      );
+      // Kfir walks to the stove (facing his travel, then the counter);
+      // Shiran drifts toward the living room.
+      const t = clamp01(this.elapsed / KITCHEN_DURATION);
+      const walkT = clamp01(t / 0.85);
+      this.walkKfirAlong(KFIR_KITCHEN_PATH, easeInOutCubic(walkT), Math.PI / 2, walkT);
+      const shiranT = clamp01((t - 0.15) / 0.7);
+      this.walkShiranAlong(SHIRAN_KITCHEN_PATH, easeInOutCubic(shiranT), Math.PI / 2, shiranT);
+      if (shiranT >= 1) this.applyShiranIdle(Math.PI / 2);
       if (t > 0.45) this.setKitchenLit(true);
       if (t > 0.7) this.placeSteakAndBeer();
-      this.frameCamera(KITCHEN_CAM_POS, KITCHEN_CAM_LOOK);
+      const camT = smoothstep(clamp01(t / 0.5));
+      this.frameCamera(
+        this.tmpVecC.copy(KEYS_CAM_POS).lerp(KITCHEN_CAM_POS, camT),
+        this.tmpVecD.copy(KEYS_CAM_LOOK).lerp(KITCHEN_CAM_LOOK, camT),
+      );
       if (this.elapsed >= KITCHEN_DURATION) this.enterPhase('couchWalk');
     } else if (this.phase === 'couchWalk') {
-      this.setDoorOpen(false);
+      this.setDoorAngle(0);
       this.updateCouchWalk(Math.min(1, this.elapsed / COUCH_WALK_DURATION));
       if (this.elapsed >= COUCH_WALK_DURATION) this.enterPhase('sit');
     } else if (this.phase === 'sit') {
-      if (!this.stellaLineStarted && !this.deps.dialogue.isActive()) {
-        this.stellaLineStarted = true;
-        this.deps.dialogue.start(i18n.t('speaker.KFIR'), [
-          {
-            speaker: 'KFIR',
-            speakerKey: 'speaker.KFIR',
-            text: i18n.t('ending.kfir.stella'),
-            textKey: 'ending.kfir.stella',
-          },
-        ]);
-      }
+      // Silent beat: beer sip, then the controller. No dialogue.
       this.applyHeldScene();
       this.frameSitCamera(Math.min(1, this.elapsed / SIT_DURATION));
       if (this.elapsed >= SIT_DURATION) this.enterPhase('ps5');
@@ -402,7 +461,7 @@ export class HomeSweetHomeEnding {
       if (this.elapsed >= TV_PLAY_DURATION) this.enterPhase('pullback');
     } else if (this.phase === 'pullback') {
       const t = Math.min(1, this.elapsed / 1.6);
-      this.setDoorOpen(false);
+      this.setDoorAngle(0);
       this.applyHeldScene();
       // Start far enough outside that the facade, not the door slab, fills the shot.
       this.frameCamera(
@@ -457,6 +516,8 @@ export class HomeSweetHomeEnding {
     if (this.phase !== 'end' && this.phase !== 'done') return;
     this.restoreStandingPose();
     this.restoreShiranStandingPose();
+    this.setDoorAngle(0);
+    this.restoreWarmLight();
     this.entertainment?.reset();
     this.blackoutRequested = false;
     this.deps.endingUI.hide();
@@ -505,6 +566,8 @@ export class HomeSweetHomeEnding {
     rig.hips.position.y = KFIR_STAND_Y;
     rig.leftLeg.rotation.x = 0;
     rig.rightLeg.rotation.x = 0;
+    rig.leftKnee.rotation.x = 0;
+    rig.rightKnee.rotation.x = 0;
     rig.leftArm.rotation.x = 0;
     rig.rightArm.rotation.x = 0;
     rig.leftArm.rotation.z = 0;
@@ -520,10 +583,15 @@ export class HomeSweetHomeEnding {
     const hips = root.getObjectByName('npc-shiran-hips');
     const leftLeg = root.getObjectByName('npc-shiran-left-leg');
     const rightLeg = root.getObjectByName('npc-shiran-right-leg');
+    const leftKnee = root.getObjectByName('npc-shiran-left-knee');
+    const rightKnee = root.getObjectByName('npc-shiran-right-knee');
     const leftArm = root.getObjectByName('npc-shiran-left-arm');
     const rightArm = root.getObjectByName('npc-shiran-right-arm');
-    if (!hips || !leftLeg || !rightLeg || !leftArm || !rightArm) return null;
-    this.shiranRigCache = { hips, leftLeg, rightLeg, leftArm, rightArm };
+    const torso = root.getObjectByName('npc-shiran-torso') ?? undefined;
+    if (!hips || !leftLeg || !rightLeg || !leftKnee || !rightKnee || !leftArm || !rightArm) {
+      return null;
+    }
+    this.shiranRigCache = { hips, leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, torso };
     return this.shiranRigCache;
   }
 
@@ -533,10 +601,13 @@ export class HomeSweetHomeEnding {
     rig.hips.position.y = KFIR_STAND_Y;
     rig.leftLeg.rotation.x = 0;
     rig.rightLeg.rotation.x = 0;
+    rig.leftKnee.rotation.x = 0;
+    rig.rightKnee.rotation.x = 0;
     rig.leftArm.rotation.x = 0;
     rig.rightArm.rotation.x = 0;
     rig.leftArm.rotation.z = 0;
     rig.rightArm.rotation.z = 0;
+    if (rig.torso) rig.torso.rotation.x = 0;
   }
 
   private setShiranPosition(pos: THREE.Vector3, yaw: number): void {
@@ -548,8 +619,11 @@ export class HomeSweetHomeEnding {
 
   private applySeatedRig(rig: LimbRig, spec: SeatedSpec): void {
     rig.hips.position.y = SEATED_HIPS_Y;
-    rig.leftLeg.rotation.x = -1.2;
-    rig.rightLeg.rotation.x = -1.2;
+    rig.leftLeg.rotation.x = SEATED_THIGH_X;
+    rig.rightLeg.rotation.x = SEATED_THIGH_X;
+    // Bent knees: shins hang vertical from the sofa edge, feet flat.
+    rig.leftKnee.rotation.x = SEATED_KNEE_X;
+    rig.rightKnee.rotation.x = SEATED_KNEE_X;
     rig.leftArm.rotation.x = spec.leftArmX;
     rig.rightArm.rotation.x = spec.rightArmX;
     rig.leftArm.rotation.z = spec.leftArmZ;
@@ -576,13 +650,96 @@ export class HomeSweetHomeEnding {
     const torsoX = 0.06 * amp;
 
     rig.hips.position.y = THREE.MathUtils.lerp(hipsY, SEATED_HIPS_Y, s);
-    rig.leftLeg.rotation.x = THREE.MathUtils.lerp(leftLegX, -1.2, s);
-    rig.rightLeg.rotation.x = THREE.MathUtils.lerp(rightLegX, -1.2, s);
+    rig.leftLeg.rotation.x = THREE.MathUtils.lerp(leftLegX, SEATED_THIGH_X, s);
+    rig.rightLeg.rotation.x = THREE.MathUtils.lerp(rightLegX, SEATED_THIGH_X, s);
+    const leftKneeWalk = Math.max(0, -Math.cos(phase)) * 0.5 * amp;
+    const rightKneeWalk = Math.max(0, Math.cos(phase)) * 0.5 * amp;
+    rig.leftKnee.rotation.x = THREE.MathUtils.lerp(leftKneeWalk, SEATED_KNEE_X, s);
+    rig.rightKnee.rotation.x = THREE.MathUtils.lerp(rightKneeWalk, SEATED_KNEE_X, s);
     rig.leftArm.rotation.x = THREE.MathUtils.lerp(leftArmX, seated.leftArmX, s);
     rig.rightArm.rotation.x = THREE.MathUtils.lerp(rightArmX, seated.rightArmX, s);
     rig.leftArm.rotation.z = THREE.MathUtils.lerp(leftArmZ, seated.leftArmZ, s);
     rig.rightArm.rotation.z = THREE.MathUtils.lerp(rightArmZ, seated.rightArmZ, s);
     if (rig.torso) rig.torso.rotation.x = THREE.MathUtils.lerp(torsoX, seated.torsoX, s);
+  }
+
+  /**
+   * Walks a rig along a path: position from the path, facing from travel
+   * direction (blending to `finalYaw` over the last stretch), walk cycle
+   * phase locked to distance travelled so feet don't slide. `rawT` is the
+   * un-eased progress, used to fade the stride in/out at the ends.
+   */
+  private walkRigAlong(
+    rig: LimbRig,
+    path: WalkPath,
+    progress: number,
+    finalYaw: number | undefined,
+    rawT: number,
+    outPos: THREE.Vector3,
+  ): number {
+    const travelYaw = samplePath(path, progress, outPos);
+    const amp = 0.3 + 0.7 * Math.sin(Math.PI * clamp01(rawT));
+    const phase = progress * path.total * 3.4;
+    this.applyWalkRig(rig, SHIRAN_SEATED, phase, amp, 0);
+    if (finalYaw === undefined) return travelYaw;
+    return lerpAngle(travelYaw, finalYaw, smoothstep(clamp01((rawT - 0.65) / 0.35)));
+  }
+
+  private walkKfirAlong(
+    path: WalkPath,
+    progress: number,
+    finalYaw: number | undefined,
+    rawT: number,
+  ): void {
+    const pos = this.tmpVecA;
+    const yaw = this.walkRigAlong(this.deps.kfirRig, path, progress, finalYaw, rawT, pos);
+    this.deps.kfirRig.root.position.copy(pos);
+    this.deps.kfirRig.root.rotation.y = yaw;
+    this.deps.kfirRig.headGroup.rotation.x = 0.03;
+    this.deps.kfirRig.headGroup.rotation.y = 0;
+  }
+
+  private walkShiranAlong(
+    path: WalkPath,
+    progress: number,
+    finalYaw: number | undefined,
+    rawT: number,
+  ): void {
+    const rig = this.getShiranRig();
+    if (!rig) return;
+    const pos = this.tmpVecB;
+    const yaw = this.walkRigAlong(rig, path, progress, finalYaw, rawT, pos);
+    this.setShiranPosition(pos, yaw);
+  }
+
+  /** Subtle breathing idle so nobody freezes mid-scene. */
+  private applyIdleRig(rig: LimbRig, phaseOffset: number): void {
+    const breath = Math.sin(this.sceneTime * 1.9 + phaseOffset) * 0.012;
+    rig.hips.position.y = KFIR_STAND_Y + breath;
+    rig.leftLeg.rotation.x = 0;
+    rig.rightLeg.rotation.x = 0;
+    rig.leftKnee.rotation.x = 0.03;
+    rig.rightKnee.rotation.x = 0.03;
+    rig.leftArm.rotation.x = 0.05 + breath * 1.6;
+    rig.rightArm.rotation.x = -0.05 - breath * 1.6;
+    rig.leftArm.rotation.z = 0.09;
+    rig.rightArm.rotation.z = -0.09;
+    if (rig.torso) rig.torso.rotation.x = 0.015;
+  }
+
+  private applyKfirIdle(): void {
+    this.applyIdleRig(this.deps.kfirRig, 0);
+    this.deps.kfirRig.headGroup.rotation.x = 0.02;
+    this.deps.kfirRig.headGroup.rotation.y =
+      Math.sin(this.sceneTime * 0.6) * 0.05;
+  }
+
+  private applyShiranIdle(yaw: number): void {
+    const rig = this.getShiranRig();
+    if (!rig) return;
+    const shiran = this.deps.worldRoot.getObjectByName('npc-shiran');
+    if (shiran) shiran.rotation.y = yaw;
+    this.applyIdleRig(rig, 1.7);
   }
 
   // --- Cinematic beats ---
@@ -865,17 +1022,46 @@ export class HomeSweetHomeEnding {
 
   // --- Scene details ---
 
-  private setDoorOpen(open: boolean): void {
+  /**
+   * Front door on its west-jamb hinge: `open01` 0 = closed, 1 = swung
+   * fully inward against the north wall. The slab center orbits the
+   * hinge so the door visibly swings instead of teleporting.
+   */
+  private setDoorAngle(open01: number): void {
     const door = this.deps.worldRoot.getObjectByName('home-front-door');
     if (!door) return;
-    if (open) {
-      // Swing inward along the west jamb, clear of the north wall (z <= 100.28) and both characters.
-      door.position.set(49.64, 1.1, 101.08);
-      door.rotation.y = Math.PI / 2;
-    } else {
-      door.position.set(50.5, 1.1, 99.96);
-      door.rotation.y = 0;
-    }
+    const hingeX = 49.74;
+    const hingeZ = 99.96;
+    const halfWidth = 0.76;
+    const angle = -clamp01(open01) * 1.85;
+    door.position.set(
+      hingeX + Math.cos(angle) * halfWidth,
+      1.1,
+      hingeZ - Math.sin(angle) * halfWidth,
+    );
+    door.rotation.y = angle;
+  }
+
+  /**
+   * Warm practical light for the cinematic: the living-room lamp swells
+   * as the couple settles in (the TV glow takes over once the PS5 is on).
+   * Restored to its gameplay intensity on dismiss.
+   */
+  private updateWarmLight(dt: number): void {
+    const light = this.deps.worldRoot.getObjectByName('home-living-room-light');
+    if (!(light instanceof THREE.PointLight)) return;
+    const target =
+      this.phase === 'sit' || this.phase === 'ps5' || this.phase === 'tvPlay'
+        ? 2.1
+        : this.phase === 'couchWalk' || this.phase === 'kitchen'
+          ? 1.8
+          : 1.55;
+    light.intensity += (target - light.intensity) * Math.min(1, dt * 1.6);
+  }
+
+  private restoreWarmLight(): void {
+    const light = this.deps.worldRoot.getObjectByName('home-living-room-light');
+    if (light instanceof THREE.PointLight) light.intensity = 1.35;
   }
 
   private dropKeysAndWatch(): void {

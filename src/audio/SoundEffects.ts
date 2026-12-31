@@ -1,4 +1,4 @@
-export type FootstepSurface = 'tile' | 'asphalt' | 'grass';
+export type FootstepSurface = 'tile' | 'asphalt' | 'grass' | 'metal';
 
 export interface FootstepDspProfile {
   readonly attackSec: number;
@@ -21,6 +21,11 @@ export function getFootstepDspProfile(surface: FootstepSurface, running = false)
   if (surface === 'grass') {
     return { attackSec: 0.011, durationSec: 0.085, cutoff: 520, q: 0.6, peak: 0.042 * speed };
   }
+  if (surface === 'metal') {
+    // Galvanized stair treads/landings: a touch brighter than tile but
+    // still one soft lowpassed burst — no resonant clang layer.
+    return { attackSec: 0.008, durationSec: 0.062, cutoff: 860, q: 0.75, peak: 0.036 * speed };
+  }
   if (surface === 'asphalt') {
     return { attackSec: 0.009, durationSec: 0.072, cutoff: 560, q: 0.62, peak: 0.045 * speed };
   }
@@ -33,11 +38,42 @@ export function getFootstepDspProfile(surface: FootstepSurface, running = false)
  * a soft cue, never a second full-volume footstep track.
  */
 export function footstepGainForDistance(distanceM: number): number {
-  if (!Number.isFinite(distanceM) || distanceM <= 1.5) return 1;
+  // Capped at 0.55 even point-blank: an intruder beside Kfir must never
+  // match the player's own full-volume step (that read as double steps
+  // in Security Breach). Continuous with the falloff below at 1.5m.
+  if (!Number.isFinite(distanceM) || distanceM <= 1.5) return 0.55;
   if (distanceM >= 14) return 0;
   const t = (distanceM - 1.5) / 12.5;
   return (1 - t) * (1 - t) * 0.55;
 }
+
+/**
+ * Footstep surface for the surface Kfir is standing on *right now*.
+ * Pure and stateless on purpose: the metal-stair sound exists only while
+ * the supporting surface id is a stair tread/landing, and the very next
+ * step after leaving the stairs resolves back to the floor surface —
+ * there is no latched surface state that can leak off the stairs.
+ */
+export function resolveFootstepSurface(input: {
+  supportingSurfaceId: string | null;
+  zone: string;
+  footballActive: boolean;
+}): FootstepSurface {
+  const id = input.supportingSurfaceId ?? '';
+  if (id.includes('stair')) return 'metal';
+  if (input.footballActive || input.zone === 'Residential') return 'grass';
+  if (input.zone === 'Parking Lot' || input.zone === 'Road') return 'asphalt';
+  return 'tile';
+}
+
+/** Steak-pan sizzle loop: soft hiss that fades in, never a sharp onset. */
+export const SIZZLE_PROFILE = {
+  peakGain: 0.013,
+  filterHz: 1700,
+  q: 0.5,
+  fadeInTimeConstantSec: 0.55,
+  fadeOutTimeConstantSec: 0.3,
+} as const;
 
 /**
  * Israeli police צ'קלקה (hi-lo two-tone) profile. The classic two-tone
@@ -93,12 +129,13 @@ export class SoundEffects {
   private volume = 0.8;
   private muted = false;
   private footstepParity = 0;
+  private engineActive = false;
+  private sizzleActive = false;
   private engineOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private ambienceSrc: AudioBufferSourceNode | null = null;
   private ambienceGain: GainNode | null = null;
-  private ambienceKind: 'none' | 'store' | 'warehouse' | 'stairs' = 'none';
   private sizzleGain: GainNode | null = null;
   private sizzleSrc: AudioBufferSourceNode | null = null;
   private sirenOsc: OscillatorNode | null = null;
@@ -539,6 +576,7 @@ export class SoundEffects {
   }
 
   setEngine(active: boolean, speed: number): void {
+    this.engineActive = active;
     if (!active && !this.ctx) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -568,22 +606,14 @@ export class SoundEffects {
     this.engineGain.gain.setTargetAtTime(peak, ctx.currentTime, 0.08);
   }
 
-  setAmbience(kind: 'none' | 'store' | 'warehouse' | 'stairs'): void {
-    const effectiveKind: 'none' | 'store' | 'warehouse' = kind === 'stairs' ? 'none' : kind;
-    if (effectiveKind === 'none' && !this.ctx) {
-      this.ambienceKind = 'none';
-      return;
-    }
-    const ctx = this.ensureContext();
-    if (!ctx) {
-      this.ambienceKind = effectiveKind;
-      return;
-    }
-    if (effectiveKind === this.ambienceKind && (effectiveKind === 'none' || this.ambienceSrc)) {
-      this.applyLoopGains();
-      return;
-    }
-    this.ambienceKind = effectiveKind;
+  /**
+   * Zone ambience is intentionally silent (no white-noise bed anywhere),
+   * so this never starts a loop at all — the old version started a
+   * looping silent buffer for store/warehouse, an orphan source that ran
+   * forever. Any legacy source is stopped; kind is accepted for API
+   * compatibility with zone-transition callers.
+   */
+  setAmbience(_kind: 'none' | 'store' | 'warehouse' | 'stairs'): void {
     if (this.ambienceSrc) {
       try {
         this.ambienceSrc.stop();
@@ -593,39 +623,69 @@ export class SoundEffects {
       this.ambienceSrc.disconnect();
       this.ambienceSrc = null;
     }
-    if (effectiveKind === 'none') {
-      if (this.ambienceGain) this.ambienceGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
-      return;
+    if (this.ctx && this.ambienceGain) {
+      this.ambienceGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
     }
-    if (!this.ambienceGain) {
-      this.ambienceGain = ctx.createGain();
-      this.ambienceGain.connect(ctx.destination);
+  }
+
+  isAmbienceActive(): boolean {
+    return this.ambienceSrc !== null;
+  }
+
+  isEngineActive(): boolean {
+    return this.engineActive;
+  }
+
+  isSizzleActive(): boolean {
+    return this.sizzleActive;
+  }
+
+  /**
+   * Fade out every looping source (engine, sizzle, ambience, siren).
+   * Called on menu/ending/session transitions so no loop can orphan
+   * into a scene it does not belong to. Never creates an AudioContext.
+   */
+  stopAllLoops(): void {
+    this.engineActive = false;
+    this.sizzleActive = false;
+    this.setAmbience('none');
+    this.stopPoliceSiren();
+    if (!this.ctx) return;
+    if (this.engineGain) {
+      this.engineGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
     }
-    // Ambience noise is silenced so there is NO harsh/static white noise anywhere on the map
-    const buffer = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * 1.6)), ctx.sampleRate);
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = effectiveKind === 'warehouse' ? 420 : 680;
-    src.connect(filter);
-    filter.connect(this.ambienceGain);
-    src.start();
-    this.ambienceSrc = src;
-    this.applyLoopGains();
+    if (this.sizzleGain) {
+      this.sizzleGain.gain.setTargetAtTime(
+        0.0001,
+        this.ctx.currentTime,
+        SIZZLE_PROFILE.fadeOutTimeConstantSec,
+      );
+    }
   }
 
   setSizzle(active: boolean): void {
+    const wasActive = this.sizzleActive;
+    this.sizzleActive = active;
+    // GameEngine re-asserts this every frame; only transitions (and
+    // volume/mute changes via applyLoopGains) may touch the gain, or
+    // the per-frame call would cancel the slow fade-in below.
+    if (active && wasActive && this.sizzleSrc) return;
     if (!active && !this.ctx) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     if (!active) {
-      if (this.sizzleGain) this.sizzleGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
+      if (this.sizzleGain) {
+        this.sizzleGain.gain.setTargetAtTime(
+          0.0001,
+          ctx.currentTime,
+          SIZZLE_PROFILE.fadeOutTimeConstantSec,
+        );
+      }
       return;
     }
     if (!this.sizzleGain) {
       this.sizzleGain = ctx.createGain();
+      this.sizzleGain.gain.setValueAtTime(0.0001, ctx.currentTime);
       this.sizzleGain.connect(ctx.destination);
     }
     if (!this.sizzleSrc) {
@@ -634,29 +694,44 @@ export class SoundEffects {
       src.loop = true;
       const filter = ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.value = 2600;
-      filter.Q.value = 0.7;
+      filter.frequency.value = SIZZLE_PROFILE.filterHz;
+      filter.Q.value = SIZZLE_PROFILE.q;
       src.connect(filter);
       filter.connect(this.sizzleGain);
       src.start();
       this.sizzleSrc = src;
     }
-    this.applyLoopGains();
+    // Slow fade-in only on the off->on transition (steak session start):
+    // the hiss swells in over ~1.5s instead of hitting as a sharp,
+    // scary burst the instant the minigame opens. Per-frame repeat
+    // calls while already active keep the fast time constant so they
+    // do not restart the swell.
+    this.applyLoopGains(SIZZLE_PROFILE.fadeInTimeConstantSec);
   }
 
-  private applyLoopGains(): void {
+  private applyLoopGains(sizzleTimeConstantSec = 0.05): void {
     if (!this.ctx) return;
     const silent = this.muted || this.volume <= 0;
+    // Loop gains follow the explicit active flags, NOT mere node
+    // existence. unlock()/setVolume()/setMuted() call this on every
+    // keydown/click (audio-unlock listeners) and settings change; the
+    // old node-existence check resurrected a stopped engine/sizzle loop
+    // as an audible blip on every key press (key-repeat while walking
+    // made it a continuous hiss/hum layered over footsteps, worst after
+    // the steak mission created the sizzle source).
     if (this.engineGain && this.engineOsc) {
-      const peak = silent ? 0.0001 : 0.055 * this.volume;
+      const peak = silent || !this.engineActive ? 0.0001 : 0.055 * this.volume;
       this.engineGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.05);
     }
     if (this.ambienceGain) {
       this.ambienceGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
     }
     if (this.sizzleGain) {
-      const peak = silent || !this.sizzleSrc ? 0.0001 : 0.024 * this.volume;
-      this.sizzleGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.05);
+      const peak =
+        silent || !this.sizzleSrc || !this.sizzleActive
+          ? 0.0001
+          : SIZZLE_PROFILE.peakGain * this.volume;
+      this.sizzleGain.gain.setTargetAtTime(peak, this.ctx.currentTime, sizzleTimeConstantSec);
     }
     if (this.sirenGain) {
       this.applySirenGain(0.05);

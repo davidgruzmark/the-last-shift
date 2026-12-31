@@ -287,6 +287,9 @@ function buildShiranHouse(
   shiran.hips.name = 'npc-shiran-hips';
   shiran.leftLeg.name = 'npc-shiran-left-leg';
   shiran.rightLeg.name = 'npc-shiran-right-leg';
+  shiran.leftKnee.name = 'npc-shiran-left-knee';
+  shiran.rightKnee.name = 'npc-shiran-right-knee';
+  shiran.torso.name = 'npc-shiran-torso';
   shiran.leftArm.name = 'npc-shiran-left-arm';
   shiran.rightArm.name = 'npc-shiran-right-arm';
   shiran.root.position.copy(WORLD_ANCHORS.home.shiran.position);
@@ -316,6 +319,25 @@ function buildShiranHouse(
   livingRoomLight.name = 'home-living-room-light';
   livingRoomLight.position.set(48.6, 2.3, 104.6);
   house.add(livingRoomLight);
+
+  // Warm porch light over the front door so the arrival/doorway greeting
+  // reads at night instead of silhouetting both characters.
+  const porchFixture = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.12, 0.12),
+    new THREE.MeshStandardMaterial({
+      color: 0xffd9a0,
+      emissive: 0xffb45e,
+      emissiveIntensity: 1.6,
+      flatShading: true,
+    }),
+  );
+  porchFixture.name = 'home-porch-light-fixture';
+  porchFixture.position.set(50.5, 2.42, houseMinZ - 0.18);
+  house.add(porchFixture);
+  const porchLight = new THREE.PointLight(0xffc98a, 1.5, 8, 1.5);
+  porchLight.name = 'home-porch-light';
+  porchLight.position.set(50.5, 2.35, houseMinZ - 0.55);
+  house.add(porchLight);
 
   parent.add(house);
 }

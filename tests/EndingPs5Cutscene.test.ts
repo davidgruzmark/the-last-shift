@@ -230,7 +230,7 @@ describe('Shiran home entertainment rig and PS5 ending cutscene', () => {
     step(0.12);
     expect(kfirRig.root.position.x).toBeCloseTo(47.85, 2);
     expect(kfirRig.root.position.z).toBeCloseTo(105.72, 2);
-    expect(kfirRig.hips.position.y).toBeLessThan(0.5);
+    expect(kfirRig.hips.position.y).toBeLessThan(0.55);
     expect(kfirRig.leftLeg.rotation.x).toBeLessThan(-1);
     expect(kfirRig.rightLeg.rotation.x).toBeLessThan(-1);
     const shiran = world.root.getObjectByName('npc-shiran')!;
@@ -334,7 +334,7 @@ describe('Shiran home entertainment rig and PS5 ending cutscene', () => {
     // Scripted phone-call head turn survives the held-pose refresh.
     kfirRig.headGroup.rotation.y = 0.55;
     ending.applyHeldPoses();
-    expect(kfirRig.hips.position.y).toBeCloseTo(0.46, 4);
+    expect(kfirRig.hips.position.y).toBeCloseTo(0.51, 4);
     expect(kfirRig.headGroup.rotation.y).toBeCloseTo(0.55, 4);
     expect(shiranHips.position.y).toBeLessThan(0.55);
 

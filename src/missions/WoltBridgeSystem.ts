@@ -409,6 +409,8 @@ export class WoltBridgeSystem {
       this.courierRig.hips.position.y = 0.62;
       this.courierRig.leftLeg.rotation.x = -1.15;
       this.courierRig.rightLeg.rotation.x = -1.15;
+      this.courierRig.leftKnee.rotation.x = 1.1;
+      this.courierRig.rightKnee.rotation.x = 1.1;
       this.courierRig.leftArm.rotation.set(-0.95, 0, 0.28);
       this.courierRig.rightArm.rotation.set(-0.95, 0, -0.28);
       this.courierBag.visible = false;
@@ -426,6 +428,8 @@ export class WoltBridgeSystem {
       this.courierRig.hips.position.y = 0.78 + breath;
       this.courierRig.leftLeg.rotation.x = 0;
       this.courierRig.rightLeg.rotation.x = 0;
+      this.courierRig.leftKnee.rotation.x = 0;
+      this.courierRig.rightKnee.rotation.x = 0;
       this.courierRig.leftArm.rotation.set(0.04, 0, 0.11);
       this.courierRig.rightArm.rotation.set(-0.52, 0, -0.14);
       this.courierBag.visible = !this.bagTaken;

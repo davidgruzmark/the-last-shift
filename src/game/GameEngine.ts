@@ -16,7 +16,12 @@ import {
 import { GRAPHICS_PRESETS, type GraphicsQuality } from '../config/graphicsPresets';
 import { AssetManager } from '../core/AssetManager';
 import { music, type MusicMood } from '../audio/MusicSystem';
-import { footstepGainForDistance, sfx, type FootstepSurface } from '../audio/SoundEffects';
+import {
+  footstepGainForDistance,
+  resolveFootstepSurface,
+  sfx,
+  type FootstepSurface,
+} from '../audio/SoundEffects';
 import { bindContextAwareNpcDialogues } from '../config/worldInteractions';
 import { AchievementManager } from '../core/AchievementManager';
 import { EventBus, type GameEvents } from '../core/EventBus';
@@ -2003,7 +2008,9 @@ export class GameEngine {
     if (this.disposed) return;
     this.rafId = requestAnimationFrame(this.loop);
 
-    const rawDt = Math.min((now - this.lastTime) / 1000, MAX_FRAME_DELTA);
+    // Clamp both ways: a first-frame rAF timestamp behind performance.now()
+    // would otherwise feed a large negative dt into every damp/accumulator.
+    const rawDt = Math.max(0, Math.min((now - this.lastTime) / 1000, MAX_FRAME_DELTA));
     this.lastTime = now;
 
     this.fpsSamples += 1;
@@ -2092,7 +2099,7 @@ export class GameEngine {
         this.cinematicController.update(worldDt);
       } else {
         // Keep fade-to-black curtain running smoothly even after a cutscene ends
-        if (!this.dialogue.isActive() && this.cinematicController.isFadeActive()) {
+        if (this.cinematicController.isFadeActive()) { // never gate fade on dialogue: froze ending black
           this.cinematicController.updateFade(worldDt);
         }
         if (this.homeEnding.isActive()) {
@@ -2528,7 +2535,9 @@ export class GameEngine {
     const activeCar = this.vehicleManager.getActiveVehicle();
     const inCar = this.vehicleManager.isInVehicle();
     if (this.homeEnding.isActive()) {
-      // Cinematic ending owns Kfir's pose until THE END.
+      // Cinematic ending owns Kfir's pose until THE END; no held props
+      // (a radio from the last dialogue scene must not leak onto the couch).
+      this.heldProps.hideAll();
     } else if (!inCar) {
       this.kfirRig.root.position.copy(this.playerController.position);
       this.kfirRig.root.rotation.y = this.playerController.facingYaw;
@@ -3181,6 +3190,10 @@ export class GameEngine {
       WORLD_ANCHORS.home.parkedCar.position.clone(),
       WORLD_ANCHORS.home.parkedCar.facingYaw ?? Math.PI / 2,
     );
+    // No leftover dialogue/phone UI may sit over the cinematic.
+    if (this.dialogue.isActive()) this.dialogue.close();
+    if (this.phone.isOpen()) this.phone.closePhone();
+    this.heldProps.hideAll();
     this.homeEnding.start();
     this.syncOverlayState();
   }
@@ -3198,6 +3211,8 @@ export class GameEngine {
     this.kfirRig.hips.position.y = 0.78;
     this.kfirRig.leftLeg.rotation.x = 0;
     this.kfirRig.rightLeg.rotation.x = 0;
+    this.kfirRig.leftKnee.rotation.x = 0;
+    this.kfirRig.rightKnee.rotation.x = 0;
     this.kfirRig.leftArm.rotation.x = 0;
     this.kfirRig.rightArm.rotation.x = 0;
     this.weaponController.forceHolster();
@@ -3297,9 +3312,9 @@ export class GameEngine {
 
   private updateGameplayAudio(): void {
     if (!this.sessionActive || this.mainMenu.isVisible() || this.homeEnding.isActive()) {
-      sfx.setEngine(false, 0);
-      sfx.setAmbience('none');
-      sfx.setSizzle(false);
+      // Every loop, siren included: returning to the menu or entering
+      // the ending mid-siren/engine/sizzle must not orphan it there.
+      sfx.stopAllLoops();
       this.footstepPhaseLast = this.playerAnimation.getCycleTime();
       this.lastHandbrake = false;
       return;
@@ -3317,9 +3332,12 @@ export class GameEngine {
       sfx.setEngine(false, 0);
       this.lastHandbrake = false;
       const floorState = this.playerController.getFloorState();
-      const onEscalator =
-        floorState.onTransition ||
-        Boolean(floorState.supportingSurfaceId?.includes('escalator'));
+      // Escalator/comb plates: riding, no footsteps. Stairs are walked,
+      // so they keep (metal) footsteps via getFootstepSurface(); the
+      // surface is resolved per step from the current support id, so
+      // it resets to the floor surface the moment Kfir leaves them.
+      const supportId = floorState.supportingSurfaceId ?? '';
+      const onEscalator = supportId.includes('escalator') || supportId.startsWith('comb-');
       const canPlayStride =
         this.playerController.grounded &&
         !this.playerController.isSeated() &&
@@ -3375,7 +3393,9 @@ export class GameEngine {
       this.intruderStepTrack.clear();
       return;
     }
+    if (this.dialogue.isActive() || this.cinematicController.isCutsceneActive()) return;
     const playerPos = this.playerController.position;
+    let playedStepThisFrame = false;
     for (const intruder of this.breachSystem.getIntruders()) {
       const pos = intruder.getWorldPosition();
       const track = this.intruderStepTrack.get(intruder.id);
@@ -3393,10 +3413,20 @@ export class GameEngine {
       track.accum += moved;
       if (track.accum >= 1.85) {
         track.accum = 0;
-        if (Math.abs(pos.y - playerPos.y) < 2.5 && this.state.activeOverlay === 'none') {
+        if (
+          !playedStepThisFrame &&
+          Math.abs(pos.y - playerPos.y) < 2.5 &&
+          this.state.activeOverlay === 'none'
+        ) {
           const dist = Math.hypot(pos.x - playerPos.x, pos.z - playerPos.z);
           const gain = footstepGainForDistance(dist);
-          if (gain > 0.02) sfx.playFootstep('tile', false, gain);
+          // At most one intruder step per frame: two intruders crossing
+          // their stride threshold together must not stack into a
+          // double footstep on top of Kfir's own.
+          if (gain > 0.02) {
+            sfx.playFootstep('tile', false, gain);
+            playedStepThisFrame = true;
+          }
         }
       }
     }
@@ -3426,6 +3456,11 @@ export class GameEngine {
       mood = 'tension';
     }
     music.setMood(mood);
+    music.setDucked(
+      this.dialogue.isActive() ||
+        this.cinematicController.isCutsceneActive() ||
+        this.pauseMenu.isVisible(),
+    );
   }
 
   private persistCampaignState(): void {
@@ -3457,13 +3492,11 @@ export class GameEngine {
   };
 
   private getFootstepSurface(): FootstepSurface {
-    if (this.footballMiniGame.isMatchActive() || this.state.currentZone === 'Residential') {
-      return 'grass';
-    }
-    if (this.state.currentZone === 'Parking Lot' || this.state.currentZone === 'Road') {
-      return 'asphalt';
-    }
-    return 'tile';
+    return resolveFootstepSurface({
+      supportingSurfaceId: this.playerController.getFloorState().supportingSurfaceId,
+      zone: this.state.currentZone,
+      footballActive: this.footballMiniGame.isMatchActive(),
+    });
   }
 
   private handleAudioUnlock = (): void => {

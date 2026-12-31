@@ -342,6 +342,37 @@ describe('Part D — final mission order, perfume drawer, Lior rewrite, house lo
     expect(minDist).toBeGreaterThan(0.7);
   });
 
+  it.each(['acqua-di-gio', 'le-male-le-parfum'] as const)(
+    'spray scene for %s raises the bottle and emits two visible mist puffs',
+    (choice) => {
+      const { bus, dialogue, mm } = makeHarness();
+      const interactions = new InteractionManager(bus);
+      const props = new MissionPropsController(
+        createPalette(new AssetManager()),
+        interactions,
+        mm,
+        new CollisionManager(),
+        new WorldProgressionManager(),
+      );
+      mm.startCampaign(0);
+      props.handleScriptEvent(`m11_perfume_spray:${choice}`);
+      expect(props.getSprayChoice()).toBe(choice);
+      expect(props.getAliveSprayParticles()).toBe(0);
+      // Bottle raises first, then puff 1 (t=0.45) and puff 2 (t=1.0) fire.
+      let peakAlive = 0;
+      for (let i = 0; i < 90; i++) {
+        props.update(1 / 60);
+        peakAlive = Math.max(peakAlive, props.getAliveSprayParticles());
+      }
+      expect(peakAlive).toBeGreaterThan(200);
+      // Scene ends cleanly: mist gone, drawer left open.
+      for (let i = 0; i < 90; i++) props.update(1 / 60);
+      expect(props.getAliveSprayParticles()).toBe(0);
+      expect(props.isPerfumeDrawerOpen()).toBe(true);
+      void dialogue;
+    },
+  );
+
   it('house door is locked with feedback until the drive-home objective', () => {
     const assets = new AssetManager();
     const collision = new CollisionManager();
@@ -432,7 +463,7 @@ describe('Part D — final mission order, perfume drawer, Lior rewrite, house lo
     expect(b.mm.getActiveObjective()?.id).toBe('m9-leave-store');
   });
 
-  it('ending couch beer is the Stella Artois with a readable label and dialogue line', () => {
+  it('ending couch beer is the Stella Artois with a readable label (silent sit, no dialogue line)', () => {
     const assets = new AssetManager();
     const palette = createPalette(assets);
     const entertainment = new HomeEntertainment(palette);
@@ -440,8 +471,6 @@ describe('Part D — final mission order, perfume drawer, Lior rewrite, house lo
     expect(beer).toBeDefined();
     expect(beer?.userData.variant).toBe('stella-artois');
     expect(entertainment.getObjectByName('home-couch-beer-stella-label')).toBeDefined();
-    expect(TRANSLATIONS.he['ending.kfir.stella']).toContain('סטלה');
-    expect(TRANSLATIONS.en['ending.kfir.stella']).toContain('Stella');
   });
 
   it('dialogue sentences end with punctuation (David ambient lines)', () => {

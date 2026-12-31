@@ -42,6 +42,9 @@ export interface NpcModelResult {
   rightArm: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
+  /** Knee pivots (children of the leg pivots): rotate +x to bend the shin back. */
+  leftKnee: THREE.Group;
+  rightKnee: THREE.Group;
   highlightRing: THREE.Mesh;
   heightScale: number;
   badge?: THREE.Mesh;
@@ -141,23 +144,42 @@ export function createNpcModel(
   headGroup.position.set(0, 0.56 * hScale, 0);
   torso.add(headGroup);
 
-  const buildLeg = (x: number, legW: number, shoeW: number, legH: number): THREE.Group => {
+  const buildLeg = (
+    x: number,
+    legW: number,
+    shoeW: number,
+    legH: number,
+  ): { legPivot: THREE.Group; knee: THREE.Group } => {
     const legPivot = new THREE.Group();
     legPivot.position.set(x * wScale, -0.05 * hScale, 0);
     const scaledLegH = legH * hScale;
-    const leg = new THREE.Mesh(
-      new THREE.BoxGeometry(legW * wScale, scaledLegH, (legW + 0.015) * dScale),
+    // Thigh + knee pivot + shin: same silhouette as the old single-box
+    // leg when straight, but seated poses can bend the knee so the shin
+    // drops to the floor instead of sticking straight out of the chair.
+    const kneeY = -0.34 * hScale;
+    const thighTop = 0.02 * hScale;
+    const thigh = new THREE.Mesh(
+      new THREE.BoxGeometry(legW * wScale, thighTop - kneeY, (legW + 0.015) * dScale),
       pantsMat,
     );
-    leg.position.y = -scaledLegH / 2 + 0.02 * hScale;
+    thigh.position.y = (thighTop + kneeY) / 2;
+    const knee = new THREE.Group();
+    knee.position.y = kneeY;
+    const shinBottom = -scaledLegH + 0.02 * hScale;
+    const shin = new THREE.Mesh(
+      new THREE.BoxGeometry(legW * 0.92 * wScale, kneeY - shinBottom, (legW + 0.005) * dScale),
+      pantsMat,
+    );
+    shin.position.y = (shinBottom - kneeY) / 2;
     const shoe = new THREE.Mesh(
       new THREE.BoxGeometry(shoeW * wScale, 0.095, 0.21 * dScale),
       shoesMat,
     );
-    shoe.position.set(0, -0.68 * hScale, 0.028 * dScale);
-    legPivot.add(leg, shoe);
+    shoe.position.set(0, -0.68 * hScale - kneeY, 0.028 * dScale);
+    knee.add(shin, shoe);
+    legPivot.add(thigh, knee);
     hips.add(legPivot);
-    return legPivot;
+    return { legPivot, knee };
   };
 
   const buildArm = (x: number, sleeveW: number, armW: number): THREE.Group => {
@@ -245,12 +267,14 @@ export function createNpcModel(
 
   let leftLeg: THREE.Group;
   let rightLeg: THREE.Group;
+  let leftKnee: THREE.Group;
+  let rightKnee: THREE.Group;
   let leftArm: THREE.Group;
   let rightArm: THREE.Group;
 
   if (isFemale) {
-    leftLeg = buildLeg(0.095, 0.13, 0.14, 0.65);
-    rightLeg = buildLeg(-0.095, 0.13, 0.14, 0.65);
+    ({ legPivot: leftLeg, knee: leftKnee } = buildLeg(0.095, 0.13, 0.14, 0.65));
+    ({ legPivot: rightLeg, knee: rightKnee } = buildLeg(-0.095, 0.13, 0.14, 0.65));
 
     const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.16, 0.21), pantsMat);
     hips.add(pelvis);
@@ -354,8 +378,8 @@ export function createNpcModel(
       buildGlasses(0.95, headGroup);
     }
   } else {
-    leftLeg = buildLeg(0.11, 0.15, 0.16, 0.65);
-    rightLeg = buildLeg(-0.11, 0.15, 0.16, 0.65);
+    ({ legPivot: leftLeg, knee: leftKnee } = buildLeg(0.11, 0.15, 0.16, 0.65));
+    ({ legPivot: rightLeg, knee: rightKnee } = buildLeg(-0.11, 0.15, 0.16, 0.65));
 
     const pelvis = new THREE.Mesh(
       new THREE.BoxGeometry(0.4 * wScale, 0.16 * hScale, 0.22 * dScale),
@@ -788,6 +812,8 @@ export function createNpcModel(
     rightArm,
     leftLeg,
     rightLeg,
+    leftKnee,
+    rightKnee,
     highlightRing,
     heightScale: hScale,
     badge: badgeMesh,

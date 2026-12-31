@@ -28,15 +28,18 @@ interface BottleStyle {
 
 const BOTTLE_STYLES: Record<PerfumeVariant, BottleStyle> = {
   'acqua-di-gio': {
-    glassColor: 0xbfe3e0,
-    emissiveColor: 0x2c4a4c,
-    coreColor: 0x7fb5b2,
-    accentHex: '#134e4a',
-    accentColor: 0x99d5cf,
-    capColor: 0xd7dee2,
-    sparkleColor: 0x67e8f9,
-    titleLine1: 'ACQUA',
-    titleLine2: 'DI GIO',
+    // Acqua di Giò PARFUM (not the pale EDT): black cap over glass that
+    // fades from opaque black at the shoulder to frosted transparent at
+    // the base — the gradient is painted by createGradientGlassTexture.
+    glassColor: 0x2a2f33,
+    emissiveColor: 0x0a0c0e,
+    coreColor: 0x11151a,
+    accentHex: '#d7dee2',
+    accentColor: 0xc7d2d8,
+    capColor: 0x0c0e11,
+    sparkleColor: 0x9be8e0,
+    titleLine1: 'ACQUA DI GIÒ',
+    titleLine2: 'PARFUM',
     subtitle: 'GIORGIO ARMANI',
     silhouette: 'frosted-flask',
   },
@@ -45,7 +48,7 @@ const BOTTLE_STYLES: Record<PerfumeVariant, BottleStyle> = {
     emissiveColor: 0x0b0e16,
     coreColor: 0x090b10,
     accentHex: '#e6be53',
-    accentColor: 0xf4c430,
+    accentColor: 0xc39a45,
     capColor: 0x1f2430,
     sparkleColor: 0xfbbf24,
     titleLine1: 'LE MALE',
@@ -126,6 +129,62 @@ function createBottleLabelTexture(style: BottleStyle): THREE.CanvasTexture | nul
 }
 
 /**
+ * Vertical black-to-frosted gradient for the Acqua di Giò Parfum flacon:
+ * opaque black glass at the shoulder dissolving into frosted, translucent
+ * glass at the base. Painted with alpha so the lower bottle stays glassy.
+ * Cylinder UVs put v=1 at the top, and canvas row 0 maps to v=1.
+ */
+function createGradientGlassTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  grad.addColorStop(0, 'rgba(8,10,13,1)');
+  grad.addColorStop(0.34, 'rgba(16,20,24,0.98)');
+  grad.addColorStop(0.58, 'rgba(52,62,68,0.92)');
+  grad.addColorStop(0.8, 'rgba(140,158,160,0.78)');
+  grad.addColorStop(1, 'rgba(205,220,218,0.66)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // Frosted speckle in the lower half so the fade reads as frosted glass.
+  ctx.fillStyle = 'rgba(235,245,244,0.20)';
+  for (let i = 0; i < 420; i++) {
+    const y = canvas.height * (0.55 + Math.random() * 0.45);
+    ctx.fillRect(Math.random() * canvas.width, y, 1.6, 1.6);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** Brand text printed straight onto the glass (no label plate). */
+function createPrintedTextTexture(style: BottleStyle): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 200;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = style.accentHex;
+  ctx.textAlign = 'center';
+  ctx.font = '600 34px Georgia, serif';
+  ctx.fillText(style.titleLine1, canvas.width / 2, 74);
+  ctx.font = '600 26px Georgia, serif';
+  ctx.fillText(style.titleLine2, canvas.width / 2, 116);
+  ctx.font = '500 17px Georgia, serif';
+  ctx.globalAlpha = 0.85;
+  ctx.fillText(style.subtitle, canvas.width / 2, 152);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+/**
  * Builds any of the 4 recognizable real-world stylized low-poly 3D perfume bottles:
  * - Jean Paul Gaultier Le Male Le Parfum (matte black ribbed sailor torso + gold collar)
  * - Armani Code Parfum (tall matte-black architectural flacon + silver accent cap)
@@ -161,7 +220,7 @@ export function createPerfumeBottle(variant: PerfumeVariant): PerfumeBottleRig {
     roughness: 0.22,
     metalness: 0.88,
     emissive: style.accentColor,
-    emissiveIntensity: 0.18,
+    emissiveIntensity: 0.07,
     flatShading: true,
   });
 
@@ -173,32 +232,53 @@ export function createPerfumeBottle(variant: PerfumeVariant): PerfumeBottleRig {
   });
 
   if (style.silhouette === 'torso') {
-    // JPG Le Male Le Parfum: iconic ribbed sailor torso + gold collar & mariniere stripes
-    const baseFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.125, 0.05, 8), darkCoreMat);
-    baseFoot.position.y = 0.025;
-    const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.12, 0.12, 8), glassMat);
-    hips.position.y = 0.11;
-    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.108, 0.2, 8), glassMat);
-    chest.scale.set(1.08, 1.0, 0.78);
-    chest.position.y = 0.265;
+    // JPG Le Male Le Parfum: matte-black sailor torso, broad chest tapering
+    // to a narrow waist, gold collar/neck and fine gold marinière stripes.
+    const baseFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.128, 0.045, 10), darkCoreMat);
+    baseFoot.position.y = 0.022;
+    const baseGoldRing = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.014, 10), trimMat);
+    baseGoldRing.position.y = 0.052;
+    const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.118, 0.13, 10), glassMat);
+    hips.scale.set(1.05, 1.0, 0.8);
+    hips.position.y = 0.12;
+    const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.104, 0.1, 0.07, 10), glassMat);
+    waist.scale.set(1.06, 1.0, 0.79);
+    waist.position.y = 0.215;
+    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.112, 0.17, 10), glassMat);
+    chest.scale.set(1.12, 1.0, 0.76);
+    chest.position.y = 0.325;
+    // Shoulder caps so the silhouette reads as a torso, not a cone.
+    for (const side of [-1, 1]) {
+      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.062, 8, 6), glassMat);
+      shoulder.scale.set(1.15, 0.72, 0.85);
+      shoulder.position.set(side * 0.135, 0.398, 0);
+      group.add(shoulder);
+    }
 
-    // Gold horizontal sailor stripes
-    [0.14, 0.21, 0.28, 0.34].forEach((sy, idx) => {
-      const r = idx === 0 ? 0.116 : idx === 1 ? 0.122 : 0.142;
-      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.98, 0.016, 8), trimMat);
-      stripe.scale.set(1.06, 1.0, 0.79);
+    // Fine gold marinière pinstripes across chest and waist.
+    const stripeRows: Array<[number, number]> = [
+      [0.17, 0.11], [0.225, 0.108], [0.285, 0.128], [0.345, 0.146],
+    ];
+    for (const [sy, r] of stripeRows) {
+      const stripe = new THREE.Mesh(
+        new THREE.CylinderGeometry(r, r * 0.985, 0.007, 10),
+        new THREE.MeshStandardMaterial({ color: 0x9a7a34, roughness: 0.35, metalness: 0.8, flatShading: true }),
+      );
+      stripe.scale.set(1.1, 1.0, 0.78);
       stripe.position.y = sy;
       group.add(stripe);
-    });
+    }
 
-    const goldCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.088, 0.05, 8), trimMat);
-    goldCollar.position.y = 0.39;
-    const nozzleNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 0.065, 8), trimMat);
-    nozzleNeck.position.y = 0.445;
-    const nozzleHead = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.045, 8), capMat);
-    nozzleHead.position.y = 0.495;
+    const goldCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.092, 0.055, 10), trimMat);
+    goldCollar.position.y = 0.432;
+    const nozzleNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.044, 0.06, 10), trimMat);
+    nozzleNeck.position.y = 0.485;
+    const nozzleHead = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.037, 0.042, 10), capMat);
+    nozzleHead.position.y = 0.532;
+    const nozzleGoldBand = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.039, 0.012, 10), trimMat);
+    nozzleGoldBand.position.y = 0.516;
 
-    group.add(baseFoot, hips, chest, goldCollar, nozzleNeck, nozzleHead);
+    group.add(baseFoot, baseGoldRing, hips, waist, chest, goldCollar, nozzleNeck, nozzleHead, nozzleGoldBand);
   } else if (style.silhouette === 'cylinder-ribbed') {
     // Dior Sauvage EDP: heavy dark-blue cylinder + metallic neck + vertically ribbed black cap
     const baseGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.138, 0.065, 14), darkCoreMat);
@@ -237,21 +317,44 @@ export function createPerfumeBottle(variant: PerfumeVariant): PerfumeBottleRig {
     rectCap.position.y = 0.495;
     group.add(baseTrim, body, innerTint, silverBand, neck, rectCap);
   } else if (style.silhouette === 'frosted-flask') {
-    // Acqua di Gio: frosted pale-aqua rounded flask + pale stone cap
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.34, 12), glassMat);
-    body.scale.set(1.05, 1.0, 0.72);
-    body.position.y = 0.19;
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.28, 10), darkCoreMat);
-    core.scale.set(1.05, 1.0, 0.72);
-    core.position.y = 0.18;
-    const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.145, 0.06, 12), glassMat);
-    shoulder.scale.set(1.05, 1.0, 0.72);
-    shoulder.position.y = 0.39;
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.05, 10), trimMat);
-    neck.position.y = 0.44;
-    const stoneCap = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.09, 0.11, 12), capMat);
-    stoneCap.position.y = 0.515;
-    group.add(body, core, shoulder, neck, stoneCap);
+    // Acqua di Giò Parfum: rounded-rectangle flacon, glass fading from
+    // opaque black at the shoulder to frosted transparent at the base,
+    // topped by the signature matte-black cylindrical cap.
+    const gradientTex = createGradientGlassTexture();
+    const gradientMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      ...(gradientTex ? { map: gradientTex } : {}),
+      roughness: 0.32,
+      metalness: 0.12,
+      transparent: true,
+      opacity: 1.0,
+      flatShading: true,
+    });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.155, 0.35, 14), gradientMat);
+    body.scale.set(1.12, 1.0, 0.64);
+    body.position.y = 0.195;
+    // Thick frosted-glass base the gradient dissolves into.
+    const baseGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.152, 0.158, 0.05, 14),
+      new THREE.MeshStandardMaterial({
+        color: 0xc9d8d5, roughness: 0.5, metalness: 0.05,
+        transparent: true, opacity: 0.82, flatShading: true,
+      }),
+    );
+    baseGlass.scale.set(1.12, 1.0, 0.64);
+    baseGlass.position.y = 0.028;
+    const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.146, 0.065, 14), gradientMat);
+    shoulder.scale.set(1.12, 1.0, 0.64);
+    shoulder.position.y = 0.4;
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.052, 0.045, 12), trimMat);
+    neck.position.y = 0.45;
+    const capRing = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.016, 14), trimMat);
+    capRing.position.y = 0.478;
+    const blackCap = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.09, 0.125, 14), capMat);
+    blackCap.position.y = 0.545;
+    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.086, 0.018, 14), capMat);
+    capTop.position.y = 0.615;
+    group.add(body, baseGlass, shoulder, neck, capRing, blackCap, capTop);
   } else {
     // Armani Code Parfum: tall rounded-square matte-black architectural flacon + silver cap/band
     const baseTrim = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.045, 0.17), trimMat);
@@ -272,6 +375,26 @@ export function createPerfumeBottle(variant: PerfumeVariant): PerfumeBottleRig {
     group.add(baseTrim, body, core, shoulder, silverCollar, cap);
   }
 
+  // Acqua di Giò Parfum and Le Male print their names straight onto the
+  // glass; the other flacons keep the mounted brand plate.
+  if (style.silhouette === 'frosted-flask' || style.silhouette === 'torso') {
+    const printTex = createPrintedTextTexture(style);
+    if (printTex) {
+      const printMat = new THREE.MeshBasicMaterial({
+        map: printTex, transparent: true, depthWrite: false,
+      });
+      const isAdg = style.silhouette === 'frosted-flask';
+      const printW = isAdg ? 0.27 : 0.2;
+      const printY = isAdg ? 0.27 : 0.13;
+      const printZ = isAdg ? 0.098 : 0.094;
+      for (const side of [1, -1]) {
+        const print = new THREE.Mesh(new THREE.PlaneGeometry(printW, printW * 0.625), printMat);
+        print.position.set(0, printY, side * printZ);
+        if (side < 0) print.rotation.y = Math.PI;
+        group.add(print);
+      }
+    }
+  } else {
   // Brand plate texture mounted cleanly on front/back
   const labelTex = createBottleLabelTexture(style);
   const labelMat = new THREE.MeshStandardMaterial({
@@ -280,21 +403,13 @@ export function createPerfumeBottle(variant: PerfumeVariant): PerfumeBottleRig {
     roughness: 0.35,
     metalness: 0.2,
   });
-  const labelZ =
-    style.silhouette === 'cylinder-ribbed'
-      ? 0.148
-      : style.silhouette === 'torso'
-        ? 0.116
-        : style.silhouette === 'smoked-flask'
-          ? 0.078
-          : style.silhouette === 'frosted-flask'
-            ? 0.112
-            : 0.095;
+  const labelZ = style.silhouette === 'cylinder-ribbed' ? 0.148 : style.silhouette === 'smoked-flask' ? 0.078 : 0.095;
   const frontLabel = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.01), labelMat);
   frontLabel.position.set(0, 0.21, labelZ);
   const backLabel = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.01), labelMat);
   backLabel.position.set(0, 0.21, -labelZ);
   group.add(frontLabel, backLabel);
+  }
 
   const sparkles: THREE.Object3D[] = [];
   const sparkleMat = new THREE.MeshBasicMaterial({

@@ -11,6 +11,7 @@ import type { DialogueLine, DialogueManager } from '../npcs/DialogueManager';
 import type { NPCInteraction } from '../npcs/NPCInteraction';
 import type { FloorState } from '../player/PlayerController';
 import type { PhoneManager } from '../ui/PhoneManager';
+import { RESTROOM_BOUNDS } from '../world/RestroomBuilder';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import {
   ALL_CAMPAIGN_MISSIONS,
@@ -35,6 +36,13 @@ import type {
   MissionObjectiveDef,
   PerfumeChoice,
 } from './MissionObjectives';
+
+/**
+ * Where Lior waits when Kfir is inside the Floor 2 restroom at mission-00
+ * start: outside the entrance (west wall x=35, opening z 16.0..18.4),
+ * never inside by the sinks.
+ */
+export const LIOR_RESTROOM_WAIT_POS = new THREE.Vector3(33.8, 5.8, 17.2);
 
 export type CampaignStatus = 'idle' | 'active' | 'completed_screen' | 'campaign_complete' | 'ending';
 export type ControlRoomLockState = 'none' | 'required' | 'secured';
@@ -804,7 +812,9 @@ export class MissionManager {
       for (const npcId of obj.targetIds) {
         if (!this.completedSubTargets.has(npcId)) {
           const liveNpc = this.npcs.get(npcId);
-          if (liveNpc) return liveNpc.getWorldPosition();
+          // Counter NPCs (the cashier) are marked on the customer side,
+          // where Kfir can actually reach and talk to them.
+          if (liveNpc) return liveNpc.getObjectiveMarkerPosition();
           if (obj.targetNpcPositions?.[npcId]) return obj.targetNpcPositions[npcId];
         }
       }
@@ -995,13 +1005,37 @@ export class MissionManager {
     }
   }
 
+  /** True when Kfir is inside the Floor 2 restroom footprint. */
+  private isPlayerInRestroom(playerPos: THREE.Vector3): boolean {
+    return (
+      playerPos.y >= 5.3 &&
+      playerPos.x >= RESTROOM_BOUNDS.minX &&
+      playerPos.x <= RESTROOM_BOUNDS.maxX &&
+      playerPos.z >= RESTROOM_BOUNDS.minZ &&
+      playerPos.z <= RESTROOM_BOUNDS.maxZ
+    );
+  }
+
   /**
    * Lior runs to Kfir wherever he is when mission-00 starts: periodic
-   * repathing at sprint speed, and a hard fallback (stuck 6s without closing
-   * distance, different floor, or 25s total) that places him beside Kfir so
-   * the talk objective can never softlock. On arrival he starts the mission
-   * dialogue himself; if another scene (manager radio) is playing he waits
-   * nearby and keeps following.
+   * repathing at sprint speed (cross-floor routes stage through the wide
+   * staircase inside NPCInteraction), and a hard fallback (stuck 6s
+   * without closing distance, long cross-floor run, or 30s total) that
+   * places him on a validated walkable spot beside Kfir so the talk
+   * objective can never softlock.
+   *
+   * Safety rules (Code Brown -> Lior transition used to strand him in
+   * the restroom sink):
+   * - While any dialogue is open (the mission opening), timers freeze and
+   *   he neither paths nor teleports.
+   * - If Kfir is inside the Floor 2 restroom, Lior runs to the entrance
+   *   and waits outside the door; he never enters, and the fallback
+   *   places him at that wait spot instead of beside Kfir.
+   * - Arrival requires same floor, close range AND clear line of sight,
+   *   so he never starts the talk through a wall/vanity.
+   * - The fallback spot is validated walkable + LOS; if no safe spot
+   *   exists he keeps running and retries instead of teleporting into
+   *   geometry.
    */
   private updateLiorRunToKfir(dt: number, playerPos: THREE.Vector3): void {
     const lior = this.npcs.get('friend-lior');
@@ -1009,52 +1043,92 @@ export class MissionManager {
     lior.setPatrolEnabled(false);
     lior.setControlRoomAuthorized(true);
 
-    const liorPos = lior.getWorldPosition();
-    const dist = Math.hypot(playerPos.x - liorPos.x, playerPos.z - liorPos.z);
-    const sameFloor = Math.abs(playerPos.y - liorPos.y) < 1.8;
+    // Opening/radio dialogue: freeze everything. Timers must not run
+    // (and the fallback must not fire) while a scene is playing.
+    if (this.dialogue.isActive()) return;
 
-    if (sameFloor && dist <= 2.3) {
+    // If he somehow ended up embedded in geometry, snap out first.
+    lior.recoverToWalkableSpot();
+
+    const liorPos = lior.getWorldPosition();
+    const playerInRestroom = this.isPlayerInRestroom(playerPos);
+    const targetPos = playerInRestroom ? LIOR_RESTROOM_WAIT_POS : playerPos;
+    const distToPlayer = Math.hypot(playerPos.x - liorPos.x, playerPos.z - liorPos.z);
+    const distToTarget = Math.hypot(targetPos.x - liorPos.x, targetPos.z - liorPos.z);
+    const sameFloorAsPlayer = Math.abs(playerPos.y - liorPos.y) < 1.8;
+    const sameFloorAsTarget = Math.abs(targetPos.y - liorPos.y) < 1.8;
+
+    // Arrival: close to Kfir himself, same floor, with clear LOS.
+    if (
+      !playerInRestroom &&
+      sameFloorAsPlayer &&
+      distToPlayer <= 2.3 &&
+      lior.hasLineOfSightTo(playerPos)
+    ) {
       lior.clearPath();
       this.resetLiorRunState();
-      if (!this.dialogue.isActive()) {
-        lior.onInteract();
-      }
+      lior.onInteract();
+      return;
+    }
+
+    // Waiting politely outside the restroom door while Kfir is inside:
+    // idle there (facing the entrance) without burning fallback timers.
+    if (playerInRestroom && sameFloorAsTarget && distToTarget <= 0.9) {
+      lior.clearPath();
+      this.resetLiorRunState();
+      lior.setPositionImmediate(
+        liorPos.clone(),
+        Math.atan2(playerPos.x - liorPos.x, playerPos.z - liorPos.z),
+      );
       return;
     }
 
     this.liorRunTimer += dt;
-    if (dist < this.liorBestDist - 0.4) {
-      this.liorBestDist = dist;
+    // Progress is measured along the route, not straight-line: the
+    // staircase detour legitimately increases horizontal distance to a
+    // Floor 2 target while he is making perfect progress.
+    const progressDist = lior.getRemainingPathDistance();
+    if (progressDist === null) {
+      // Route not built yet (first frame after setPath): don't judge.
+    } else if (progressDist < this.liorBestDist - 0.4) {
+      this.liorBestDist = progressDist;
       this.liorStuckTimer = 0;
     } else {
       this.liorStuckTimer += dt;
     }
 
     const fallbackDue =
-      this.liorRunTimer >= 25 ||
+      this.liorRunTimer >= 30 ||
       this.liorStuckTimer >= 6 ||
-      (!sameFloor && this.liorRunTimer >= 10);
+      (!sameFloorAsTarget && this.liorRunTimer >= 18);
     if (fallbackDue) {
-      // Place him just beside Kfir, facing him, then talk next frame.
-      const yaw = Math.atan2(liorPos.x - playerPos.x, liorPos.z - playerPos.z);
-      const spot = new THREE.Vector3(
-        playerPos.x + Math.sin(yaw) * 1.9,
-        playerPos.y,
-        playerPos.z + Math.cos(yaw) * 1.9,
-      );
-      lior.clearPath();
-      lior.setPositionImmediate(spot, Math.atan2(playerPos.x - spot.x, playerPos.z - spot.z));
-      this.resetLiorRunState();
-      if (!this.dialogue.isActive()) {
-        lior.onInteract();
+      const spot = playerInRestroom
+        ? lior.isWalkableSpot(LIOR_RESTROOM_WAIT_POS)
+          ? LIOR_RESTROOM_WAIT_POS.clone()
+          : lior.findSafeSpotNear(LIOR_RESTROOM_WAIT_POS)
+        : lior.findSafeSpotNear(playerPos);
+      if (spot) {
+        lior.clearPath();
+        lior.setPositionImmediate(
+          spot,
+          Math.atan2(playerPos.x - spot.x, playerPos.z - spot.z),
+        );
+        this.resetLiorRunState();
+        if (!playerInRestroom) {
+          lior.onInteract();
+        }
+        return;
       }
-      return;
+      // No safe spot right now: keep running and retry the fallback in
+      // a few seconds rather than teleporting into a wall or the sink.
+      this.liorStuckTimer = 0;
+      this.liorRunTimer = Math.min(this.liorRunTimer, 24);
     }
 
     this.liorRepathTimer -= dt;
     if (this.liorRepathTimer <= 0 || !lior.hasActivePath()) {
       this.liorRepathTimer = 0.8;
-      lior.setPath([playerPos.clone()], undefined, 4.3);
+      lior.setPath([targetPos.clone()], undefined, 4.3);
     }
   }
 

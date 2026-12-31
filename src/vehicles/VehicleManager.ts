@@ -279,6 +279,8 @@ export class VehicleManager {
     this.kfirRig.hips.position.y = -0.22 * amount;
     this.kfirRig.leftLeg.rotation.x = -1.15 * amount;
     this.kfirRig.rightLeg.rotation.x = -1.15 * amount;
+    this.kfirRig.leftKnee.rotation.x = 1.1 * amount;
+    this.kfirRig.rightKnee.rotation.x = 1.1 * amount;
     this.kfirRig.leftArm.rotation.x = -0.78 * amount;
     this.kfirRig.rightArm.rotation.x = -0.78 * amount;
     this.kfirRig.leftArm.rotation.z = -0.18 * amount;
@@ -289,6 +291,8 @@ export class VehicleManager {
     this.kfirRig.hips.position.y = 0.78;
     this.kfirRig.leftLeg.rotation.x = 0;
     this.kfirRig.rightLeg.rotation.x = 0;
+    this.kfirRig.leftKnee.rotation.x = 0;
+    this.kfirRig.rightKnee.rotation.x = 0;
     this.kfirRig.leftArm.rotation.x = 0;
     this.kfirRig.rightArm.rotation.x = 0;
     this.kfirRig.leftArm.rotation.z = 0;

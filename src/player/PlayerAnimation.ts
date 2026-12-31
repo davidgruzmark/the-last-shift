@@ -93,6 +93,12 @@ export class PlayerAnimation {
   ): void {
     const blend = 16;
 
+    // Knees: bent ~90 degrees when seated/eating so shins drop to the
+    // floor; straight otherwise (the gait branch adds its own bend).
+    const kneeTarget = state === 'sit' || state === 'eat' ? 1.18 : 0;
+    this.rig.leftKnee.rotation.x = damp(this.rig.leftKnee.rotation.x, kneeTarget, blend, dt);
+    this.rig.rightKnee.rotation.x = damp(this.rig.rightKnee.rotation.x, kneeTarget, blend, dt);
+
     if (this.keyTurnRemaining > 0) {
       this.keyTurnRemaining = Math.max(0, this.keyTurnRemaining - dt);
       const p = 1 - this.keyTurnRemaining / this.keyTurnDuration;
@@ -229,6 +235,18 @@ export class PlayerAnimation {
 
     this.rig.leftLeg.rotation.x = damp(this.rig.leftLeg.rotation.x, swing * gait.legAmp, 24, dt);
     this.rig.rightLeg.rotation.x = damp(this.rig.rightLeg.rotation.x, -swing * gait.legAmp, 24, dt);
+    this.rig.leftKnee.rotation.x = damp(
+      this.rig.leftKnee.rotation.x,
+      Math.max(0, -Math.cos(this.cycleTime)) * 0.5,
+      24,
+      dt,
+    );
+    this.rig.rightKnee.rotation.x = damp(
+      this.rig.rightKnee.rotation.x,
+      Math.max(0, Math.cos(this.cycleTime)) * 0.5,
+      24,
+      dt,
+    );
 
     if (weaponOverlay?.drawn) {
       this.applyWeaponUpperBody(dt, weaponOverlay);

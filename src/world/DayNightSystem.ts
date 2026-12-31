@@ -305,6 +305,9 @@ export class DayNightSystem {
       this.registerOutdoorLampRoot(lampRoot);
     }
 
+    // Defensive clamp: a negative/huge dt would make the exponential
+    // blends diverge and blow the sun/hemi intensities to +/- millions.
+    dt = Math.max(0, Math.min(dt, 0.25));
     const targetNight = this.getTargetNightFactor();
     const skyBlend = 1 - Math.exp(-3.8 * dt);
     this.nightFactor += (targetNight - this.nightFactor) * skyBlend;
