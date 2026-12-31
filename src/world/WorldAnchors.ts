@@ -84,13 +84,11 @@ export const WORLD_ANCHORS = {
     malmWatchBox: anchor('showroom.malmWatchBox', 14.6, 5.8, 18.2, 2, 'Showroom'),
     m5Reach: anchor('showroom.m5Reach', 16.2, 5.8, 2.5, 2, 'Showroom'),
     m5EmptyDisplay: anchor('showroom.m5EmptyDisplay', 15.2, 5.8, 1.2, 2, 'Showroom'),
-    tagCarrera: anchor('showroom.tagCarrera', 38.2, 5.8, 10.6, 2, 'Showroom'),
   },
   restaurant: {
     missingWatch: anchor('restaurant.missingWatch', 35.8, 5.8, -10.8, 2, 'Restaurant'),
     diorSauvage: anchor('restaurant.diorSauvage', 42.8, 5.8, -3.2, 2, 'Restaurant'),
     steakStation: anchor('restaurant.steakStation', 41.8, 5.8, -11.4, 2, 'Restaurant'),
-    beerHeineken: anchor('restaurant.beerHeineken', 33.2, 5.8, -11.4, 2, 'Restaurant'),
   },
   warehouse: {
     entrance: anchor('warehouse.entrance', 21.0, 0, -16.5, 1, 'Warehouse'),

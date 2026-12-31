@@ -290,7 +290,7 @@ describe('Phase 7 polish and finale defect repairs', () => {
     const achievements = new AchievementManager(bus, storage);
     achievements.noteMissionCompleted('mission-00', 1);
     achievements.noteMissionCompleted('mission-07', 5);
-    achievements.noteCollections(1, 3, 3, 1);
+    achievements.noteCollections(3, 3);
     achievements.noteFootballGoals(3);
     achievements.noteSteakResult(true, 'steak.result.perfect');
     achievements.noteDriveDistance(FULL_TANK_DISTANCE_M);
@@ -299,7 +299,6 @@ describe('Phase 7 polish and finale defect repairs', () => {
     expect(achievements.getUnlockedIds()).toEqual([
       'first_day',
       'security_pro',
-      'watch_collector',
       'perfume_king',
       'hat_trick',
       'steak_master',
@@ -307,7 +306,7 @@ describe('Phase 7 polish and finale defect repairs', () => {
       'love_is_waiting',
       'last_shift',
     ]);
-    expect(unlocked).toHaveLength(9);
+    expect(unlocked).toHaveLength(8);
 
     const restored = new AchievementManager(undefined, storage);
     expect(restored.isUnlocked('last_shift')).toBe(true);

@@ -16,7 +16,7 @@ export interface MoodPattern {
 export const MUSIC_PATTERNS: Record<MusicMood, MoodPattern> = {
   menu: { tempo: 0.42, notes: [196, 247, 294, 247], bass: [98, 98, 123, 110], wave: 'sine', gainScale: 1, filterHz: 4200, melodyEvery: 1 },
   mission: { tempo: 0.28, notes: [220, 262, 330, 294, 262, 247], bass: [110, 110, 131, 123], wave: 'triangle', gainScale: 1, filterHz: 4200, melodyEvery: 1 },
-  // Security Breach / final-mission tension bed, deliberately subtler than
+  // Security Breach ONLY tension bed, deliberately subtler than
   // the old sawtooth loop (0.22s steps at full gain through a 4.2kHz
   // filter read as an annoying alarm): slower pulse, soft triangle, sparse
   // melody over a low bass, darker filter, ~half level. Still scaled by
@@ -27,6 +27,18 @@ export const MUSIC_PATTERNS: Record<MusicMood, MoodPattern> = {
   minigame: { tempo: 0.2, notes: [330, 392, 440, 392, 349, 330, 294, 330], bass: [165, 196, 175, 165], wave: 'triangle', gainScale: 0.7, filterHz: 2600, melodyEvery: 1 },
   ending: { tempo: 0.5, notes: [262, 330, 392, 330, 294, 262], bass: [131, 147, 165, 147], wave: 'sine', gainScale: 1, filterHz: 4200, melodyEvery: 1 },
 };
+
+/**
+ * Mission -> music mood for story missions. Only Security Breach
+ * (mission-08) gets the tension bed: its slow descending/ascending
+ * 185->175->165->175Hz triangle loop read as a faint constant
+ * whistle/alarm when it also ran through the whole final mission
+ * (mission-09, player-facing Mission 6), which is a calm clock-out
+ * and drive home, so the finale uses the regular mission bed.
+ */
+export function musicMoodForMission(missionId: string | null | undefined): MusicMood {
+  return missionId === 'mission-08' ? 'tension' : 'mission';
+}
 
 /**
  * Original procedural soundtrack with separate mission, tension, minigame, and ending moods.

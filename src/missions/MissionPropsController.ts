@@ -5,7 +5,12 @@ import {
   createJpgLeMaleBottle,
   createPerfumeBottle,
   type PerfumeBottleRig,
+  type PerfumeSprayChoice,
 } from '../assets/collectibles/PerfumeBottleModel';
+import {
+  PERFUME_SPRAY_TIMELINE,
+  type PerfumeSprayState,
+} from '../player/HeldPropController';
 import { sfx } from '../audio/SoundEffects';
 import { createWatchModel } from '../assets/collectibles/WatchModel';
 import { createFlatbedCart, createForklift } from '../assets/environments/IkeaFurnitureAssets';
@@ -164,21 +169,24 @@ const FORKLIFT_BRAKE_DECEL = 5.8;
  * Manages all scripted 3D props, live CAM 04 Warehouse motion, physical moving cart/forklift
  * colliders, tipping warehouse boxes, and mission-scoped interactables for Missions 01-04.
  */
-/** Soft radial sprite so mist particles render as round puffs, not squares. */
-function createMistSpriteTexture(): THREE.CanvasTexture | null {
+/** Locker-style KFIR nameplate for the perfume cabinet. */
+function createCabinetNameplateTexture(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
+  canvas.width = 512;
+  canvas.height = 160;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
-  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
-  grad.addColorStop(0.45, 'rgba(255,255,255,0.45)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(canvas);
+  ctx.fillStyle = '#0058a3';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#ffda1a';
+  ctx.font = 'bold 92px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('KFIR', canvas.width / 2, canvas.height / 2 + 4);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
 
 export class MissionPropsController {
@@ -263,21 +271,20 @@ export class MissionPropsController {
   private m5BottleCollected = false;
   private m5PickupAnim = -1;
 
-  // M11 Perfume Drawer: permanent control-room dresser, sliding drawer with
-  // both emergency bottles, and the spray-scene particle burst.
+  // M11 Perfume Drawer: permanent steel cabinet in the locker family,
+  // sliding drawer with both emergency bottles. The spray itself (bottle
+  // in Kfir's hand, arm raise, mist, sound) lives in HeldPropController;
+  // this controller owns the drawer, the pickup/put-back of the chosen
+  // bottle, and the scene timer GameEngine feeds to the held prop.
   private readonly perfumeDrawerProp: SimpleMissionProp;
   private readonly perfumeDrawerSlide: THREE.Group;
   private readonly acquaBottle: THREE.Group;
   private readonly leMaleBottle: THREE.Group;
-  private readonly sprayPoints: THREE.Points;
-  private readonly sprayVelocities: Float32Array;
-  private readonly sprayAges: Float32Array;
-  private readonly sprayLives: Float32Array;
+  private readonly perfumeDrawerLight: THREE.PointLight;
   private drawerOpenAmount = 0;
   private drawerOpenTarget = 0;
   private sprayTimer = -1;
-  private sprayPuffsFired = 0;
-  private sprayChoice: 'acqua-di-gio' | 'le-male-le-parfum' | null = null;
+  private sprayChoice: PerfumeSprayChoice | null = null;
 
   // Kfir's house front door stays locked until the final mission.
   private readonly homeDoorLockProp: SimpleMissionProp;
@@ -760,106 +767,119 @@ export class MissionPropsController {
       },
     });
 
-    // --- M11: Perfume dresser against the control-room west wall ---
+    // --- M11: Perfume cabinet against the control-room west wall ---
+    // Built as another unit in the security-locker row down that wall
+    // (IKEA-blue steel carcass, metal-grey fronts, yellow handles, KFIR
+    // nameplate, same 1.5 x 0.6 footprint and 2.1 height as the lockers,
+    // front face flush with them), with locker doors below and Kfir's
+    // perfume drawer at chest height. The old wooden bedroom dresser did
+    // not belong in the room, its bottles poked through its top when
+    // closed, and at waist height the open drawer hid behind Kfir's body.
     const dresser = new THREE.Group();
-    dresser.name = 'PerfumeDresser';
-    const dresserBody = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.02, 1.5), palette.wood);
-    dresserBody.position.set(-0.55, 0.51, 0);
-    dresserBody.castShadow = true;
-    dresserBody.receiveShadow = true;
-    const dresserTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 1.58), palette.darkWood);
-    dresserTop.position.set(-0.55, 1.045, 0);
-    dresserTop.castShadow = true;
-    // Two fixed drawer fronts below the perfume drawer.
-    for (const fy of [0.24, 0.52]) {
-      const front = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 1.36), palette.darkWood);
-      front.position.set(-0.26, fy, 0);
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), palette.metalDark);
-      knob.position.set(-0.22, fy, 0);
-      dresser.add(front, knob);
+    dresser.name = 'PerfumeCabinet';
+    const addCabinetBox = (
+      parent: THREE.Group,
+      size: [number, number, number],
+      pos: [number, number, number],
+      material: THREE.Material,
+    ): THREE.Mesh => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+      mesh.position.set(...pos);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    };
+    // Plinth + blue steel carcass + metal top cap, locker proportions.
+    addCabinetBox(dresser, [0.56, 0.1, 1.44], [-0.45, 0.05, 0], palette.metalDark);
+    addCabinetBox(dresser, [0.6, 2.0, 1.5], [-0.45, 1.1, 0], palette.ikeaBlue);
+    addCabinetBox(dresser, [0.64, 0.04, 1.54], [-0.45, 2.12, 0], palette.metalGrey);
+    // Two locker doors below the perfume drawer, matching the lockers:
+    // metal-grey doors, yellow handles by the centre gap, vent slits.
+    for (const side of [-1, 1]) {
+      addCabinetBox(dresser, [0.04, 1.28, 0.68], [-0.135, 0.78, side * 0.36], palette.metalGrey);
+      addCabinetBox(dresser, [0.035, 0.16, 0.05], [-0.1, 0.85, side * 0.08], palette.ikeaYellow);
+      for (let v = 0; v < 3; v++) {
+        addCabinetBox(
+          dresser,
+          [0.012, 0.018, 0.4],
+          [-0.112, 1.3 - v * 0.055, side * 0.36],
+          palette.metalDark,
+        );
+      }
     }
-    dresser.add(dresserBody, dresserTop);
 
-    // Sliding top drawer: front panel + tray + both emergency bottles.
+    // Sliding perfume drawer at chest height: shallow steel front (both
+    // bottle tops clear it when open) + yellow handle, KFIR nameplate on
+    // the blue band above (same plate as his locker), shallow tray, both
+    // emergency bottles standing upright, labels facing out at Kfir, tops
+    // clear of the cabinet top when closed and visible over his shoulder
+    // the moment the drawer slides open.
     this.perfumeDrawerSlide = new THREE.Group();
     this.perfumeDrawerSlide.name = 'PerfumeDrawerSlide';
-    const drawerFront = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 1.36), palette.darkWood);
-    drawerFront.position.set(-0.26, 0.82, 0);
-    const drawerKnob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), palette.metalDark);
-    drawerKnob.position.set(-0.215, 0.82, 0);
-    const drawerTray = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 1.3), palette.wood);
-    drawerTray.position.set(-0.5, 0.7, 0);
-    const drawerBack = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.2, 1.3), palette.wood);
-    drawerBack.position.set(-0.72, 0.8, 0);
-    this.perfumeDrawerSlide.add(drawerFront, drawerKnob, drawerTray, drawerBack);
+    addCabinetBox(this.perfumeDrawerSlide, [0.04, 0.29, 1.38], [-0.135, 1.66, 0], palette.metalGrey);
+    addCabinetBox(this.perfumeDrawerSlide, [0.035, 0.035, 0.42], [-0.1, 1.75, 0], palette.ikeaYellow);
+    const plateTex = createCabinetNameplateTexture();
+    const nameplate = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.42, 0.13),
+      new THREE.MeshStandardMaterial({
+        color: plateTex ? 0xffffff : 0x0058a3,
+        ...(plateTex ? { map: plateTex } : {}),
+        roughness: 0.5,
+      }),
+    );
+    nameplate.position.set(-0.142, 1.95, 0);
+    nameplate.rotation.y = Math.PI / 2;
+    dresser.add(nameplate);
+    // Tray: dark interior so the bottles read against it, low side walls.
+    addCabinetBox(this.perfumeDrawerSlide, [0.52, 0.035, 1.34], [-0.44, 1.55, 0], palette.metalDark);
+    addCabinetBox(this.perfumeDrawerSlide, [0.5, 0.012, 1.3], [-0.44, 1.571, 0], palette.darkNavy);
+    for (const side of [-1, 1]) {
+      addCabinetBox(
+        this.perfumeDrawerSlide,
+        [0.52, 0.18, 0.03],
+        [-0.44, 1.65, side * 0.655],
+        palette.metalGrey,
+      );
+      // Drawer runners the tray slides on.
+      addCabinetBox(dresser, [0.5, 0.03, 0.04], [-0.42, 1.525, side * 0.68], palette.metalDark);
+    }
+    addCabinetBox(this.perfumeDrawerSlide, [0.03, 0.18, 1.34], [-0.69, 1.65, 0], palette.metalGrey);
+    addCabinetBox(this.perfumeDrawerSlide, [0.03, 0.18, 1.34], [-0.19, 1.65, 0], palette.metalGrey);
 
-    const acquaRig = createPerfumeBottle('acqua-di-gio');
+    const acquaRig = createPerfumeBottle('acqua-di-gio', { sparkles: false });
     this.acquaBottle = acquaRig.group;
-    this.acquaBottle.scale.setScalar(0.75);
-    this.acquaBottle.position.set(-0.5, 0.72, -0.34);
-    this.acquaBottle.rotation.order = 'YXZ';
+    this.acquaBottle.scale.setScalar(0.68);
+    this.acquaBottle.position.set(-0.34, 1.577, -0.42);
     this.acquaBottle.rotation.y = Math.PI / 2;
-    const leMaleRig = createPerfumeBottle('jpg-le-male');
+    const leMaleRig = createPerfumeBottle('jpg-le-male', { sparkles: false });
     this.leMaleBottle = leMaleRig.group;
-    this.leMaleBottle.scale.setScalar(0.75);
-    this.leMaleBottle.position.set(-0.5, 0.72, 0.34);
-    this.leMaleBottle.rotation.order = 'YXZ';
+    this.leMaleBottle.scale.setScalar(0.68);
+    this.leMaleBottle.position.set(-0.34, 1.577, 0.42);
     this.leMaleBottle.rotation.y = Math.PI / 2;
     this.perfumeDrawerSlide.add(this.acquaBottle, this.leMaleBottle);
     dresser.add(this.perfumeDrawerSlide);
-
-    // Spray mist: soft round sprites with per-particle size/alpha so the
-    // two puffs read as a visible cloud, not a few square dots. Hidden
-    // until a scent is chosen; particles start dead (age >= life).
-    const sprayCount = 320;
-    const sprayPositions = new Float32Array(sprayCount * 3);
-    this.sprayVelocities = new Float32Array(sprayCount * 3);
-    this.sprayAges = new Float32Array(sprayCount).fill(99);
-    this.sprayLives = new Float32Array(sprayCount).fill(99);
-    const sprayGeo = new THREE.BufferGeometry();
-    sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPositions, 3));
-    sprayGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(sprayCount), 1));
-    sprayGeo.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(sprayCount), 1));
-    this.sprayPoints = new THREE.Points(
-      sprayGeo,
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        uniforms: {
-          uColor: { value: new THREE.Color(0xeaf6ff) },
-          uScale: { value: 700 },
-          uMap: { value: createMistSpriteTexture() },
-        },
-        vertexShader: `
-          attribute float aSize;
-          attribute float aAlpha;
-          varying float vAlpha;
-          uniform float uScale;
-          void main() {
-            vAlpha = aAlpha;
-            vec4 mv = modelViewMatrix * vec4(position, 1.0);
-            gl_PointSize = aSize * uScale / max(0.1, -mv.z);
-            gl_Position = projectionMatrix * mv;
-          }`,
-        fragmentShader: `
-          varying float vAlpha;
-          uniform vec3 uColor;
-          uniform sampler2D uMap;
-          void main() {
-            float a = texture2D(uMap, gl_PointCoord).a * vAlpha;
-            if (a < 0.003) discard;
-            gl_FragColor = vec4(uColor, a);
-          }`,
+    // Interior light strip, lit only while the drawer is open so both
+    // bottles read in the dark corner before Kfir chooses.
+    const lightStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.03, 0.02, 1.2),
+      new THREE.MeshStandardMaterial({
+        color: 0xfff1d6,
+        emissive: 0xffdf9e,
+        emissiveIntensity: 1.6,
+        roughness: 0.4,
       }),
     );
-    this.sprayPoints.frustumCulled = false;
-    this.sprayPoints.visible = false;
-    dresser.add(this.sprayPoints);
+    lightStrip.position.set(-0.18, 2.02, 0);
+    dresser.add(lightStrip);
+    this.perfumeDrawerLight = new THREE.PointLight(0xffe2b0, 0, 2.2, 1.6);
+    this.perfumeDrawerLight.position.set(0.05, 1.95, 0);
+    dresser.add(this.perfumeDrawerLight);
 
     this.collision.addBox(
       'perfume-dresser',
-      new THREE.Vector3(-6.95, 0, 3.85),
-      new THREE.Vector3(-6.35, 1.07, 5.35),
+      new THREE.Vector3(-6.88, 0, 3.82),
+      new THREE.Vector3(-6.22, 2.14, 5.38),
       true,
     );
 
@@ -1105,16 +1125,16 @@ export class MissionPropsController {
     this.drawerOpenTarget = 0;
     this.sprayTimer = -1;
     this.sprayChoice = null;
-    this.sprayPuffsFired = 0;
-    this.sprayAges.fill(99);
-    this.sprayPoints.visible = false;
     this.perfumeDrawerSlide.position.x = 0;
-    this.acquaBottle.position.set(-0.5, 0.72, -0.34);
+    this.perfumeDrawerLight.intensity = 0;
+    this.acquaBottle.position.set(-0.34, 1.577, -0.42);
     this.acquaBottle.rotation.set(0, Math.PI / 2, 0);
-    this.leMaleBottle.position.set(-0.5, 0.72, 0.34);
+    this.acquaBottle.visible = true;
+    this.leMaleBottle.position.set(-0.34, 1.577, 0.42);
     this.leMaleBottle.rotation.set(0, Math.PI / 2, 0);
-    this.acquaBottle.scale.setScalar(0.75);
-    this.leMaleBottle.scale.setScalar(0.75);
+    this.leMaleBottle.visible = true;
+    this.acquaBottle.scale.setScalar(0.68);
+    this.leMaleBottle.scale.setScalar(0.68);
 
     this.lastProgressionSig = '';
     this.progression.clearFlags();
@@ -1405,137 +1425,55 @@ export class MissionPropsController {
     }
   }
 
-  private startPerfumeSpray(choice: 'acqua-di-gio' | 'le-male-le-parfum'): void {
+  private startPerfumeSpray(choice: PerfumeSprayChoice): void {
     this.sprayChoice = choice;
-    this.drawerOpenTarget = 1;
+    // He pushes the drawer shut with the bottle in hand before spraying:
+    // left open, the tray and drawer front sit between the dialogue
+    // camera (in front of his face, by the cabinet) and Kfir, hiding
+    // the bottle and mist completely. It reopens to put the bottle back.
+    this.drawerOpenTarget = 0;
     this.sprayTimer = 0;
-    this.sprayPuffsFired = 0;
-    this.sprayAges.fill(99); // all particles dead until their puff fires
-    const material = this.sprayPoints.material as THREE.ShaderMaterial;
-    (material.uniforms.uColor.value as THREE.Color).setHex(
-      choice === 'acqua-di-gio' ? 0xe4f6f4 : 0xfff1d6,
-    );
-    this.sprayPoints.visible = true;
-  }
-
-  /** Test/inspection helper: how many mist particles are currently alive. */
-  getAliveSprayParticles(): number {
-    let alive = 0;
-    for (let i = 0; i < this.sprayAges.length; i++) {
-      if (this.sprayAges[i] < this.sprayLives[i]) alive++;
-    }
-    return alive;
+    // Kfir picks the chosen bottle up: it leaves the drawer tray and the
+    // identical held bottle appears in his hand (HeldPropController).
+    // The other bottle stays standing in the open drawer.
+    this.acquaBottle.visible = choice !== 'acqua-di-gio';
+    this.leMaleBottle.visible = choice !== 'le-male-le-parfum';
   }
 
   /**
-   * Emits one mist puff from the raised bottle's nozzle, aimed out of the
-   * drawer toward Kfir (+X in dresser space) with a wide, soft cone.
+   * Live spray-scene state for GameEngine to feed HeldPropController, or
+   * null when Kfir is not spraying. This is what puts the bottle in his
+   * hand with top held-prop priority for the whole scene.
    */
-  private emitSprayPuff(bottle: THREE.Group, puffIndex: number): void {
-    sfx.playPerfumeSpray();
-    const parent = this.sprayPoints.parent;
-    if (!parent) return;
-    bottle.updateWorldMatrix(true, false);
-    parent.updateWorldMatrix(true, false);
-    const nozzleWorld = bottle.localToWorld(new THREE.Vector3(0, 0.56, 0));
-    const origin = parent.worldToLocal(nozzleWorld);
-    const positions = this.sprayPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const perPuff = Math.floor(positions.count / 2);
-    const start = puffIndex * perPuff;
-    for (let n = 0; n < perPuff; n++) {
-      const i = start + n;
-      positions.setXYZ(
-        i,
-        origin.x + (Math.random() - 0.5) * 0.03,
-        origin.y + (Math.random() - 0.5) * 0.03,
-        origin.z + (Math.random() - 0.5) * 0.03,
-      );
-      const speed = 1.15 + Math.random() * 0.95;
-      this.sprayVelocities[i * 3] = speed;
-      this.sprayVelocities[i * 3 + 1] = 0.2 * speed + (Math.random() - 0.5) * 0.62;
-      this.sprayVelocities[i * 3 + 2] = (Math.random() - 0.5) * 0.72;
-      this.sprayAges[i] = 0;
-      this.sprayLives[i] = 0.85 + Math.random() * 0.55;
-    }
-    positions.needsUpdate = true;
+  getPerfumeSprayState(): PerfumeSprayState | null {
+    if (this.sprayTimer < 0 || !this.sprayChoice) return null;
+    return { choice: this.sprayChoice, elapsed: this.sprayTimer };
+  }
+
+  /** Test/inspection helper: is this scent's bottle still in the drawer tray? */
+  isDrawerBottleVisible(choice: PerfumeSprayChoice): boolean {
+    return choice === 'acqua-di-gio' ? this.acquaBottle.visible : this.leMaleBottle.visible;
   }
 
   private updatePerfumeDrawer(dt: number): void {
-    // Drawer slide easing.
+    // Drawer slide easing: out toward Kfir, far enough that both bottles
+    // clear the cabinet front and stand visible in the open tray.
     const diff = this.drawerOpenTarget - this.drawerOpenAmount;
     if (Math.abs(diff) > 0.001) {
-      this.drawerOpenAmount += diff * Math.min(1, dt * 5);
-      this.perfumeDrawerSlide.position.x = this.drawerOpenAmount * 0.38;
+      this.drawerOpenAmount += diff * Math.min(1, dt * 4.2);
+      this.perfumeDrawerSlide.position.x = this.drawerOpenAmount * 0.44;
     }
+    this.perfumeDrawerLight.intensity = this.drawerOpenAmount * 1.1;
     if (this.sprayTimer < 0) return;
     this.sprayTimer += dt;
-    const t = this.sprayTimer;
-    const bottle =
-      this.sprayChoice === 'acqua-di-gio' ? this.acquaBottle : this.leMaleBottle;
-
-    // Raise the chosen bottle out of the drawer, tilt the nozzle toward
-    // Kfir, press twice ("pssh pssh" at t=0.45 and t=1.0), then set it back.
-    const smooth = (a: number, b: number) => {
-      const k = Math.max(0, Math.min(1, (t - a) / (b - a)));
-      return k * k * (3 - 2 * k);
-    };
-    const lift = smooth(0, 0.4) * (1 - smooth(1.55, 2.05));
-    const puffTimes = [0.45, 1.0];
-    let press = 0;
-    for (const puffAt of puffTimes) {
-      press = Math.max(press, Math.exp(-(((t - puffAt) / 0.075) ** 2)));
+    if (this.sprayTimer >= PERFUME_SPRAY_TIMELINE.lowerStart) {
+      this.drawerOpenTarget = 1;
     }
-    if (bottle) {
-      bottle.position.x = -0.5 + lift * 0.26;
-      bottle.position.y = 0.72 + lift * 0.38 - press * 0.028;
-      bottle.rotation.x = lift * 0.52 + press * 0.07;
-    }
-    while (this.sprayPuffsFired < puffTimes.length && t >= puffTimes[this.sprayPuffsFired]) {
-      if (bottle) this.emitSprayPuff(bottle, this.sprayPuffsFired);
-      this.sprayPuffsFired++;
-    }
-
-    // Mist integration: drag, gentle rise, grow + fade over each life.
-    const positions = this.sprayPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const sizes = this.sprayPoints.geometry.getAttribute('aSize') as THREE.BufferAttribute;
-    const alphas = this.sprayPoints.geometry.getAttribute('aAlpha') as THREE.BufferAttribute;
-    const drag = Math.exp(-1.7 * dt);
-    for (let i = 0; i < positions.count; i++) {
-      if (this.sprayAges[i] >= this.sprayLives[i]) {
-        alphas.setX(i, 0);
-        continue;
-      }
-      this.sprayAges[i] += dt;
-      const lifeK = Math.min(1, this.sprayAges[i] / this.sprayLives[i]);
-      this.sprayVelocities[i * 3] *= drag;
-      this.sprayVelocities[i * 3 + 1] = this.sprayVelocities[i * 3 + 1] * drag + 0.32 * dt;
-      this.sprayVelocities[i * 3 + 2] *= drag;
-      positions.setXYZ(
-        i,
-        positions.getX(i) + this.sprayVelocities[i * 3] * dt,
-        positions.getY(i) + this.sprayVelocities[i * 3 + 1] * dt,
-        positions.getZ(i) + this.sprayVelocities[i * 3 + 2] * dt,
-      );
-      sizes.setX(i, 0.04 + lifeK * 0.17);
-      alphas.setX(i, 0.36 * Math.pow(Math.sin(Math.PI * lifeK), 0.65));
-    }
-    positions.needsUpdate = true;
-    sizes.needsUpdate = true;
-    alphas.needsUpdate = true;
-    const material = this.sprayPoints.material as THREE.ShaderMaterial;
-    if (typeof window !== 'undefined') {
-      material.uniforms.uScale.value =
-        window.innerHeight * Math.min(2, window.devicePixelRatio || 1) * 0.87;
-    }
-
-    if (t >= 2.15) {
+    if (this.sprayTimer >= PERFUME_SPRAY_TIMELINE.duration) {
+      // Scene over: Kfir sets the bottle back in the tray next to the other.
       this.sprayTimer = -1;
-      this.sprayAges.fill(99);
-      this.sprayPoints.visible = false;
-      if (bottle) {
-        bottle.position.set(-0.5, 0.72, bottle.position.z);
-        bottle.rotation.x = 0;
-      }
+      this.acquaBottle.visible = true;
+      this.leMaleBottle.visible = true;
     }
   }
 

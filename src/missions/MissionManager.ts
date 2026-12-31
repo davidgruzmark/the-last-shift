@@ -80,6 +80,11 @@ export class MissionManager {
   private readonly grantedRewardItemIds = new Set<string>();
   private controlRoomLockState: ControlRoomLockState = 'none';
   private deferredAction: (() => void) | null = null;
+  // Perfume drawer: the choice dialogue waits a beat after [E] so the
+  // drawer can slide open and both bottles are actually seen standing in
+  // the tray before Kfir has to pick one (the dialogue camera otherwise
+  // cuts straight to his face and the bottles are never visible).
+  private pendingPerfumeDialogue: { timer: number; start: () => void } | null = null;
   private dynamicMarkerResolver?: (obj: MissionObjectiveDef) => THREE.Vector3 | null;
   private dynamicTravelGetter?: (key: string) => number;
   private dynamicStatusTextGetter?: (key: string) => string | null;
@@ -350,6 +355,7 @@ export class MissionManager {
     this.testingActivityId = null;
     this.savedCampaignBeforeTest = null;
     this.deferredAction = null;
+    this.pendingPerfumeDialogue = null;
     this.lastEmittedTailStatus = '';
     this.completedMissionIds.clear();
     for (const id of data.completedMissions) {
@@ -563,6 +569,7 @@ export class MissionManager {
     this.woltOrderChoice = null;
     this.pendingDialogueScenes.length = 0;
     this.deferredAction = null;
+    this.pendingPerfumeDialogue = null;
     this.testingMode = false;
     this.testingMission = null;
     this.testingActivityId = null;
@@ -621,6 +628,7 @@ export class MissionManager {
     this.dialogue.close();
     this.dismissCompletionModal();
     this.deferredAction = null;
+    this.pendingPerfumeDialogue = null;
     this.revokeTemporaryTestRewards();
 
     this.testingActivityId = null;
@@ -654,6 +662,7 @@ export class MissionManager {
     this.dialogue.close();
     this.dismissCompletionModal();
     this.deferredAction = null;
+    this.pendingPerfumeDialogue = null;
     this.revokeTemporaryTestRewards();
 
     this.testingMission = null;
@@ -685,6 +694,7 @@ export class MissionManager {
     this.dialogue.close();
     this.dismissCompletionModal();
     this.deferredAction = null;
+    this.pendingPerfumeDialogue = null;
     this.revokeTemporaryTestRewards();
 
     const saved = this.savedCampaignBeforeTest;
@@ -925,6 +935,14 @@ export class MissionManager {
   }
 
   update(dt: number, playerPos: THREE.Vector3, playerFloor?: FloorState): void {
+    if (this.pendingPerfumeDialogue) {
+      this.pendingPerfumeDialogue.timer -= dt;
+      if (this.pendingPerfumeDialogue.timer <= 0) {
+        const { start } = this.pendingPerfumeDialogue;
+        this.pendingPerfumeDialogue = null;
+        start();
+      }
+    }
     if (this.status !== 'active' || this.controlRoomLockState === 'required' || this.deferredAction) {
       return;
     }
@@ -1642,6 +1660,15 @@ export class MissionManager {
     }
 
     if (
+      obj.id === 'm11-put-stella-fridge' &&
+      this.collectibles?.hasCollected('beer-stella-artois')
+    ) {
+      // Already placed and taken earlier: never softlock on an empty fridge.
+      this.completeCurrentObjective();
+      return;
+    }
+
+    if (
       obj.id === 'm9-take-stella' &&
       this.collectibles?.hasCollected('beer-stella-artois')
     ) {
@@ -1747,7 +1774,7 @@ export class MissionManager {
             {
               speaker: 'AVI (SECURITY)',
               speakerKey: 'speaker.AVI (SECURITY)',
-              text: 'Cameras are green across all three floors, Kfir. I can hear Omer\u2019s stomach from here — order something before he eats the evidence.',
+              text: 'Cameras are green, Kfir. I can hear Omer\u2019s stomach from here.',
               textKey: 'm7.npc.avi.1',
             },
             {
@@ -1859,16 +1886,24 @@ export class MissionManager {
           },
         ];
       }
-      this.startDialogueScene(
-        speaker,
-        this.markRadioLines(lines),
-        () => {
-          const action = this.deferredAction;
-          this.deferredAction = null;
-          action?.();
-        },
-        (choiceId) => this.applyPerfumeChoice(choiceId),
-      );
+      const startScene = (): void => {
+        this.startDialogueScene(
+          speaker,
+          this.markRadioLines(lines),
+          () => {
+            const action = this.deferredAction;
+            this.deferredAction = null;
+            action?.();
+          },
+          (choiceId) => this.applyPerfumeChoice(choiceId),
+        );
+      };
+      if (obj.id === 'm11-open-drawer') {
+        // Let the drawer slide open and show both bottles first.
+        this.pendingPerfumeDialogue = { timer: 1.5, start: startScene };
+      } else {
+        startScene();
+      }
       return;
     }
 

@@ -1059,7 +1059,8 @@ export class RoadTrafficSystem {
 
   private createPooledCar(id: string): TrafficCar {
     const bodyMat = this.palette.carColors[0];
-    const rig = createDrivableCarModel(this.palette, bodyMat);
+    // Visitor/traffic cars get opaque dark tinted windows — no empty cabin on show.
+    const rig = createDrivableCarModel(this.palette, bodyMat, { variant: 'generic' });
     rig.root.name = id;
     rig.root.visible = false;
 

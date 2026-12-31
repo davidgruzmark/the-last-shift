@@ -12,6 +12,13 @@ export interface PerfumeBottleRig {
   sparkles: THREE.Object3D[];
 }
 
+/** The two emergency scents Kfir can pick from the control-room drawer. */
+export type PerfumeSprayChoice = 'acqua-di-gio' | 'le-male-le-parfum';
+
+export function perfumeVariantForChoice(choice: PerfumeSprayChoice): PerfumeVariant {
+  return choice === 'acqua-di-gio' ? 'acqua-di-gio' : 'jpg-le-male';
+}
+
 interface BottleStyle {
   glassColor: number;
   emissiveColor: number;
@@ -191,7 +198,10 @@ function createPrintedTextTexture(style: BottleStyle): THREE.CanvasTexture | nul
  * - Dior Sauvage EDP (heavy midnight-blue/charcoal glass cylinder + ribbed black magnetic cap)
  * - Jimmy Choo Man EDT (smoked-grey rectangular glass flask + brushed silver trim)
  */
-export function createPerfumeBottle(variant: PerfumeVariant): PerfumeBottleRig {
+export function createPerfumeBottle(
+  variant: PerfumeVariant,
+  options?: { sparkles?: boolean },
+): PerfumeBottleRig {
   const style = BOTTLE_STYLES[variant];
   const group = new THREE.Group();
   group.name = `PerfumeBottle_${variant}`;
@@ -411,6 +421,8 @@ export function createPerfumeBottle(variant: PerfumeVariant): PerfumeBottleRig {
   group.add(frontLabel, backLabel);
   }
 
+  // Floating sparkle motes mark world collectibles; a bottle sitting in a
+  // drawer or gripped in Kfir's hand must read as a plain physical bottle.
   const sparkles: THREE.Object3D[] = [];
   const sparkleMat = new THREE.MeshBasicMaterial({
     color: style.sparkleColor,
@@ -424,11 +436,13 @@ export function createPerfumeBottle(variant: PerfumeVariant): PerfumeBottleRig {
     [0.18, 0.55, -0.18],
     [-0.2, 0.18, 0.18],
   ];
-  for (const [sx, sy, sz] of sparkleOffsets) {
-    const mote = new THREE.Mesh(sparkleGeo, sparkleMat.clone());
-    mote.position.set(sx, sy, sz);
-    group.add(mote);
-    sparkles.push(mote);
+  if (options?.sparkles !== false) {
+    for (const [sx, sy, sz] of sparkleOffsets) {
+      const mote = new THREE.Mesh(sparkleGeo, sparkleMat.clone());
+      mote.position.set(sx, sy, sz);
+      group.add(mote);
+      sparkles.push(mote);
+    }
   }
 
   group.traverse((obj) => {

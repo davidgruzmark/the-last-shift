@@ -8,7 +8,17 @@ import type { Interactable } from './Interactable';
 const DEFAULT_DOOR_INTERACT_RADIUS = 4.6;
 const DOOR_SWING_CLEARANCE = PLAYER_CONFIG.radius + 0.08;
 const DOORWAY_BLOCK_CLEARANCE = PLAYER_CONFIG.radius + 0.14;
-const DEFAULT_UNLOCK_DURATION_SEC = 0.85;
+const DEFAULT_UNLOCK_DURATION_SEC = 0.55;
+/** Manual leaf swing rate (1-exp damp): snappy, minimal waiting. */
+export const DOOR_SWING_RATE = 13;
+/**
+ * How deep Kfir's body circle may clip a swinging leaf before the leaf
+ * holds instead of passing through him. A slight brush (edge of his
+ * circle in the swing arc) never stops the door and never pushes him:
+ * the leaf collider is disabled while it grazes him. Only a torso-deep
+ * overlap (his centre nearly inside the leaf slab) holds the swing.
+ */
+export const DOOR_PASS_THROUGH_DEPTH = 0.24;
 
 export interface DoorKeySecurityConfig {
   lockedByDefault: boolean;
@@ -60,7 +70,7 @@ export interface AutoSlidingDoorOptions {
   triggerRadius?: number;
 }
 
-interface HingedLeaf {
+export interface HingedLeaf {
   colliderId: string;
   pivot: THREE.Group;
   hingePos: THREE.Vector3;
@@ -652,6 +662,7 @@ export class DoorInteraction implements Interactable {
         leaf.halfExtents,
         0,
       );
+      this.collision.setColliderEnabled(leaf.colliderId, true);
     }
   }
 
@@ -667,10 +678,16 @@ export class DoorInteraction implements Interactable {
     if (this.mode !== 'manual') return false;
     // Check both the closed doorway AND the swing arc so closing never hits or traps the player
     for (const leaf of this.leaves) {
+      // A slight brush of the swing arc no longer counts as "in the
+      // doorway": the leaf passes through him. Only standing deep in
+      // the closed doorway / swing path blocks closing.
       if (
-        this.wouldLeafOverlapPlayer(leaf, 0, playerPos, DOORWAY_BLOCK_CLEARANCE) ||
-        this.wouldLeafOverlapPlayer(leaf, leaf.openAngle * 0.5, playerPos, DOOR_SWING_CLEARANCE)
+        this.wouldLeafOverlapPlayer(leaf, 0, playerPos, DOORWAY_BLOCK_CLEARANCE) &&
+        this.leafGrazeDepth(leaf, 0, playerPos) > DOOR_PASS_THROUGH_DEPTH
       ) {
+        return true;
+      }
+      if (this.leafGrazeDepth(leaf, leaf.openAngle * 0.5, playerPos) > DOOR_PASS_THROUGH_DEPTH) {
         return true;
       }
     }
@@ -789,7 +806,7 @@ export class DoorInteraction implements Interactable {
 
   update(dt: number, playerPos: THREE.Vector3): void {
     this.lastPlayerPos.copy(playerPos);
-    const smooth = 1 - Math.exp(-8.5 * dt);
+    const smooth = 1 - Math.exp(-DOOR_SWING_RATE * dt);
 
     if (this.npcHoldTimer > 0) {
       this.npcHoldTimer = Math.max(0, this.npcHoldTimer - dt);
@@ -867,10 +884,26 @@ export class DoorInteraction implements Interactable {
           candidateAngle = targetAngle;
         }
 
-        if (!this.wouldLeafOverlapPlayer(leaf, candidateAngle, playerPos, DOOR_SWING_CLEARANCE)) {
+        // Sample the swept arc, not just the endpoint: at the faster
+        // swing rate a single step could tunnel the leaf past Kfir's
+        // torso without ever registering the deep overlap.
+        let grazeDepth = 0;
+        for (let i = 1; i <= 4; i++) {
+          const a = leaf.currentAngle + ((candidateAngle - leaf.currentAngle) * i) / 4;
+          grazeDepth = Math.max(grazeDepth, this.leafGrazeDepth(leaf, a, playerPos));
+        }
+        if (grazeDepth <= DOOR_PASS_THROUGH_DEPTH) {
+          // Clear, or only a slight swing-path touch: keep swinging and
+          // let the leaf pass through Kfir instead of freezing mid-arc
+          // or shoving him via its collider.
           leaf.currentAngle = candidateAngle;
         }
         leaf.pivot.rotation.y = leaf.currentAngle;
+        // While the leaf grazes Kfir its collider is off, so collision
+        // resolution cannot push him; it returns once he is clear.
+        const grazingNow =
+          this.leafGrazeDepth(leaf, leaf.currentAngle, playerPos) > 0;
+        this.collision.setColliderEnabled(leaf.colliderId, !grazingNow);
 
         this.collision.updateOrientedBox(
           leaf.colliderId,
@@ -1007,6 +1040,33 @@ export class DoorInteraction implements Interactable {
         new THREE.Vector3(rightCenterX + halfPanel, this.doorHeight, this.worldCenter.z + halfT),
       );
     }
+  }
+
+  /**
+   * Depth (m) Kfir's body circle penetrates the leaf slab at `angle`:
+   * 0 when clear, up to PLAYER radius+ when his centre is inside the
+   * slab. Slight values are a brush; large values are torso-deep.
+   */
+  leafGrazeDepth(leaf: HingedLeaf, angle: number, playerPos: THREE.Vector3): number {
+    const center = DoorInteraction.computeLeafWorldCenter(leaf, angle);
+    const relX = playerPos.x - center.x;
+    const relZ = playerPos.z - center.z;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const localX = relX * cos - relZ * sin;
+    const localZ = relX * sin + relZ * cos;
+    const dx = Math.max(Math.abs(localX) - leaf.halfExtents.x, 0);
+    const dz = Math.max(Math.abs(localZ) - leaf.halfExtents.z, 0);
+    const distToSlab = Math.hypot(dx, dz);
+    if (distToSlab > 0) {
+      return Math.max(0, PLAYER_CONFIG.radius - distToSlab);
+    }
+    // Centre inside the slab footprint: depth grows past the radius.
+    const inside = Math.min(
+      leaf.halfExtents.x - Math.abs(localX),
+      leaf.halfExtents.z - Math.abs(localZ),
+    );
+    return PLAYER_CONFIG.radius + Math.max(0, inside);
   }
 
   private wouldLeafOverlapPlayer(

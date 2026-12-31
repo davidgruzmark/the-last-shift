@@ -83,7 +83,7 @@ function renderWatchSvg(entry: WatchEntry): string {
   }
 
   {
-    // TAG Heuer Carrera is the only obtainable watch now (Casio/Omega removed).
+    // Generic epic-watch card (no obtainable watch right now; Rolex hidden).
     // Steel lugs, dark racing tachymeter bezel, 3 sub-dials, dual pushers
     const strap = locked ? '#1e293b' : '#1e222b';
     return `
@@ -108,9 +108,7 @@ function renderBeerSvg(entry: BeerEntry): string {
   const stroke = locked ? 'rgba(148,163,184,0.4)' : entry.accentColor;
   const bodyFill = locked
     ? '#1e293b'
-    : entry.variant === 'heineken'
-      ? '#166534'
-      : entry.variant === 'weihenstephaner'
+    : entry.variant === 'weihenstephaner'
         ? '#b46218'
         : entry.variant === 'stella-artois'
           ? '#d99b26'
@@ -119,9 +117,7 @@ function renderBeerSvg(entry: BeerEntry): string {
             : '#92400e';
   const label = locked
     ? '?'
-    : entry.variant === 'heineken'
-      ? 'HK'
-      : entry.variant === 'weihenstephaner'
+    : entry.variant === 'weihenstephaner'
         ? 'WH'
         : entry.variant === 'stella-artois'
           ? 'SA'
@@ -133,17 +129,13 @@ function renderBeerSvg(entry: BeerEntry): string {
       ? '#172554'
       : !locked && entry.variant === 'stella-artois'
         ? '#fef9ec'
-        : !locked && entry.variant === 'heineken'
-          ? '#f8fafc'
-          : '#0f172a';
+        : '#0f172a';
   const labelInk =
     !locked && entry.variant === 'goldstar'
       ? '#facc15'
       : !locked && entry.variant === 'stella-artois'
           ? '#b91c1c'
-          : !locked && entry.variant === 'heineken'
-            ? '#14532d'
-            : stroke;
+          : stroke;
   return `
     <svg class="perfume-card-svg" width="56" height="72" viewBox="0 0 56 72" aria-hidden="true">
       <rect x="23" y="5" width="10" height="4" rx="1" fill="${locked ? '#334155' : stroke}" />
@@ -155,7 +147,8 @@ function renderBeerSvg(entry: BeerEntry): string {
 }
 
 /**
- * Renders the tabbed IKEA-styled Personal Collections modal (Perfumes + Watches + Beers),
+ * Renders the tabbed IKEA-styled Personal Collections modal (Perfumes + Beers;
+ * the Watches tab only appears if an obtainable watch exists),
  * reflecting live ownership, rarity tiers, and full localization.
  */
 export class CollectionUI {
@@ -247,6 +240,9 @@ export class CollectionUI {
     const wProg = this.watches.getProgress();
     const bProg = this.beers?.getProgress();
 
+    // No obtainable watches -> no watches tab (and never land on it).
+    this.watchTabEl.classList.toggle('hidden', wProg.total === 0);
+    if (wProg.total === 0 && this.activeTab === 'watches') this.activeTab = 'perfumes';
     this.perfumeTabEl.classList.toggle('active', this.activeTab === 'perfumes');
     this.watchTabEl.classList.toggle('active', this.activeTab === 'watches');
     this.perfumeTabEl.textContent = `${i18n.t('collection.tab.perfumes')} (${pProg.collected}/${pProg.total})`;

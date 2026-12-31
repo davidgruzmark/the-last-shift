@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { DoorInteraction } from '../interaction/DoorInteraction';
 import type { CollisionManager } from '../world/CollisionManager';
 import { NavGraph } from '../world/NavGraph';
-import type { DialogueManager } from './DialogueManager';
+import type { DialogueLine, DialogueManager } from './DialogueManager';
 import type { NpcDefinition, NPCInteraction } from './NPCInteraction';
 
 export type StaffingPhase =
@@ -60,6 +60,74 @@ export const SECURITY_ROSTER_DEFS: readonly NpcDefinition[] = [
     ],
   },
 ];
+
+/**
+ * Location-aware ambient lines for the two Control Room guards: whoever is
+ * actually sitting at Station B talks cameras, whoever is on break talks
+ * break — so the dialogue swaps with them when they rotate posts.
+ */
+export function guardAmbientLines(guardId: string, atStation: boolean): DialogueLine[] {
+  if (guardId === 'guard-avi') {
+    return atStation
+      ? [
+          {
+            speaker: 'AVI (SECURITY)',
+            speakerKey: 'speaker.AVI (SECURITY)',
+            text: 'Monitoring cameras 01 through 06 with you, Kfir. Station B is holding steady.',
+            textKey: 'ambient.avi.1',
+          },
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: 'Appreciate the backup, Avi. Let me know when you rotate out.',
+            textKey: 'ambient.avi.2',
+          },
+        ]
+      : [
+          {
+            speaker: 'AVI (SECURITY)',
+            speakerKey: 'speaker.AVI (SECURITY)',
+            text: 'Break time for me — Omer has Station B. I am just recharging here.',
+            textKey: 'ambient.avi.break.1',
+          },
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: 'Enjoy it, Avi. Coffee pot is still warm.',
+            textKey: 'ambient.avi.break.2',
+          },
+        ];
+  }
+  return atStation
+    ? [
+        {
+          speaker: 'OMER (SECURITY)',
+          speakerKey: 'speaker.OMER (SECURITY)',
+          text: 'Cameras 01 through 06 are mine now, Kfir. Station B is holding steady.',
+          textKey: 'ambient.omer.station.1',
+        },
+        {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          text: 'Copy that, Omer. Shout if anything moves.',
+          textKey: 'ambient.omer.station.2',
+        },
+      ]
+    : [
+        {
+          speaker: 'OMER (SECURITY)',
+          speakerKey: 'speaker.OMER (SECURITY)',
+          text: 'Just finishing my break in the staff room—ready to take Station B whenever Avi steps out.',
+          textKey: 'ambient.omer.1',
+        },
+        {
+          speaker: 'KFIR',
+          speakerKey: 'speaker.KFIR',
+          text: 'Sounds good, Omer. Coffee pot is still warm.',
+          textKey: 'ambient.omer.2',
+        },
+      ];
+}
 
 export function createControlRoomStaffNavGraph(): NavGraph {
   const g = new NavGraph();
@@ -126,6 +194,11 @@ export class ControlRoomStaffingSystem {
       guard.setControlRoomAuthorized(true);
       guard.setNavigationDoors([options.staffDoor]);
       guard.addIgnoredColliderId('ctrl-chair-b');
+      // Dialogue follows the guard's actual post, not his identity: the
+      // seated/at-Station-B guard talks cameras, the other talks break.
+      guard.setAmbientDialogueResolver(() =>
+        guardAmbientLines(guard.id, this.isGuardAtStation(guard)),
+      );
     }
 
     if (this.guards.length >= 2) {
@@ -144,6 +217,13 @@ export class ControlRoomStaffingSystem {
 
   isPaused(): boolean {
     return this.paused;
+  }
+
+  /** True while a guard is seated at (or sliding into) Station B. */
+  isGuardAtStation(guard: NPCInteraction): boolean {
+    if (guard.isSeated()) return true;
+    const pos = guard.getWorldPosition();
+    return Math.hypot(pos.x - this.seatPos.x, pos.z - this.seatPos.z) <= 1.0;
   }
 
   getPhase(): StaffingPhase {

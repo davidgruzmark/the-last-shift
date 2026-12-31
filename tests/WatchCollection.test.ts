@@ -6,47 +6,41 @@ import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { SLOW_MO_CONFIG, TimeScaleController } from '../src/game/TimeScaleController';
 import { i18n } from '../src/i18n/LocalizationManager';
 
-describe('Watch Collection (TAG only; Casio/Omega removed, Rolex hidden) & Slow-Motion', () => {
+describe('Watch Collection (none obtainable; Casio/Omega/TAG removed, Rolex hidden) & Slow-Motion', () => {
   afterEach(() => {
     i18n.setLanguage('en');
   });
 
-  it('only the TAG Heuer is obtainable; Casio/Omega are gone and the Rolex is hidden', () => {
+  it('no watch is obtainable; Casio/Omega/TAG are gone and the Rolex is hidden', () => {
     const bus = new EventBus<GameEvents>();
     const cm = new CollectibleManager(bus);
     const watches = new WatchCollection(cm, bus);
 
-    // Catalog keeps TAG (obtainable) + Rolex data (hidden, not obtainable).
-    expect(WATCH_CATALOG.map((w) => w.id)).toEqual(['watch-tag-carrera', 'watch-rolex-daytona']);
+    // Catalog keeps only the hidden Rolex data (not obtainable).
+    expect(WATCH_CATALOG.map((w) => w.id)).toEqual(['watch-rolex-daytona']);
     expect(WATCH_CATALOG.find((w) => w.id === 'watch-rolex-daytona')?.obtainableInBuild).toBe(false);
-    expect(watches.getEntries().map((w) => w.id)).toEqual(['watch-tag-carrera']);
-    expect(watches.getProgress()).toEqual({ collected: 0, total: 1 });
+    expect(watches.getEntries()).toEqual([]);
+    expect(watches.getProgress()).toEqual({ collected: 0, total: 0 });
     expect(watches.hasLegendaryWatch()).toBe(false);
 
     // Removed/hidden watches can never be granted or unlocked.
     expect(cm.grantRewardItem('watch-gshock', 'Casio')).toBe(false);
     expect(cm.grantRewardItem('watch-omega-seamaster', 'Omega')).toBe(false);
     expect(cm.grantRewardItem('watch-rolex-daytona', 'Rolex')).toBe(false);
+    expect(cm.grantRewardItem('watch-tag-carrera', 'TAG')).toBe(false);
+    expect(watches.unlockWatch('watch-tag-carrera')).toBe(false);
     expect(watches.unlockWatch('watch-gshock')).toBe(false);
     expect(watches.unlockWatch('watch-omega-seamaster')).toBe(false);
     expect(watches.unlockWatch('watch-rolex-daytona')).toBe(false);
     expect(watches.hasWatch('watch-rolex-daytona')).toBe(false);
     expect(watches.hasLegendaryWatch()).toBe(false);
-    expect(watches.getProgress()).toEqual({ collected: 0, total: 1 });
+    expect(watches.getProgress()).toEqual({ collected: 0, total: 0 });
 
-    // TAG unlocks cleanly without duplicates and completes the collection.
-    expect(watches.unlockWatch('watch-tag-carrera')).toBe(true);
-    expect(watches.unlockWatch('watch-tag-carrera')).toBe(false);
-    expect(watches.getProgress()).toEqual({ collected: 1, total: 1 });
-
-    // Localized Hebrew watch label
     i18n.setLanguage('he');
-    const heEntries = watches.getEntries();
-    expect(heEntries).toHaveLength(1);
-    expect(heEntries[0].name).toBe('TAG Heuer Carrera Chronograph');
+    expect(watches.getEntries()).toEqual([]);
   });
 
-  it('builds the 2 remaining detailed low-poly 3D wristwatches (TAG + hidden Rolex) with cases, dials, crystals, crowns, and straps', () => {
+  it('builds the detailed low-poly 3D wristwatch models (epic + hidden Rolex) with cases, dials, crystals, crowns, and straps', () => {
     const rarities: WatchVisualRarity[] = ['Epic', 'Legendary'];
     const childCounts: number[] = [];
     for (const rarity of rarities) {

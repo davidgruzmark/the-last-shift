@@ -36,7 +36,7 @@ export const CONTROL_REFERENCE_ROWS: readonly ControlReferenceRow[] = [
   { keys: 'R', labelKey: 'controls.ref.reload', category: 'actions' },
   { keys: 'Q', labelKey: 'controls.ref.slowmo', category: 'actions' },
   { keys: 'H', labelKey: 'controls.ref.lights', category: 'actions' },
-  { keys: '1-4', labelKey: 'controls.ref.cameras', category: 'tools' },
+  { keys: '1-6', labelKey: 'controls.ref.cameras', category: 'tools' },
   { keys: 'M', labelKey: 'controls.ref.map', category: 'tools' },
   { keys: 'P', labelKey: 'controls.ref.phone', category: 'tools' },
   { keys: 'C', labelKey: 'controls.ref.collection', category: 'tools' },
@@ -67,7 +67,7 @@ export function getContextualControlHints(params: ContextualControlParams): Cont
       return [];
     case 'computer':
       return [
-        { key: '1-4', label: i18n.t('controls.ctx.cameras'), emphasis: true },
+        { key: '1-6', label: i18n.t('controls.ctx.cameras'), emphasis: true },
         { key: 'Esc', label: i18n.t('controls.ctx.close') },
       ];
     case 'driving':
@@ -129,7 +129,7 @@ export function formatKeycapsHtml(rawText: string): string {
   const escaped = escapeHtmlBasic(rawText);
   return escaped
     .replace(
-      /\[(WASD|Shift|Space|Esc|Enter|Tab|RMB|LMB|F3|E|Q|R|F|V|X|P|C|H|1|2|3|4|1-4|E\s*\/\s*Enter)\]/gi,
+      /\[(WASD|Shift|Space|Esc|Enter|Tab|RMB|LMB|F3|E|Q|R|F|V|X|P|C|H|1|2|3|4|5|6|1-4|1-6|E\s*\/\s*Enter)\]/gi,
       (_match, key: string) => `<kbd class="kbd-cap">${key}</kbd>`,
     )
     .replace(/^WASD\b/, '<kbd class="kbd-cap">WASD</kbd>');

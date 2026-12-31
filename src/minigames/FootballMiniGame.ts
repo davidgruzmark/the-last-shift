@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createNpcModel } from '../assets/characters/NpcModel';
+import { createNpcModel, type NpcVisualConfig } from '../assets/characters/NpcModel';
 import {
   createFootballMesh,
   createImprovisedGoalMesh,
@@ -41,7 +41,53 @@ export const FOOTBALL_PITCH_BOUNDS = {
 export const FOOTBALL_MATCH_DURATION = 60;
 export const FOOTBALL_WIN_GOALS = 3;
 
-export type FootballPhase = 'idle' | 'active' | 'goal_pause' | 'ended';
+export type FootballPhase = 'idle' | 'choosing' | 'active' | 'goal_pause' | 'ended';
+export type FootballOpponentId = 'yossi' | 'david' | 'mor' | 'lior';
+
+export interface FootballOpponentDef {
+  readonly id: FootballOpponentId;
+  readonly teamNameKey: string;
+  readonly visual: NpcVisualConfig;
+}
+
+/** 1v1 opponents. Same AI balance for all; only Yossi has the Goldstar on the line. */
+export const FOOTBALL_OPPONENTS: readonly FootballOpponentDef[] = [
+  {
+    id: 'yossi',
+    teamNameKey: 'football.teamYossi',
+    visual: { skinColor: 0xd9a886, hairColor: 0x241c18, shirtColor: 0xe11d48 },
+  },
+  {
+    id: 'david',
+    teamNameKey: 'football.teamDavid',
+    visual: {
+      skinColor: 0xe3b695, hairColor: 0xa38252, beardColor: 0x9c6b43,
+      beardAccentColor: 0xa6633c, beardStyle: 'light', glasses: 'round',
+      glassesScale: 1.18, glassesColor: 0x8f9aa5, shirtColor: 0xf8fafc,
+      jacketColor: 0x1e3f2b, pantsColor: 0x1e293b, shoeColor: 0xf4f6f8, casual: true,
+    },
+  },
+  {
+    id: 'mor',
+    teamNameKey: 'football.teamMor',
+    visual: {
+      skinColor: 0xe8bfa2, hairColor: 0x16161a, beardColor: 0x1a1718,
+      beardAccentColor: 0x5c4033, kippahColor: 0x141418,
+      buildScale: { width: 1.32, depth: 1.28, height: 1.055 },
+      shirtColor: 0xf8fafc, jacketColor: 0x111827, pantsColor: 0x27272a,
+      shoeColor: 0x16171a, shoeStyle: 'allstar', casual: true,
+    },
+  },
+  {
+    id: 'lior',
+    teamNameKey: 'football.teamLior',
+    visual: {
+      skinColor: 0xddb08d, hairColor: 0x1b191d, hairStyle: 'highFade',
+      beardColor: 0x17171b, buildScale: { width: 1.26, depth: 1.18, height: 0.9 },
+      shirtColor: 0x6b7280, jacketColor: 0x14161a, pantsColor: 0x334155, casual: true,
+    },
+  },
+];
 export type FootballMode = 'none' | 'match' | 'freeplay';
 export type FootballAIState = 'defend' | 'intercept' | 'attack' | 'shoot';
 export type FootballSnapshot = GameEvents['football:stateChanged'];
@@ -164,7 +210,8 @@ class PitchInteractable implements Interactable {
 
 /**
  * Playable 3D "FIFA at IKEA" 1v1 football mini-game & persistent Parking Lot free-play pitch.
- * Handles Warehouse ball discovery, timed/3-goal match vs. Yossi, dribbling, camera-aimed kicks/passes,
+ * Handles Warehouse ball discovery, timed/3-goal 1v1 vs. Yossi/David/Mor/Lior (opponent choice
+ * at the pitch marker; Goldstar only for beating Yossi), dribbling, camera-aimed kicks/passes,
  * goal detection, rematch recovery, and permanent post-M06 free-play ball physics.
  */
 export class FootballMiniGame {
@@ -177,7 +224,12 @@ export class FootballMiniGame {
   private readonly phone?: PhoneManager;
   private readonly pitchGroup = new THREE.Group();
   private readonly ballMesh: THREE.Group;
-  private readonly opponentRig: THREE.Group;
+  private readonly opponentRigs: Record<FootballOpponentId, THREE.Group>;
+  private opponentId: FootballOpponentId = 'yossi';
+
+  private get opponentRig(): THREE.Group {
+    return this.opponentRigs[this.opponentId];
+  }
   private readonly warehouseBallProp: PitchInteractable;
   private readonly startPitchProp: PitchInteractable;
 
@@ -305,7 +357,7 @@ export class FootballMiniGame {
       canInteract: () => this.mode !== 'match' && this.phase === 'idle',
       onTrigger: () => {
         this.startPitchProp.meshGroup.visible = false;
-        this.startMatch();
+        this.openOpponentChoice();
       },
     });
     this.startPitchProp.meshGroup.visible = true;
@@ -318,17 +370,16 @@ export class FootballMiniGame {
     this.ballMesh.visible = true;
     this.group.add(this.ballMesh);
 
-    // 5. 1v1 Opponent (Yossi on match pitch)
-    const oppModel = createNpcModel(palette, {
-      skinColor: 0xd9a886,
-      hairColor: 0x241c18,
-      shirtColor: 0xe11d48,
-    });
-    this.opponentRig = oppModel.root;
-    this.opponentRig.name = 'FootballOpponent_Yossi';
-    this.opponentRig.position.copy(this.opponentPosition);
-    this.opponentRig.visible = false;
-    this.group.add(this.opponentRig);
+    // 5. 1v1 Opponents (Yossi / David / Mor / Lior on the match pitch)
+    this.opponentRigs = {} as Record<FootballOpponentId, THREE.Group>;
+    for (const def of FOOTBALL_OPPONENTS) {
+      const rig = createNpcModel(palette, def.visual).root;
+      rig.name = `FootballOpponent_${def.id}`;
+      rig.position.copy(this.opponentPosition);
+      rig.visible = false;
+      this.opponentRigs[def.id] = rig;
+      this.group.add(rig);
+    }
   }
 
   private buildPitchGeometry(palette: MaterialPalette): void {
@@ -419,6 +470,7 @@ export class FootballMiniGame {
     return {
       visible: this.mode === 'match' || (this.mode === 'freeplay' && this.lastBallInRange),
       phase: this.phase,
+      opponentId: this.opponentId,
       mode: this.mode,
       kfirScore: this.kfirScore,
       opponentScore: this.opponentScore,
@@ -507,7 +559,31 @@ export class FootballMiniGame {
     );
   }
 
-  startMatch(): void {
+  getOpponentId(): FootballOpponentId {
+    return this.opponentId;
+  }
+
+  isChoosingOpponent(): boolean {
+    return this.mode === 'match' && this.phase === 'choosing';
+  }
+
+  /** Opens the opponent picker (Yossi / David / Mor / Lior) at the pitch marker. */
+  openOpponentChoice(): void {
+    if (this.isMatchActive()) return;
+    this.mode = 'match';
+    this.phase = 'choosing';
+    this.winner = null;
+    this.lastScorer = null;
+    this.emitState(true);
+  }
+
+  cancelOpponentChoice(): void {
+    if (!this.isChoosingOpponent()) return;
+    this.leaveMatch();
+  }
+
+  startMatch(opponentId: FootballOpponentId = this.opponentId): void {
+    this.opponentId = opponentId;
     this.mode = 'match';
     this.phase = 'active';
     this.kfirScore = 0;
@@ -520,10 +596,13 @@ export class FootballMiniGame {
     this.onKickoffCb?.();
     this.pitchGroup.visible = true;
     this.ballMesh.visible = true;
-    this.opponentRig.visible = true;
+    for (const def of FOOTBALL_OPPONENTS) {
+      this.opponentRigs[def.id].visible = def.id === this.opponentId;
+    }
     this.emitState(true);
   }
 
+  /** Rematch against the same opponent. */
   restartMatch(): void {
     this.startMatch();
   }
@@ -534,7 +613,7 @@ export class FootballMiniGame {
     this.winner = null;
     this.lastScorer = null;
     this.goalPauseTimer = 0;
-    this.opponentRig.visible = false;
+    for (const def of FOOTBALL_OPPONENTS) this.opponentRigs[def.id].visible = false;
     this.resetKickoffPositions();
     this.emitState(true);
   }
@@ -637,6 +716,8 @@ export class FootballMiniGame {
       this.lastBallInRange = ballInRange;
       this.emitState(true);
     }
+
+    if (this.phase === 'choosing') return;
 
     if (this.dribbleCooldown > 0) this.dribbleCooldown = Math.max(0, this.dribbleCooldown - dt);
     if (this.opponentKickIgnoreTimer > 0) {
@@ -1073,7 +1154,11 @@ export class FootballMiniGame {
       this.eventBus.emit('mission:notification', {
         kind: 'completed',
         title: i18n.t('football.goalBanner'),
-        subtitle: i18n.t(scorer === 'kfir' ? 'football.teamKfir' : 'football.teamYossi'),
+        subtitle: i18n.t(
+          scorer === 'kfir'
+            ? 'football.teamKfir'
+            : FOOTBALL_OPPONENTS.find((o) => o.id === this.opponentId)!.teamNameKey,
+        ),
       });
       return;
     }
@@ -1104,13 +1189,16 @@ export class FootballMiniGame {
     if (this.kfirScore > this.opponentScore) {
       this.winner = 'kfir';
       this.emitState(true);
-      // Goldstar is only earned by beating Yossi 1-on-1 (it cannot be picked
-      // up off the yard bench). Grant on any win if not already collected,
-      // independent of the one-time Personal Football reward.
-      if (this.beers) {
-        this.beers.unlockBeer('beer-goldstar');
-      } else {
-        this.collectibles?.grantRewardItem('beer-goldstar', i18n.t('item.beer-goldstar'));
+      // Goldstar is only earned by beating YOSSI 1-on-1 (it cannot be picked
+      // up off the yard bench, and wins vs David/Mor/Lior do not grant it).
+      let goldstarEarned = false;
+      if (this.opponentId === 'yossi') {
+        goldstarEarned = this.beers
+          ? this.beers.unlockBeer('beer-goldstar')
+          : (this.collectibles?.grantRewardItem(
+              'beer-goldstar',
+              i18n.t('item.beer-goldstar'),
+            ) ?? false);
       }
       if (!this.firstWinRewardGranted) {
         this.firstWinRewardGranted = true;
@@ -1122,7 +1210,17 @@ export class FootballMiniGame {
         this.eventBus.emit('mission:notification', {
           kind: 'completed',
           title: i18n.t('football.winToastTitle'),
-          subtitle: i18n.t('football.winToastBody'),
+          subtitle: i18n.t(
+            this.opponentId === 'yossi'
+              ? 'football.winToastBody'
+              : 'football.winToastBodyNoGoldstar',
+          ),
+        });
+      } else if (goldstarEarned) {
+        this.eventBus.emit('mission:notification', {
+          kind: 'completed',
+          title: i18n.t('football.goldstarToastTitle'),
+          subtitle: i18n.t('football.goldstarToastBody'),
         });
       }
     } else if (this.opponentScore > this.kfirScore) {

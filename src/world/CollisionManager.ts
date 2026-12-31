@@ -155,13 +155,16 @@ export class CollisionManager {
         if (dist < minDist) {
           passHit = hit = true;
           if (dist > 1e-4) {
-            const push = minDist - dist + 0.012;
+            // Cap per-pass correction: full-overlap resolution in one
+            // frame reads as a visible pop/jitter at escalator exits
+            // and queue slots. Remaining overlap resolves over frames.
+            const push = Math.min(minDist - dist + 0.012, 0.04);
             outPos.x += (dx / dist) * push;
             outPos.z += (dz / dist) * push;
           } else {
             const angle = (actor.id.length % 12) * (Math.PI / 6);
-            outPos.x += Math.cos(angle) * minDist;
-            outPos.z += Math.sin(angle) * minDist;
+            outPos.x += Math.cos(angle) * 0.04;
+            outPos.z += Math.sin(angle) * 0.04;
           }
         }
       }
@@ -439,11 +442,11 @@ export class CollisionManager {
       if (dist < minDist) {
         hitWall = true;
         if (dist > 1e-4) {
-          const push = minDist - dist;
+          const push = Math.min(minDist - dist, 0.06);
           nextPos.x += (dx / dist) * push;
           nextPos.z += (dz / dist) * push;
         } else {
-          nextPos.z += minDist;
+          nextPos.z += 0.06;
         }
       }
     }
@@ -756,6 +759,16 @@ export class CollisionManager {
       }
       return cells;
     };
+    const cellWalkable = new Map<number, boolean>();
+    const isCellWalkable = (x: number, z: number): boolean => {
+      const k = key(x, z);
+      let v = cellWalkable.get(k);
+      if (v === undefined) {
+        v = this.isWalkablePosition(position(x, z), radius, height, floor, ignoreColliderIds);
+        cellWalkable.set(k, v);
+      }
+      return v;
+    };
     const startCells = getNearbyCells(startX, startZ).filter(([x, z]) =>
       this.isWalkableSegment(start, position(x, z), radius, height, floor, ignoreColliderIds),
     );
@@ -799,17 +812,9 @@ export class CollisionManager {
         if (nextX < 0 || nextX >= columns || nextZ < 0 || nextZ >= rows) continue;
         const nextKey = key(nextX, nextZ);
         if (visited.has(nextKey)) continue;
-        const nextPos = position(nextX, nextZ);
-        if (
-          !this.isWalkableSegment(
-            position(x, z),
-            nextPos,
-            radius,
-            height,
-            floor,
-            ignoreColliderIds,
-          )
-        ) {
+        if (!isCellWalkable(nextX, nextZ)) continue;
+        const midPos = position((x + nextX) / 2, (z + nextZ) / 2);
+        if (!this.isWalkablePosition(midPos, radius, height, floor, ignoreColliderIds)) {
           continue;
         }
         visited.add(nextKey);
@@ -827,7 +832,25 @@ export class CollisionManager {
       if (!previous.has(current)) break;
     }
     reversed.reverse();
-    return [start.clone(), ...reversed, goal.clone()];
+    const raw = [start.clone(), ...reversed, goal.clone()];
+    // String-pulling: greedily shortcut to the furthest visible point
+    // so NPCs walk smooth diagonals instead of 0.4m grid staircases.
+    const smoothed: THREE.Vector3[] = [raw[0]];
+    let anchorIdx = 0;
+    while (anchorIdx < raw.length - 1) {
+      let nextIdx = anchorIdx + 1;
+      for (let j = raw.length - 1; j > anchorIdx + 1; j--) {
+        if (
+          this.isWalkableSegment(raw[anchorIdx], raw[j], radius, height, floor, ignoreColliderIds)
+        ) {
+          nextIdx = j;
+          break;
+        }
+      }
+      smoothed.push(raw[nextIdx]);
+      anchorIdx = nextIdx;
+    }
+    return smoothed;
   }
 
   /**

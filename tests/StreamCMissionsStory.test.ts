@@ -361,8 +361,11 @@ describe('Stream C: Staff Corridor Relocation, Urgent Poop ("מצוקקה"), Out
       // Mission cleanly advances to m8-secure-loot without soft-lock!
       expect(mm.getActiveObjective()?.id).toBe('m8-secure-loot');
 
-      // Recover loot duffel bag -> completes M08
+      // Recover loot duffel bag -> police collect the burglars -> completes M08
       mm.notifyInteract('m8-stolen-duffel');
+      while (dialogue.isActive()) dialogue.advance();
+      expect(mm.getActiveObjective()?.id).toBe('m8-police-pickup');
+      mm.notifyInteract('m8-police-done');
       while (dialogue.isActive()) dialogue.advance();
       expect(mm.getStatus()).toBe('completed_screen');
       expect(mm.hasCompletedMission('mission-08')).toBe(true);

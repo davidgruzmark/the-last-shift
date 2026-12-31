@@ -61,7 +61,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     title: 'THE PERFUME DRAWER',
     titleKey: 'm11.title',
     description:
-      '06:00. Kfir clocked in and realized he left home without perfume. The control-room dresser drawer holds the emergency bottles.',
+      '06:00. Kfir clocked in and realized he left home without perfume. The control-room cabinet drawer holds the emergency bottles.',
     descriptionKey: 'm11.desc',
     openingDialogue: {
       title: 'Shift Start — 06:00',
@@ -82,7 +82,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         {
           speaker: 'SHIFT MANAGER',
           speakerKey: 'speaker.SHIFT MANAGER',
-          text: 'The dresser drawer by the lockers, Kfir. Your emergency stash. I will pretend I did not hear any of this.',
+          text: 'The cabinet drawer by the lockers, Kfir. Your emergency stash. I will pretend I did not hear any of this.',
           textKey: 'm11.open.3',
         },
       ],
@@ -91,7 +91,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm11-open-drawer',
         type: 'interact',
-        title: 'Open the perfume drawer in the control-room dresser ([E])',
+        title: 'Open the perfume drawer in the control-room cabinet ([E])',
         titleKey: 'm11.obj.drawer',
         targetId: 'm11-perfume-drawer',
         targetPos: WORLD_ANCHORS.controlRoom.perfumeDrawer.position.clone(),
@@ -138,15 +138,37 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Okay, now we can start the shift.',
+              text: 'Okay. Now the Stella I bought on the way here goes in the staff fridge — cold by clock-out.',
               textKey: 'm11.done.1',
+            },
+          ],
+        },
+      },
+      {
+        id: 'm11-put-stella-fridge',
+        type: 'interact',
+        title: 'Put the Stella you bought on the way to work in the Floor 3 staff fridge ([E])',
+        titleKey: 'm11.obj.stellaFridge',
+        targetId: 'fridge-put-stella',
+        targetPos: WORLD_ANCHORS.floor3.secretFridge.position.clone(),
+        floor: WORLD_ANCHORS.floor3.secretFridge.floor,
+        radius: 3.0,
+        completionDialogue: {
+          speaker: 'Kfir',
+          speakerKey: 'speaker.KFIR',
+          lines: [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: 'There. Stella in the fridge, chilling until clock-out. Nobody touches it. Now we can start the shift.',
+              textKey: 'm11.stellaFridge.done.1',
             },
           ],
         },
       },
     ],
     reward: {},
-    completionMessage: 'Perfume applied. Shift officially started at 06:00.',
+    completionMessage: 'Perfume applied, Stella chilling. Shift officially started at 06:00.',
     completionMessageKey: 'm11.complete',
   },
   {
@@ -1234,7 +1256,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
     openingPhoneMessage: {
       sender: 'OMER (SECURITY)',
       senderKey: 'speaker.OMER (SECURITY)',
-      text: 'Kfir, breach is over and I am starving. Come find me before my stomach starts interrogating people.',
+      text: 'Kfir, I am starving. Come find me.',
       textKey: 'm7.phone',
     },
     objectives: [
@@ -1255,26 +1277,14 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'OMER (SECURITY)',
               speakerKey: 'speaker.OMER (SECURITY)',
-              text: 'Kfir... breach, intruders, zip ties — and not one bite since morning. My stomach just filed a formal complaint.',
+              text: 'Kfir, I am starving. Wolt?',
               textKey: 'm7.hungry.1',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Same here. Right now I could eat the evidence bag.',
+              text: 'Shawarma from HaNekhed shel Avraham. I will radio the Giant first.',
               textKey: 'm7.hungry.2',
-            },
-            {
-              speaker: 'OMER (SECURITY)',
-              speakerKey: 'speaker.OMER (SECURITY)',
-              text: 'Wolt? Shawarma? Say yes before I start chewing the CCTV cables.',
-              textKey: 'm7.hungry.3',
-            },
-            {
-              speaker: 'KFIR',
-              speakerKey: 'speaker.KFIR',
-              text: 'Wolt it is. But first — the Giant is on stairwell duty. I will ask him on the radio if he wants in.',
-              textKey: 'm7.hungry.4',
             },
           ],
         },
@@ -1520,7 +1530,6 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         dynamicTargetKey: 'm8_loot',
         targetPos: new THREE.Vector3(24.2, 0, 45.2),
         floor: 1,
-        onCompleteEvent: 'm8_resolved',
         completionDialogue: {
           speaker: 'SHIFT MANAGER',
           speakerKey: 'speaker.SHIFT MANAGER',
@@ -1534,7 +1543,31 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'SHIFT MANAGER',
               speakerKey: 'speaker.SHIFT MANAGER',
-              text: 'Outstanding work, Kfir! Police are taking custody at the gate, and we’re awarding you the Chief Security Badge.',
+              text: 'Copy, Kfir—police are rolling into the lot now. Keep both burglars right there until they are collected.',
+              textKey: 'm8.lootDone.2',
+            },
+          ],
+        },
+      },
+      {
+        id: 'm8-police-pickup',
+        type: 'interact',
+        title: 'Wait for the police to collect the burglars',
+        titleKey: 'm8.obj.police',
+        hideMarker: true,
+        targetId: 'm8-police-done',
+        targetPos: new THREE.Vector3(24.5, 0, 44.5),
+        floor: 1,
+        onStartEvent: 'm8_police_arrive',
+        onCompleteEvent: 'm8_resolved',
+        completionDialogue: {
+          speaker: 'SHIFT MANAGER',
+          speakerKey: 'speaker.SHIFT MANAGER',
+          lines: [
+            {
+              speaker: 'SHIFT MANAGER',
+              speakerKey: 'speaker.SHIFT MANAGER',
+              text: 'Outstanding work, Kfir! Police have both burglars in custody, and we’re awarding you the Chief Security Badge.',
               textKey: 'm8.resolveDone.2',
             },
           ],
@@ -1569,7 +1602,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm9-take-stella',
         type: 'collect',
-        title: 'Take the Stella Artois from the Floor 3 staff fridge before driving home',
+        title: 'Take your cold Stella Artois from the Floor 3 staff fridge before driving home',
         titleKey: 'm9.obj.stella',
         targetId: 'beer-stella-artois',
         targetPos: WORLD_ANCHORS.floor3.secretFridge.position.clone(),
@@ -1582,7 +1615,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'One Stella Artois for the road. Well—for the couch. You are coming home with me tonight.',
+              text: 'Ice-cold, just like I planned at 06:00. One Stella for the couch — you are coming home with me tonight.',
               textKey: 'm9.stella.take.1',
             },
           ],

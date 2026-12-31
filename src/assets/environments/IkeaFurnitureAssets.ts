@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import type { PropBuildResult } from './ControlRoomAssets';
 import type { MaterialPalette, ProductName } from '../materials/Palette';
+import {
+  createCarWheel,
+  createGreenhouseShape,
+  createLowerBodyShape,
+  createRoundedBoxGeometry,
+  createTintedWindowMaterial,
+  createWheelArchTrim,
+  createWheelWell,
+  extrudeCarProfile,
+} from '../vehicles/CarBodyKit';
 
 function setShadows(obj: THREE.Object3D, cast = true, receive = true): void {
   obj.traverse((child) => {
@@ -628,6 +638,169 @@ export function createCheckoutLane(palette: MaterialPalette, laneNumber: number)
   };
 }
 
+
+function createSelfCheckoutSignMaterial(
+  palette: MaterialPalette,
+  laneNumber: number,
+): THREE.MeshBasicMaterial | THREE.MeshStandardMaterial {
+  if (typeof document === 'undefined') return palette.ikeaBlue;
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#0058A3';
+    ctx.fillRect(0, 0, 384, 192);
+    ctx.strokeStyle = '#FFDA1A';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(6, 6, 372, 180);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFDA1A';
+    ctx.font = '900 44px sans-serif';
+    ctx.fillText('SELF CHECKOUT', 192, 48);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 40px sans-serif';
+    ctx.fillText('קופה עצמית', 192, 102);
+    ctx.fillStyle = '#22C55E';
+    ctx.fillRect(52, 140, 280, 34);
+    ctx.fillStyle = '#0F172A';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(`OPEN · ${laneNumber}`, 192, 158);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map: tex });
+}
+
+/**
+ * Self-service checkout lane: scanner arch + customer touchscreen +
+ * bagging shelf, no cashier position. Same footprint/collider as a
+ * staffed lane so queue slots and navigation are unchanged.
+ * Signage text is hardcoded canvas copy (like other in-world signs);
+ * no i18n keys are added.
+ */
+export function createSelfCheckoutLane(
+  palette: MaterialPalette,
+  laneNumber: number,
+): PropBuildResult {
+  const group = new THREE.Group();
+  group.name = `SelfCheckoutLane_${laneNumber}`;
+  group.userData.isSelfCheckout = true;
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.84, 2.76), palette.ikeaBlue);
+  body.position.y = 0.46;
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.08, 2.72), palette.metalDark);
+  plinth.position.y = 0.04;
+  const trimTop = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.04, 2.8), palette.ikeaYellow);
+  trimTop.position.y = 0.88;
+  group.add(body, plinth, trimTop);
+
+  // Bagging shelf with FRAKTA bags
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.04, 1.1), palette.metalGrey);
+  shelf.position.set(0, 0.92, 0.75);
+  group.add(shelf);
+  [-0.18, 0.14].forEach((bx) => {
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.3), palette.ikeaBlue);
+    bag.position.set(bx, 1.11, 0.8);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.05), palette.ikeaYellow);
+    strap.position.set(bx, 1.3, 0.8);
+    group.add(bag, strap);
+  });
+
+  // Scanner arch with glowing red scan light + glass plate
+  const archL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 0.06), palette.metalDark);
+  archL.position.set(-0.34, 1.21, -0.35);
+  const archR = archL.clone();
+  archR.position.x = 0.34;
+  const archTop = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.07, 0.12), palette.metalDark);
+  archTop.position.set(0, 1.54, -0.35);
+  const scanLight = new THREE.Mesh(
+    new THREE.BoxGeometry(0.6, 0.025, 0.05),
+    new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xdc2626,
+      emissiveIntensity: 1.6,
+      roughness: 0.3,
+    }),
+  );
+  scanLight.position.set(0, 1.5, -0.35);
+  const scanPlate = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.02, 0.42),
+    new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.35,
+      roughness: 0.2,
+    }),
+  );
+  scanPlate.position.set(0, 0.915, -0.35);
+  group.add(archL, archR, archTop, scanLight, scanPlate);
+
+  // Customer touchscreen on a pole, tilted toward the shopper (-X side)
+  const screenPole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.025, 0.03, 0.55, 6),
+    palette.metalDark,
+  );
+  screenPole.position.set(-0.3, 1.16, -0.85);
+  const screenBody = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.56), palette.metalDark);
+  screenBody.position.set(-0.32, 1.52, -0.85);
+  screenBody.rotation.z = 0.28;
+  const screenFace = new THREE.Mesh(
+    new THREE.BoxGeometry(0.015, 0.36, 0.5),
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.7,
+      roughness: 0.25,
+    }),
+  );
+  screenFace.position.set(-0.355, 1.53, -0.85);
+  screenFace.rotation.z = 0.28;
+  group.add(screenPole, screenBody, screenFace);
+
+  // Card reader + receipt printer
+  const cardPole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.22, 6), palette.metalDark);
+  cardPole.position.set(-0.34, 1.01, -0.62);
+  const cardPad = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.16), palette.metalDark);
+  cardPad.position.set(-0.34, 1.14, -0.62);
+  cardPad.rotation.z = 0.32;
+  const printer = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.24), palette.metalGrey);
+  printer.position.set(0.22, 0.98, -0.95);
+  const receipt = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.01), palette.lightPanel);
+  receipt.position.set(0.22, 1.12, -0.95);
+  receipt.rotation.x = -0.3;
+  group.add(cardPole, cardPad, printer, receipt);
+
+  // Overhead self-checkout sign + green open light
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 1.56, 8), palette.metalGrey);
+  pole.position.set(-0.35, 1.66, -1.05);
+  const sign = new THREE.Mesh(
+    new THREE.BoxGeometry(0.1, 0.52, 1.05),
+    createSelfCheckoutSignMaterial(palette, laneNumber),
+  );
+  sign.name = `SelfCheckoutSign_${laneNumber}`;
+  sign.position.set(-0.35, 2.56, -1.05);
+  const openLight = new THREE.Mesh(
+    new THREE.SphereGeometry(0.07, 10, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0x22c55e,
+      emissive: 0x16a34a,
+      emissiveIntensity: 1.4,
+      roughness: 0.3,
+    }),
+  );
+  openLight.position.set(-0.35, 2.92, -1.05);
+  group.add(pole, sign, openLight);
+
+  setShadows(group);
+  return {
+    group,
+    colliderSize: new THREE.Vector3(1.0, 1.3, 2.85),
+    colliderOffset: new THREE.Vector3(0, 0.65, 0),
+  };
+}
+
 /** Stylized Low-Poly IKEA shopping cart with blue FRAKTA bag. */
 export function createShoppingCart(palette: MaterialPalette): PropBuildResult {
   const group = new THREE.Group();
@@ -751,52 +924,156 @@ export function createFlatbedCart(palette: MaterialPalette): PropBuildResult {
   };
 }
 
-/** Stylized Low-Poly Sedan / Hatchback for the parking lot. */
+/**
+ * Parked sedan for the parking lot: rounded profile-extruded body with wheel
+ * arches, opaque dark tinted windows (no empty cabin on show), alloy wheels,
+ * mirrors, door seams/handles, plates and proper light clusters.
+ */
 export function createParkedCar(
   palette: MaterialPalette,
   colorMat: THREE.MeshStandardMaterial,
 ): PropBuildResult {
   const group = new THREE.Group();
+  group.name = 'parked-car';
 
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.65, 4.1), colorMat);
-  chassis.position.y = 0.58;
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.6, 2.1), colorMat);
-  cabin.position.set(0, 1.18, -0.15);
-  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.46, 2.16), palette.glass);
-  windshield.position.set(0, 1.16, -0.15);
-
-  // Bumpers & lights
-  const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.22, 0.14), palette.metalDark);
-  frontBumper.position.set(0, 0.34, 2.05);
-  const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.22, 0.14), palette.metalDark);
-  rearBumper.position.set(0, 0.34, -2.05);
-
-  const headLightGeo = new THREE.BoxGeometry(0.32, 0.14, 0.06);
-  const hlL = new THREE.Mesh(headLightGeo, palette.ikeaYellow);
-  hlL.position.set(-0.62, 0.62, 2.05);
-  const hlR = new THREE.Mesh(headLightGeo, palette.ikeaYellow);
-  hlR.position.set(0.62, 0.62, 2.05);
-
-  const tailL = new THREE.Mesh(headLightGeo, palette.accentRed);
-  tailL.position.set(-0.62, 0.64, -2.05);
-  const tailR = new THREE.Mesh(headLightGeo, palette.accentRed);
-  tailR.position.set(0.62, 0.64, -2.05);
-
-  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 8);
-  wheelGeo.rotateZ(Math.PI / 2);
-  [
-    [-0.92, 0.32, 1.25],
-    [0.92, 0.32, 1.25],
-    [-0.92, 0.32, -1.25],
-    [0.92, 0.32, -1.25],
-  ].forEach(([x, y, z]) => {
-    const wheel = new THREE.Mesh(wheelGeo, palette.metalDark);
-    wheel.position.set(x, y, z);
-    group.add(wheel);
+  const blackTrimMat = new THREE.MeshStandardMaterial({
+    color: 0x0b0f17,
+    roughness: 0.6,
+    metalness: 0.25,
   });
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xdbe4ee,
+    roughness: 0.22,
+    metalness: 0.88,
+  });
+  const tintedGlassMat = createTintedWindowMaterial();
 
-  group.add(chassis, cabin, windshield, frontBumper, rearBumper, hlL, hlR, tailL, tailR);
+  const add = (mesh: THREE.Mesh, name: string, x: number, y: number, z: number) => {
+    mesh.name = name;
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+    return mesh;
+  };
+
+  const body = new THREE.Mesh(
+    extrudeCarProfile(createLowerBodyShape({ beltY: 0.88, deckY: 0.9 }), 1.9, 0.08, 12, 'body-parked'),
+    colorMat,
+  );
+  add(body, 'car-body', 0, 0, 0);
+
+  const greenhouse = new THREE.Mesh(
+    extrudeCarProfile(createGreenhouseShape(false), 1.56, 0.08, 12, 'cabin-sedan'),
+    tintedGlassMat,
+  );
+  greenhouse.name = 'car-window-greenhouse';
+  greenhouse.userData.tintedWindow = true;
+  group.add(greenhouse);
+
+  const roof = new THREE.Mesh(createRoundedBoxGeometry(1.48, 0.08, 1.12, 0.04), colorMat);
+  add(roof, 'car-roof', 0, 1.5, -0.26);
+
+  for (const side of [1, -1] as const) {
+    const pillar = new THREE.Mesh(createRoundedBoxGeometry(0.03, 0.56, 0.09, 0.012), blackTrimMat);
+    add(pillar, 'car-b-pillar', side * 0.785, 1.17, -0.22);
+    for (const wz of [1.28, -1.28]) {
+      const trim = createWheelArchTrim(blackTrimMat);
+      trim.position.set(side * 0.93, 0.33, wz);
+      group.add(trim);
+      const well = createWheelWell(side);
+      well.position.set(side * 0.78, 0.33, wz);
+      group.add(well);
+    }
+    const mirror = new THREE.Mesh(createRoundedBoxGeometry(0.09, 0.15, 0.24, 0.035), colorMat);
+    add(mirror, 'car-mirror', side * 0.97, 1.03, 0.66);
+    const mirrorGlass = new THREE.Mesh(
+      createRoundedBoxGeometry(0.02, 0.12, 0.2, 0.008),
+      tintedGlassMat,
+    );
+    mirrorGlass.userData.tintedWindow = true;
+    add(mirrorGlass, 'car-mirror-glass', side * 0.97, 1.03, 0.535);
+    for (const seamZ of [0.54, -0.4]) {
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.54, 0.02), blackTrimMat);
+      add(seam, 'car-door-seam', side * 0.945, 0.59, seamZ);
+    }
+    for (const handleZ of [0.4, -0.54]) {
+      const handle = new THREE.Mesh(createRoundedBoxGeometry(0.03, 0.04, 0.17, 0.015), chromeMat);
+      add(handle, 'car-door-handle', side * 0.95, 0.79, handleZ);
+    }
+    const skirt = new THREE.Mesh(createRoundedBoxGeometry(0.07, 0.15, 1.68, 0.03), blackTrimMat);
+    add(skirt, 'car-side-skirt', side * 0.92, 0.27, 0);
+  }
+
+  // Grille, lights, bumpers, plates, exhaust.
+  const grille = new THREE.Mesh(createRoundedBoxGeometry(1.02, 0.26, 0.09, 0.05), blackTrimMat);
+  add(grille, 'car-grille', 0, 0.57, 2.05);
+  grille.rotation.x = 0.1;
+  for (let i = 0; i < 2; i += 1) {
+    const slat = new THREE.Mesh(createRoundedBoxGeometry(0.94, 0.035, 0.03, 0.012), chromeMat);
+    add(slat, 'car-grille-slat', 0, 0.51 + i * 0.12, 2.1);
+  }
+
+  const headLensMat = new THREE.MeshStandardMaterial({
+    color: 0xe8eef5,
+    emissive: 0xfff2c4,
+    emissiveIntensity: 0.12,
+    roughness: 0.2,
+    metalness: 0.3,
+  });
+  const tailLensMat = new THREE.MeshStandardMaterial({
+    color: 0x991b1b,
+    emissive: 0xdc2626,
+    emissiveIntensity: 0.18,
+    roughness: 0.25,
+  });
+  for (const side of [1, -1] as const) {
+    const housing = new THREE.Mesh(createRoundedBoxGeometry(0.42, 0.13, 0.12, 0.045), blackTrimMat);
+    add(housing, 'car-headlight-housing', side * 0.66, 0.71, 2.0);
+    housing.rotation.y = side * -0.22;
+    const lens = new THREE.Mesh(createRoundedBoxGeometry(0.36, 0.085, 0.06, 0.03), headLensMat);
+    add(lens, 'car-headlight', side * 0.67, 0.71, 2.05);
+    lens.rotation.y = side * -0.22;
+    const tailHousing = new THREE.Mesh(
+      createRoundedBoxGeometry(0.44, 0.15, 0.1, 0.045),
+      blackTrimMat,
+    );
+    add(tailHousing, 'car-taillight-housing', side * 0.63, 0.75, -2.03);
+    tailHousing.rotation.y = side * 0.18;
+    const tail = new THREE.Mesh(createRoundedBoxGeometry(0.38, 0.1, 0.06, 0.03), tailLensMat);
+    add(tail, 'car-taillight', side * 0.64, 0.75, -2.07);
+    tail.rotation.y = side * 0.18;
+  }
+
+  const frontBumper = new THREE.Mesh(createRoundedBoxGeometry(1.84, 0.28, 0.24, 0.09), blackTrimMat);
+  add(frontBumper, 'car-front-bumper', 0, 0.33, 1.99);
+  const rearBumper = new THREE.Mesh(createRoundedBoxGeometry(1.84, 0.3, 0.24, 0.09), blackTrimMat);
+  add(rearBumper, 'car-rear-bumper', 0, 0.35, -1.99);
+
+  const plateMat = palette.white;
+  const frontPlate = new THREE.Mesh(createRoundedBoxGeometry(0.46, 0.13, 0.03, 0.015), plateMat);
+  add(frontPlate, 'car-license-plate-front', 0, 0.36, 2.12);
+  const rearPlate = new THREE.Mesh(createRoundedBoxGeometry(0.46, 0.13, 0.03, 0.015), plateMat);
+  add(rearPlate, 'car-license-plate-rear', 0, 0.58, -2.1);
+
+  const exhaustGeo = new THREE.CylinderGeometry(0.052, 0.058, 0.14, 14);
+  exhaustGeo.rotateX(Math.PI / 2);
+  const exhaust = new THREE.Mesh(exhaustGeo, chromeMat);
+  add(exhaust, 'car-exhaust', 0.58, 0.25, -2.1);
+
+  const deckLip = new THREE.Mesh(createRoundedBoxGeometry(1.46, 0.05, 0.18, 0.022), colorMat);
+  add(deckLip, 'car-rear-spoiler', 0, 0.94, -2.0);
+  deckLip.rotation.x = 0.08;
+
+  for (const side of [1, -1] as const) {
+    for (const wz of [1.28, -1.28]) {
+      const wheel = createCarWheel('alloy', side);
+      wheel.position.set(side * 0.92, 0.33, wz);
+      group.add(wheel);
+    }
+  }
+
   setShadows(group);
+  // Tinted glass should not cast a solid cabin shadow blob.
+  greenhouse.castShadow = false;
   return {
     group,
     colliderSize: new THREE.Vector3(1.96, 1.5, 4.2),

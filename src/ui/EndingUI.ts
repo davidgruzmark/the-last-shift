@@ -70,7 +70,8 @@ export class EndingUI {
     } else if (this.mode === 'call') {
       kicker.textContent = i18n.t('ending.incoming');
       title.textContent = i18n.t('call.ikeaSecurity.caller');
-      sub.textContent = i18n.t('call.ikeaSecurity.subtitle');
+      // No subtitle on the final card (the urgent-line text was cut).
+      sub.textContent = '';
     } else if (this.mode === 'end') {
       kicker.textContent = '';
       title.textContent = i18n.t('ending.theEnd');

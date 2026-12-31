@@ -965,15 +965,18 @@ export class ParkingLotIntroSystem {
     door.castShadow = true;
     const doorGlass = new THREE.Mesh(
       new THREE.BoxGeometry(0.05, 0.34, 0.9),
+      // Dark tinted glass, matching every other non-Kfir car.
       new THREE.MeshStandardMaterial({
-        color: 0xbfe3f5,
+        color: 0x0b1420,
         roughness: 0.12,
-        metalness: 0.1,
-        transparent: true,
-        opacity: 0.45,
+        metalness: 0.55,
+        emissive: 0x0a1626,
+        emissiveIntensity: 0.35,
         flatShading: true,
       }),
     );
+    doorGlass.name = 'car-window-door';
+    doorGlass.userData.tintedWindow = true;
     doorGlass.position.set(0, 1.28, -0.52);
     doorPivot.add(door, doorGlass);
     group.add(doorPivot);

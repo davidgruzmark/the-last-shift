@@ -59,9 +59,7 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
       WORLD_ANCHORS.controlRoom.eastDoorExit,
       WORLD_ANCHORS.showroom.malmWatchBox,
       WORLD_ANCHORS.showroom.m5EmptyDisplay,
-      WORLD_ANCHORS.showroom.tagCarrera,
       WORLD_ANCHORS.controlRoom.spareKeycard,
-      WORLD_ANCHORS.restaurant.beerHeineken,
       WORLD_ANCHORS.warehouse.beerWeihenstephaner,
     ];
     for (const anchor of criticalAnchors) {
@@ -150,7 +148,14 @@ describe('Phase 2C: Store Life, Civilian Customers, Shopping Carts & Enriched Fu
         cashiers.push(obj);
       }
     });
-    expect(cashiers.length).toBeGreaterThanOrEqual(4);
-    expect(cashiers.length).toBe(6);
+    // East four lanes are staffed; the separated west pair is
+    // self-service checkout with kiosks and no cashier NPCs.
+    expect(cashiers.length).toBe(4);
+    const selfCheckouts: THREE.Object3D[] = [];
+    checkoutHall?.traverse((obj) => {
+      if (obj.userData.isSelfCheckout) selfCheckouts.push(obj);
+    });
+    expect(selfCheckouts.length).toBe(2);
+    expect(checkoutHall?.getObjectByName('SelfCheckout_OverheadSign')).toBeDefined();
   });
 });

@@ -145,16 +145,14 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     expect(floor2.getObjectByName('f2-prop-frame')).toBeDefined();
     expect(floor2.getObjectByName('f2-prop-basket')).toBeDefined();
 
-    // Critical Floor 2 mission anchors, F2 jammer, tagCarrera, steakStation, and Emergency Stairwell passage stay clear
+    // Critical Floor 2 mission anchors, F2 jammer, steakStation, and Emergency Stairwell passage stay clear
     const criticalPoints = [
       WORLD_ANCHORS.showroom.maya.position,
       WORLD_ANCHORS.friends.mor.position,
       WORLD_ANCHORS.showroom.malmWatchBox.position,
       WORLD_ANCHORS.showroom.m5Reach.position,
       WORLD_ANCHORS.showroom.m5EmptyDisplay.position,
-      WORLD_ANCHORS.showroom.tagCarrera.position,
       WORLD_ANCHORS.restaurant.steakStation.position,
-      WORLD_ANCHORS.restaurant.beerHeineken.position,
       new THREE.Vector3(33.6, FLOOR2_Y, 2.2), // F2_JAMMER_POS
       new THREE.Vector3(44.0, FLOOR2_Y, 22.8), // East Emergency Stairwell doorway passage
       new THREE.Vector3(38.0, FLOOR2_Y, 22.4), // Corridor south of restrooms toward emergency stairs

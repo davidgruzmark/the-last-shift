@@ -194,7 +194,7 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
     expect(david.getWorldPosition().distanceTo(pausePos)).toBeLessThan(0.05);
   });
 
-  it('keeps Lior on clear routes, traverses the wide stairs, and ignores Floor 2 NPCs while downstairs', () => {
+  it('keeps Lior on clear routes, traverses between floors, and ignores Floor 2 NPCs while downstairs', () => {
     const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
     try {
       const runLior = (withFloorTwoNeighbor: boolean): THREE.Vector3 => {
@@ -224,9 +224,16 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
             withFloorTwoNeighbor ? [floorTwoNeighbor] : [],
           );
           const current = lior.getWorldPosition().clone();
-          expect(
-            collision.isWalkableSegment(previous, current, 0.38, 1.8, 1, lior.colliderIds),
-          ).toBe(true);
+          // Flat-floor segment test only applies on a floor; escalator /
+          // stair slope segments are legitimately not flat-walkable.
+          const onSlope =
+            (previous.y > 0.05 && previous.y < 5.75) || (current.y > 0.05 && current.y < 5.75);
+          if (!onSlope) {
+            const floor = current.y >= 5.3 ? 2 : 1;
+            expect(
+              collision.isWalkableSegment(previous, current, 0.38, 1.8, floor, lior.colliderIds),
+            ).toBe(true);
+          }
           previous = current;
         }
         return lior.getWorldPosition().clone();
@@ -275,7 +282,7 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
     }
   });
 
-  it('moves Lior up and back down the wide staircase without teleporting', () => {
+  it('moves Lior up and back down between floors (escalator) without teleporting', () => {
     const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
     try {
       const assets = new AssetManager();
@@ -295,23 +302,20 @@ describe('Stream B: Characters, NPCs, Solid Collision & Checkout Shopping Life',
         lior.update(1 / 30, farPlayer);
         const current = lior.getWorldPosition().clone();
         maxStep = Math.max(maxStep, current.distanceTo(previous));
+        // Free-roam friends ride the escalators (stairs remain a
+        // fallback): mid-slope on either vertical lane counts.
         if (
-          Math.abs(current.x - 27.9) < 0.2 &&
-          current.y > 2.5 &&
-          current.y < 5.5 &&
+          (Math.abs(current.x - 21.6) < 0.35 ||
+            Math.abs(current.x - 24.4) < 0.35 ||
+            Math.abs(current.x - 27.9) < 0.2) &&
+          current.y > 0.4 &&
+          current.y < 5.4 &&
           current.z > 1.4 &&
           current.z < 12.6
         ) {
           sawStairs = true;
-        }
-        if (
-          current.x >= 26.2 &&
-          current.x <= 29.6 &&
-          current.z >= 2 &&
-          current.z <= 12
-        ) {
-          const expectedY = ((12 - current.z) / 10) * 5.8;
-          expect(Math.abs(current.y - expectedY)).toBeLessThan(0.2);
+          const expectedY = ((12.6 - current.z) / 11.2) * 5.8;
+          expect(Math.abs(current.y - expectedY)).toBeLessThan(0.3);
         }
         if (lior.floor === 2) sawFloorTwo = true;
         else if (sawFloorTwo) returnedToFloorOne = true;

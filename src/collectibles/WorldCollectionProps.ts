@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { createBeerModel, type BeerVariant } from '../assets/collectibles/BeerModel';
 import { createPerfumeBottle, type PerfumeVariant } from '../assets/collectibles/PerfumeBottleModel';
-import { createWatchModel, type WatchVisualRarity } from '../assets/collectibles/WatchModel';
 import type { MaterialPalette } from '../assets/materials/Palette';
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
@@ -165,9 +164,10 @@ export interface WorldCollectionHooks {
  * - Perfumes: Dior Sauvage EDP (F2 Restaurant), Jimmy Choo Man EDT (Warehouse East),
  *   Armani Code Parfum (Control Room VIP Locker). The floating JPG Le Male display
  *   bottle was removed; its model is kept for the future drawer choice.
- * - Watches: TAG Heuer Carrera (F2 Kitchens) only. Casio/Omega were removed
- *   entirely and the Gold Rolex Daytona is hidden (data/model kept).
- * - Beers: 4 fictional cosmetic bottles (incl. the secret fridge Stella).
+ * - Watches: none obtainable. Casio/Omega/TAG Heuer were removed entirely
+ *   and the Gold Rolex Daytona is hidden (data/model kept).
+ * - Beers: 3 cosmetic bottles (incl. the secret fridge Stella).
+ * Total obtainable personal collectibles: 3 perfumes + 3 beers = 6.
  */
 export class WorldCollectionProps {
   readonly group = new THREE.Group();
@@ -185,6 +185,7 @@ export class WorldCollectionProps {
     hooks?: WorldCollectionHooks,
   ) {
     this.group.name = 'RealWorldCollectionProps';
+    void watches; // no obtainable watch pickups right now (Rolex hidden)
 
     const showMonologue = (lines: DialogueLine[]): void => {
       if (hooks?.dialogue && !hooks.dialogue.isActive()) {
@@ -221,33 +222,6 @@ export class WorldCollectionProps {
       interactions.register(prop);
     };
 
-    const addWatchPickup = (
-      id: string,
-      rarity: WatchVisualRarity,
-      anchor: WorldAnchor,
-    ): void => {
-      const rig = createWatchModel(rarity);
-      rig.group.scale.setScalar(1.15);
-      const prop = new WorldCollectibleProp({
-        id,
-        position: anchor.position,
-        floor: anchor.floor,
-        visual: rig.group,
-        sparkles: rig.sparkles,
-        ringColor: rarity === 'Legendary' ? 0xfbbf24 : 0xc98a2c,
-        getPrompt: () => i18n.t('prompt.collectItem', { name: i18n.t(`item.${id}`).toUpperCase() }),
-        canInteract: () => !collectibles.hasCollected(id),
-        onTrigger: () => {
-          if (collectibles.hasCollected(id)) return;
-          prop.state.collected = true;
-          prop.state.animTimer = 0;
-          watches.unlockWatch(id);
-        },
-      });
-      this.props.push(prop);
-      this.group.add(prop.state.meshGroup);
-      interactions.register(prop);
-    };
 
     // 1. Dior Sauvage EDP — F2 IKEA Restaurant Patio (triggers Kfir's natural "ערסִים" joke)
     addPerfumePickup('perfume-dior-sauvage', 'dior-sauvage', WORLD_ANCHORS.restaurant.diorSauvage, () => {
@@ -343,10 +317,7 @@ export class WorldCollectionProps {
     this.group.add(armaniProp.state.meshGroup);
     interactions.register(armaniProp);
 
-    // 4. TAG Heuer Carrera Chronograph (Epic Watch) — F2 Showroom Kitchen display
-    addWatchPickup('watch-tag-carrera', 'Epic', WORLD_ANCHORS.showroom.tagCarrera);
-
-    // 5. Fictional Cosmetic Beer Collection (Restaurant Bar, Warehouse, Floor 3 Corridor, Break Yard)
+    // 4. Cosmetic Beer Collection (Warehouse, Floor 3 Corridor, Break Yard)
     if (hooks?.beers) {
       const beers = hooks.beers;
       const addBeerPickup = (id: string, variant: BeerVariant, anchor: WorldAnchor): void => {
@@ -377,7 +348,6 @@ export class WorldCollectionProps {
         interactions.register(prop);
       };
 
-      addBeerPickup('beer-heineken', 'heineken', WORLD_ANCHORS.restaurant.beerHeineken);
       addBeerPickup('beer-weihenstephaner', 'weihenstephaner', WORLD_ANCHORS.warehouse.beerWeihenstephaner);
 
       // Goldstar on the employee-yard bench: visible, but NOT directly
@@ -412,7 +382,7 @@ export class WorldCollectionProps {
       this.group.add(goldstarProp.state.meshGroup);
       interactions.register(goldstarProp);
 
-      // Secret 4th beer (Stella Artois) inside the Floor 3 Service Corridor industrial staff fridge
+      // Secret beer (Stella Artois) inside the Floor 3 Service Corridor industrial staff fridge
       const fridge = new SecretBeerFridge({
         collision: hooks.collision,
         collectibles,
@@ -423,11 +393,17 @@ export class WorldCollectionProps {
       this.group.add(fridge.group);
       interactions.register(fridge.doorInteractable);
       interactions.register(fridge.beerInteractable);
+      interactions.register(fridge.lunchInteractable);
     }
   }
 
   getSecretBeerFridge(): SecretBeerFridge | undefined {
     return this.secretBeerFridge;
+  }
+
+  /** Fresh shift: Stella back in Kfir's bag (not yet in the fridge). */
+  resetFridgeItems(): void {
+    this.secretBeerFridge?.resetItems();
   }
 
   getPropCount(): number {

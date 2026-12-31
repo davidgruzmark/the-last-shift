@@ -40,9 +40,6 @@ export interface SteakSnapshot {
   bottomSear: number;
   topSear: number;
   flips: number;
-  hasButter: boolean;
-  hasGarlic: boolean;
-  hasRosemary: boolean;
   elapsedSec: number;
   maxTimeSec: number;
   won: boolean | null;
@@ -131,7 +128,8 @@ class SteakStationInteractable implements Interactable {
 
 /**
  * Interactive 3D Steak Master mini-game controller in Floor 2 Restaurant Kitchen:
- * - Emergency M07 steak rescue & multi-stage cooking (thermometer, timer, flip balance, aroma)
+ * - Emergency M07 steak rescue, simplified to two timing calls: flip it,
+ *   then take it off the heat at the target doneness (thermometer + timer)
  * - Supports all 5 culinary doneness targets (`rare`, `medium_rare`, `medium`, `medium_well`, `well_done`)
  * - Awards GOLDEN STEAK and triggers `m7-steak-complete` on M07 completion
  * - Supports voluntary replay anytime after M07
@@ -152,10 +150,6 @@ export class SteakMiniGame {
   private bottomSear = 0.25;
   private topSear = 0;
   private flips = 0;
-  private hasButter = false;
-  private hasGarlic = false;
-  private hasRosemary = false;
-  private butterCooldown = 0;
   private elapsedSec = 0;
   private won: boolean | null = null;
   private reasonKey: string | null = null;
@@ -228,9 +222,6 @@ export class SteakMiniGame {
       bottomSear: Number(this.bottomSear.toFixed(2)),
       topSear: Number(this.topSear.toFixed(2)),
       flips: this.flips,
-      hasButter: this.hasButter,
-      hasGarlic: this.hasGarlic,
-      hasRosemary: this.hasRosemary,
       elapsedSec: Number(this.elapsedSec.toFixed(1)),
       maxTimeSec: MAX_COOK_TIME_SEC,
       won: this.won,
@@ -270,10 +261,6 @@ export class SteakMiniGame {
     this.bottomSear = 0.25;
     this.topSear = 0.0;
     this.flips = 0;
-    this.hasButter = false;
-    this.hasGarlic = false;
-    this.hasRosemary = false;
-    this.butterCooldown = 0;
     this.elapsedSec = 0;
     this.won = null;
     this.reasonKey = null;
@@ -295,26 +282,12 @@ export class SteakMiniGame {
     return true;
   }
 
-  addButter(): boolean {
-    if (this.phase !== 'cooking' || this.hasButter) return false;
-    this.hasButter = true;
-    this.butterCooldown = 2.6;
-    this.emitState();
-    return true;
-  }
 
-  addGarlic(): boolean {
-    if (this.phase !== 'cooking' || this.hasGarlic) return false;
-    this.hasGarlic = true;
-    this.emitState();
-    return true;
-  }
 
-  addRosemary(): boolean {
-    if (this.phase !== 'cooking' || this.hasRosemary) return false;
-    this.hasRosemary = true;
-    this.emitState();
-    return true;
+
+  /** Take the steak off the heat — the scoring moment. */
+  removeFromHeat(): SteakSnapshot {
+    return this.serve();
   }
 
   serve(): SteakSnapshot {
@@ -330,7 +303,7 @@ export class SteakMiniGame {
           ? 'steak.result.wrongTempLow'
           : 'steak.result.wrongDoneness',
       );
-    } else if (this.flips < 1 || this.topSear < 0.2 || this.bottomSear < 0.2) {
+    } else if (this.flips < 1) {
       this.finishSession(false, 'steak.result.unevenSear');
     } else {
       this.finishSession(true, 'steak.result.perfect');
@@ -356,15 +329,11 @@ export class SteakMiniGame {
 
     if (this.phase === 'cooking') {
       this.elapsedSec += dt;
-      if (this.butterCooldown > 0) {
-        this.butterCooldown = Math.max(0, this.butterCooldown - dt);
-      }
 
-      // Heat rate gently moderated while butter melts for controlled medium sear
-      const heatRate = this.butterCooldown > 0 ? 1.55 : 2.25;
-      this.temperatureC += heatRate * dt;
+      // Two timing decisions only: when to flip, when to take it off the heat.
+      this.temperatureC += 2.25 * dt;
 
-      const searGain = (this.hasButter ? 0.14 : 0.115) * dt;
+      const searGain = 0.115 * dt;
       if (this.activeSide === 'bottom') {
         this.bottomSear = Math.min(1.25, this.bottomSear + searGain);
       } else {
@@ -405,9 +374,10 @@ export class SteakMiniGame {
 
     v.steakBottomMat.color.setHex(this.searToColor(this.bottomSear, isBurnt));
     v.steakTopMat.color.setHex(this.searToColor(this.topSear, isBurnt));
-    v.butterGroup.visible = this.hasButter;
-    v.garlicGroup.visible = this.hasGarlic;
-    v.rosemaryGroup.visible = this.hasRosemary;
+    // Seasoning props retired with the simplified controls.
+    v.butterGroup.visible = false;
+    v.garlicGroup.visible = false;
+    v.rosemaryGroup.visible = false;
 
     // Smooth flip arc animation
     if (this.flipAnim > 0) {

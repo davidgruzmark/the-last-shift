@@ -30,6 +30,8 @@ export class PlayerController {
   grounded = true;
   animState: PlayerAnimState = 'idle';
 
+  private caffeineBoostLeft = 0;
+  private caffeineMultiplier = 1;
   private seated = false;
   private seatedYaw = 0;
   private actualHorizontalSpeed = 0;
@@ -83,6 +85,16 @@ export class PlayerController {
 
   isSeated(): boolean {
     return this.seated;
+  }
+
+  /** Break-room black coffee: small temporary speed boost. */
+  applyCaffeineBoost(durationSec: number, multiplier: number): void {
+    this.caffeineBoostLeft = Math.max(this.caffeineBoostLeft, durationSec);
+    this.caffeineMultiplier = Math.max(1, multiplier);
+  }
+
+  getCaffeineBoostLeft(): number {
+    return this.caffeineBoostLeft;
   }
 
   setSeated(seated: boolean, seatPos?: THREE.Vector3, seatYaw?: number): void {
@@ -182,6 +194,10 @@ export class PlayerController {
       }
     }
 
+    if (this.caffeineBoostLeft > 0) {
+      this.caffeineBoostLeft = Math.max(0, this.caffeineBoostLeft - dt);
+      targetSpeed *= this.caffeineMultiplier;
+    }
     const targetVelX = wishX * targetSpeed;
     const targetVelZ = wishZ * targetSpeed;
     const accelRate = hasMoveInput ? PLAYER_CONFIG.acceleration : PLAYER_CONFIG.deceleration;

@@ -137,13 +137,13 @@ describe('Perfume Collection (3/3, JPG display removed) & Real-World 3D Bottles'
     ]) {
       expect(props.group.getObjectByName(`CollectionProp_${id}`)).toBeUndefined();
     }
-    // TAG Heuer is the one visible watch pickup.
-    expect(props.group.getObjectByName('CollectionProp_watch-tag-carrera')).toBeDefined();
+    // No watch pickup exists anymore (TAG Heuer removed, Rolex hidden).
+    expect(props.group.getObjectByName('CollectionProp_watch-tag-carrera')).toBeUndefined();
 
     const malmPos = WORLD_ANCHORS.showroom.malmWatchBox.position.clone();
     interactions.update(0.25, malmPos, 0, true);
     expect(interactions.getActiveTarget()?.id).not.toBe('watch-rolex-daytona');
     expect(watches.hasWatch('watch-rolex-daytona')).toBe(false);
-    expect(watches.getProgress()).toEqual({ collected: 0, total: 1 });
+    expect(watches.getProgress()).toEqual({ collected: 0, total: 0 });
   });
 });

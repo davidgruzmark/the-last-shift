@@ -44,7 +44,7 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
       {
         speaker: 'MAYA (LIVING ROOM)',
         speakerKey: 'speaker.MAYA (LIVING ROOM)',
-        text: 'True. By the way, someone left Swedish meatballs on every display table again!',
+        text: 'True. By the way, someone left coffee cups on every display table again!',
         textKey: 'ambient.maya.3',
       },
     ],
@@ -66,19 +66,19 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
       {
         speaker: 'YOSSI (WAREHOUSE)',
         speakerKey: 'speaker.YOSSI (WAREHOUSE)',
-        text: 'Kfir! Good timing. Forklift #2 has been acting up all morning.',
+        text: 'Kfir! Good timing. Barça played last night — I barely slept.',
         textKey: 'ambient.yossi.1',
       },
       {
         speaker: 'KFIR',
         speakerKey: 'speaker.KFIR',
-        text: 'I saw something on CAM 04. Everything secure in the aisles?',
+        text: 'Let me guess — you watched the whole match in the warehouse.',
         textKey: 'ambient.yossi.2',
       },
       {
         speaker: 'YOSSI (WAREHOUSE)',
         speakerKey: 'speaker.YOSSI (WAREHOUSE)',
-        text: 'For now, yeah. Let me know if you spot any stray KALLAX pallets blocking the exit.',
+        text: 'Every minute. That midfield... anyway, the aisles are clear. Shout if you need me.',
         textKey: 'ambient.yossi.3',
       },
     ],
@@ -159,6 +159,7 @@ export const EMPLOYEE_NPCS: NpcDefinition[] = [
 export const FRIEND_NPCS: NpcDefinition[] = [
   {
     id: 'friend-david',
+    freeRoam: true,
     name: 'David',
     nameKey: 'npc.David',
     position: WORLD_ANCHORS.friends.david.position.clone(),
@@ -213,6 +214,7 @@ export const FRIEND_NPCS: NpcDefinition[] = [
   },
   {
     id: 'friend-mor',
+    freeRoam: true,
     name: 'Mor',
     nameKey: 'npc.Mor',
     position: WORLD_ANCHORS.friends.mor.position.clone(),
@@ -269,6 +271,7 @@ export const FRIEND_NPCS: NpcDefinition[] = [
   },
   {
     id: 'friend-lior',
+    freeRoam: true,
     name: 'Lior',
     nameKey: 'npc.Lior',
     position: WORLD_ANCHORS.friends.lior.position.clone(),
@@ -354,19 +357,19 @@ export function bindContextAwareNpcDialogues(
             {
               speaker: 'YOSSI (WAREHOUSE)',
               speakerKey: 'speaker.YOSSI (WAREHOUSE)',
-              text: 'Forklift #2 is finally shut down and tagged for maintenance—hitting that emergency stop saved our shelves, Kfir.',
+              text: 'All quiet here now. Back to dreaming about Camp Nou.',
               textKey: 'ambient.yossi.m4.1',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Glad power cut in time. No more runaway rides in Aisle 01.',
+              text: 'Try to stay awake till the end of the shift.',
               textKey: 'ambient.yossi.m4.2',
             },
             {
               speaker: 'YOSSI (WAREHOUSE)',
               speakerKey: 'speaker.YOSSI (WAREHOUSE)',
-              text: 'Rest of the warehouse is clear. Holler if anything else rolls loose.',
+              text: 'No promises if Barça play tonight. Holler if anything rolls loose.',
               textKey: 'ambient.yossi.m4.3',
             },
           ];
@@ -376,13 +379,13 @@ export function bindContextAwareNpcDialogues(
             {
               speaker: 'YOSSI (WAREHOUSE)',
               speakerKey: 'speaker.YOSSI (WAREHOUSE)',
-              text: 'Thanks for halting that runaway furniture cart earlier. Watch out though—Forklift #2 is still acting weird.',
+              text: 'Thanks for halting that runaway furniture cart earlier. Barça could use you in defence, honestly.',
               textKey: 'ambient.yossi.m2.1',
             },
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'I will keep an eye on the forklift aisles, Yossi.',
+              text: 'I will keep an eye on the aisles, Yossi. You keep an eye on the league table.',
               textKey: 'ambient.yossi.m2.2',
             },
           ];
@@ -391,19 +394,19 @@ export function bindContextAwareNpcDialogues(
           {
             speaker: 'YOSSI (WAREHOUSE)',
             speakerKey: 'speaker.YOSSI (WAREHOUSE)',
-            text: 'Kfir! Good timing. Forklift #2 has been acting up all morning.',
+            text: 'Kfir! Good timing. Barça played last night — I barely slept.',
             textKey: 'ambient.yossi.1',
           },
           {
             speaker: 'KFIR',
             speakerKey: 'speaker.KFIR',
-            text: 'I saw something on CAM 04. Everything secure in the aisles?',
+            text: 'Let me guess — you watched the whole match in the warehouse.',
             textKey: 'ambient.yossi.2',
           },
           {
             speaker: 'YOSSI (WAREHOUSE)',
             speakerKey: 'speaker.YOSSI (WAREHOUSE)',
-            text: 'For now, yeah. Let me know if you spot any stray KALLAX pallets blocking the exit.',
+            text: 'Every minute. That midfield... anyway, the aisles are clear. Shout if you need me.',
             textKey: 'ambient.yossi.3',
           },
         ];
@@ -431,7 +434,7 @@ export function bindContextAwareNpcDialogues(
             {
               speaker: 'DANNY (SHOWROOM)',
               speakerKey: 'speaker.DANNY (SHOWROOM)',
-              text: 'Still cannot believe that gold Rolex Daytona turned up next to the Swedish meatballs.',
+              text: 'Still cannot believe that gold Rolex Daytona turned up by the restaurant counter.',
               textKey: 'ambient.danny.m3.1',
             },
             {
@@ -503,7 +506,7 @@ export function bindContextAwareNpcDialogues(
           {
             speaker: 'MAYA (LIVING ROOM)',
             speakerKey: 'speaker.MAYA (LIVING ROOM)',
-            text: 'True. By the way, someone left Swedish meatballs on every display table again!',
+            text: 'True. By the way, someone left coffee cups on every display table again!',
             textKey: 'ambient.maya.3',
           },
         ];

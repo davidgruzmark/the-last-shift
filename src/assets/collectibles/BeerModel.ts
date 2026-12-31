@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type BeerVariant = 'stella-artois' | 'heineken' | 'weihenstephaner' | 'goldstar';
+export type BeerVariant = 'stella-artois' | 'weihenstephaner' | 'goldstar';
 
 export interface BeerModelRig {
   group: THREE.Group;
@@ -19,13 +19,6 @@ const BEER_PALETTES: Record<
     collar: 0xd4af37,
     emissive: 0xf59e0b,
   },
-  heineken: {
-    glass: 0x166534, // iconic emerald green bottle
-    label: 0xf8fafc,
-    cap: 0x16a34a,
-    emblem: 0xdc2626,
-    collar: 0x16a34a,
-  },
   weihenstephaner: {
     glass: 0xb46218, // Bavarian wheat amber glass
     label: 0x1d4ed8,
@@ -43,7 +36,7 @@ const BEER_PALETTES: Record<
 };
 
 /**
- * Stylized low-poly collectible beer bottles for the 4 real brands in Beer Collection.
+ * Stylized low-poly collectible beer bottles for the 3 real brands in Beer Collection.
  */
 export function createBeerModel(variant: BeerVariant): BeerModelRig {
   const pal = BEER_PALETTES[variant];

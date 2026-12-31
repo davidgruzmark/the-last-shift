@@ -111,6 +111,10 @@ describe('Part D — final mission order, perfume drawer, Lior rewrite, house lo
     drainDialogue(dialogue);
 
     mm.notifyInteract('m11-perfume-drawer');
+    // The choice dialogue waits while the drawer slides open and shows
+    // both bottles; it only starts after that beat.
+    expect(dialogue.isActive()).toBe(false);
+    mm.update(1.6, new THREE.Vector3(-5.15, 0, 4.6));
     expect(dialogue.isActive()).toBe(true);
     dialogue.advance();
     const choiceLine = dialogue.getCurrentLine();
@@ -126,8 +130,12 @@ describe('Part D — final mission order, perfume drawer, Lior rewrite, house lo
 
     const keys = drainDialogue(dialogue);
     expect(keys).toContain('m11.done.1');
-    expect(TRANSLATIONS.he['m11.done.1']).toBe('אוקיי, עכשיו אפשר להתחיל משמרת');
-    expect(TRANSLATIONS.en['m11.done.1']).toBe('Okay, now we can start the shift.');
+    expect(TRANSLATIONS.he['m11.done.1']).toContain('הסטלה שקניתי בדרך לכאן');
+    expect(TRANSLATIONS.en['m11.done.1']).toContain('Stella I bought on the way here');
+    // Right after perfume, Stella goes into the staff fridge to chill.
+    expect(mm.getActiveObjective()?.id).toBe('m11-put-stella-fridge');
+    mm.notifyInteract('fridge-put-stella');
+    drainDialogue(dialogue);
     expect(mm.getStatus()).toBe('completed_screen');
 
     // Choice persists through export/restore.
@@ -199,6 +207,8 @@ describe('Part D — final mission order, perfume drawer, Lior rewrite, house lo
     midSec.mm.notifyInteract('m8-intruders-neutralized');
     midSec.dialogue.close();
     midSec.mm.notifyInteract('m8-stolen-duffel');
+    midSec.dialogue.close();
+    midSec.mm.notifyInteract('m8-police-done');
     midSec.dialogue.close();
     expect(midSec.mm.getStatus()).toBe('completed_screen');
     midSec.mm.continueAfterCompletion();
@@ -343,7 +353,7 @@ describe('Part D — final mission order, perfume drawer, Lior rewrite, house lo
   });
 
   it.each(['acqua-di-gio', 'le-male-le-parfum'] as const)(
-    'spray scene for %s raises the bottle and emits two visible mist puffs',
+    'spray scene for %s takes the bottle out of the drawer and runs the held-spray timeline',
     (choice) => {
       const { bus, dialogue, mm } = makeHarness();
       const interactions = new InteractionManager(bus);
@@ -355,19 +365,26 @@ describe('Part D — final mission order, perfume drawer, Lior rewrite, house lo
         new WorldProgressionManager(),
       );
       mm.startCampaign(0);
+      const other = choice === 'acqua-di-gio' ? 'le-male-le-parfum' : 'acqua-di-gio';
+      expect(props.isDrawerBottleVisible(choice)).toBe(true);
       props.handleScriptEvent(`m11_perfume_spray:${choice}`);
       expect(props.getSprayChoice()).toBe(choice);
-      expect(props.getAliveSprayParticles()).toBe(0);
-      // Bottle raises first, then puff 1 (t=0.45) and puff 2 (t=1.0) fire.
-      let peakAlive = 0;
-      for (let i = 0; i < 90; i++) {
-        props.update(1 / 60);
-        peakAlive = Math.max(peakAlive, props.getAliveSprayParticles());
-      }
-      expect(peakAlive).toBeGreaterThan(200);
-      // Scene ends cleanly: mist gone, drawer left open.
+      // Chosen bottle leaves the tray (it is in Kfir's hand now); the
+      // other scent stays standing in the open drawer.
+      expect(props.isDrawerBottleVisible(choice)).toBe(false);
+      expect(props.isDrawerBottleVisible(other)).toBe(true);
+      expect(props.getPerfumeSprayState()).toEqual({ choice, elapsed: 0 });
+      // Drawer pushes shut while he sprays so the open tray cannot hide
+      // him from the dialogue camera, then reopens for the put-back.
       for (let i = 0; i < 90; i++) props.update(1 / 60);
-      expect(props.getAliveSprayParticles()).toBe(0);
+      expect(props.isPerfumeDrawerOpen()).toBe(false);
+      // Timeline runs long enough to raise, spray twice, and lower.
+      for (let i = 0; i < 90; i++) props.update(1 / 60);
+      expect(props.getPerfumeSprayState()?.elapsed).toBeGreaterThan(2.9);
+      // Scene ends cleanly: bottle back in the tray, drawer left open.
+      for (let i = 0; i < 60; i++) props.update(1 / 60);
+      expect(props.getPerfumeSprayState()).toBeNull();
+      expect(props.isDrawerBottleVisible(choice)).toBe(true);
       expect(props.isPerfumeDrawerOpen()).toBe(true);
       void dialogue;
     },

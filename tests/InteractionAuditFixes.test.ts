@@ -240,9 +240,9 @@ describe('Interaction, Dialogue, Camera & Mission Audit Regression Suite', () =>
     mm.registerNpcs([omer]);
     mm.startCampaign(2); // mission-07
 
-    // Hungry talk objective: 4 lines, advances to the Giant radio call
+    // Hungry talk objective: 2 lines, advances to the Giant radio call
     omer.onInteract();
-    expect(dialogue.getState().total).toBe(4);
+    expect(dialogue.getState().total).toBe(2);
     expect(dialogue.getCurrentLine()?.textKey).toBe('m7.hungry.1');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getActiveObjective()?.id).toBe('m7-radio-giant');

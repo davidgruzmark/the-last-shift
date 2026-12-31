@@ -352,7 +352,7 @@ export class PrototypeHUD {
       <div class="hud-top-right hud-utility-rail">
         <button type="button" class="hud-rail-btn" id="btn-collection">
           <span class="hud-rail-label">${escapeHtml(i18n.t('hud.controls.collection'))}</span>
-          <span class="hud-collection-badge mono-ltr" id="collection-count-badge">0/8</span>
+          <span class="hud-collection-badge mono-ltr" id="collection-count-badge">0/6</span>
           <kbd class="kbd-cap">C</kbd>
         </button>
         <button type="button" class="hud-rail-btn" id="btn-phone">

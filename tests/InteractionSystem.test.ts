@@ -296,16 +296,18 @@ describe('Phase 3 & 3.1 Interaction Systems', () => {
     expect(phone.isOpen()).toBe(false);
   });
 
-  it('SurveillanceCameraSystem defines all 4 world locations and performs zero renders while terminal is closed', () => {
+  it('SurveillanceCameraSystem defines all 6 world locations and performs zero renders while terminal is closed', () => {
     expect(SECURITY_CAMERA_FEEDS.map((f) => f.name)).toEqual([
       'IKEA Showroom',
       'Parking Lot',
       'Main Entrance',
       'Warehouse',
+      'Dani Hall',
+      'Parking — Building View',
     ]);
 
     const sys = new SurveillanceCameraSystem();
-    expect(sys.getCameras()).toHaveLength(4);
+    expect(sys.getCameras()).toHaveLength(6);
     expect(sys.getRenderCount()).toBe(0);
 
     // Calling update while closed must perform 0 renders

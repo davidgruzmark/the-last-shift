@@ -76,7 +76,8 @@ export class VehicleController implements Interactable {
 
     this.position.copy(options.position);
     this.yaw = options.yaw;
-    this.rig = createDrivableCarModel(palette, options.bodyMat);
+    // Kfir's own car: the Mazda, with see-through smoked glass + emblems.
+    this.rig = createDrivableCarModel(palette, options.bodyMat, { variant: 'mazda' });
     this.rig.root.position.copy(this.position);
     this.rig.root.rotation.y = this.yaw;
 

@@ -234,7 +234,7 @@ describe('Parking Lot Mission (mission-00), Contextual Tutorial & Sequential Num
     const cm = new CollectibleManager(cBus);
     const watches = new WatchCollection(cm, cBus);
     const perfumes = new PerfumeCollection(cm, cBus);
-    expect(watches.getEntries().map((w) => w.id)).toEqual(['watch-tag-carrera']);
+    expect(watches.getEntries()).toEqual([]);
     expect(perfumes.getEntries().map((p) => p.id)).not.toContain('perfume-jpg-le-male');
     for (const entry of [...watches.getEntries(), ...perfumes.getEntries()]) {
       expect(entry.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);

@@ -1800,15 +1800,17 @@ body.onboarding-active #minimap-layer {
 
 .terminal-body {
   display: grid;
-  grid-template-columns: 204px 1fr;
+  grid-template-columns: 264px 1fr;
   gap: 12px;
   align-items: stretch;
 }
 
 .terminal-sidebar {
-  display: flex;
-  flex-direction: column;
+  /* Six feeds: two thumbnail columns so the terminal fits the screen. */
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 6px;
+  align-content: start;
 }
 
 .terminal-cam-btn {
@@ -2906,6 +2908,19 @@ body.onboarding-active #minimap-layer {
 .football-result-actions {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.football-picker-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.football-picker-btn {
+  min-width: 132px;
+  font-weight: 800;
 }
 
 /* Steak Master — Printed Kitchen Prep Ticket (zero glow) */
