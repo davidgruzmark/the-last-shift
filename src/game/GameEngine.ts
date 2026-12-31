@@ -15,7 +15,7 @@ import {
 } from '../config/constants';
 import { GRAPHICS_PRESETS, type GraphicsQuality } from '../config/graphicsPresets';
 import { AssetManager } from '../core/AssetManager';
-import { music, type MusicMood } from '../audio/MusicSystem';
+import { music, musicMoodForMission, type MusicMood } from '../audio/MusicSystem';
 import {
   footstepGainForDistance,
   resolveFootstepSurface,
@@ -28,7 +28,12 @@ import { EventBus, type GameEvents } from '../core/EventBus';
 import { InputManager, type InputState } from '../core/InputManager';
 import { SaveManager } from '../core/SaveManager';
 import { i18n } from '../i18n/LocalizationManager';
-import type { ComputerInteraction } from '../interaction/ComputerInteraction';
+import { SECURITY_CAMERA_FEEDS, type ComputerInteraction } from '../interaction/ComputerInteraction';
+import {
+  CoffeeStationInteraction,
+  COFFEE_BOOST_MULTIPLIER,
+  COFFEE_BOOST_SEC,
+} from '../interaction/CoffeeStationInteraction';
 import type { DoorInteraction } from '../interaction/DoorInteraction';
 import { InteractionManager } from '../interaction/InteractionManager';
 import {
@@ -60,7 +65,7 @@ import { WoltBridgeSystem } from '../missions/WoltBridgeSystem';
 import { HeldPropController, resolveHeldProp } from '../player/HeldPropController';
 import { ControlRoomStaffingSystem } from '../npcs/ControlRoomStaffingSystem';
 import { CustomerAISystem } from '../npcs/CustomerAI';
-import { FootballMiniGame, FOOTBALL_PITCH_BOUNDS } from '../minigames/FootballMiniGame';
+import { FootballMiniGame, FOOTBALL_OPPONENTS, FOOTBALL_PITCH_BOUNDS } from '../minigames/FootballMiniGame';
 import { SteakMiniGame } from '../minigames/SteakMiniGame';
 import { PlayerAnimation } from '../player/PlayerAnimation';
 import { PlayerController } from '../player/PlayerController';
@@ -198,6 +203,7 @@ export class GameEngine {
   private readonly policePickupSystem: PolicePickupSystem;
   private readonly woltBridge: WoltBridgeSystem;
   private readonly heldProps: HeldPropController;
+  private readonly coffeeStation: CoffeeStationInteraction;
   private readonly liorNpc: NPCInteraction | null;
   private liorPinned = false;
   private readonly objectiveMarker = new ObjectiveMarker();
@@ -241,6 +247,8 @@ export class GameEngine {
   private policeLookYaw = 0;
   private policeLookPitch = 0;
   private wasPolicePickupActive = false;
+  /** Kfir is seated in his Station A chair while the CCTV terminal is open. */
+  private cctvSeated = false;
   /** Per-intruder stride accumulation for attenuated Security Breach footsteps. */
   private readonly intruderStepTrack = new Map<string, { x: number; z: number; accum: number }>();
   private lastAudioZone = '';
@@ -257,9 +265,6 @@ export class GameEngine {
   private shownSlowMoTip = false;
   private slowMoTipRemainingSec = 0;
   private lastSteakFlips = 0;
-  private lastSteakButter = false;
-  private lastSteakGarlic = false;
-  private lastSteakRosemary = false;
   private lastSteakPhase: string = 'idle';
   private lastPhoneUnread = 0;
   private wasStallOccupied = false;
@@ -344,7 +349,7 @@ export class GameEngine {
       this.eventBus,
       {
         lockedByDefault: true,
-        unlockDurationSec: 0.85,
+        unlockDurationSec: 0.55,
         onUnlockStart: () => {
           this.playerAnimation.playKeyTurnAnimation(0.85);
           sfx.playKeyInsert();
@@ -467,6 +472,12 @@ export class GameEngine {
       prepareCustody: () => this.parkingIntroSystem.prepareForPolicePickup(),
       markTakenAway: () => this.parkingIntroSystem.markTakenAway(),
       releaseCustody: () => this.parkingIntroSystem.releaseCustody(),
+      breachCustody: {
+        getSuspects: () => this.breachSystem.getIntruders(),
+        prepareCustody: () => this.breachSystem.prepareForPolicePickup(),
+        markTakenAway: () => this.breachSystem.markTakenAway(),
+        releaseCustody: () => this.breachSystem.releaseCustody(),
+      },
       onStateChange: () => this.syncOverlayState(),
       onNotice: (msg) => this.hud.showVehicleNotice(msg),
       getListenerPosition: () => this.playerController.position,
@@ -649,6 +660,31 @@ export class GameEngine {
     this.cinematicController.registerSpeaker('RUSSIAN CLEANER', RESTROOM_CLEANER_POS, RESTROOM_CLEANER_YAW, 1.55);
     this.cinematicController.registerSpeaker('CLEANER', RESTROOM_CLEANER_POS, RESTROOM_CLEANER_YAW, 1.55);
     this.cinematicController.registerSpeaker('מנקה', RESTROOM_CLEANER_POS, RESTROOM_CLEANER_YAW, 1.55);
+
+    // Staff break-room black coffee (repeatable, cooldown, held cup).
+    this.coffeeStation = new CoffeeStationInteraction({
+      onDrink: (cupNumber) => {
+        this.playerController.applyCaffeineBoost(COFFEE_BOOST_SEC, COFFEE_BOOST_MULTIPLIER);
+        if (!this.dialogue.isActive()) {
+          const lineIdx = ((cupNumber - 1) % 3) + 1;
+          this.dialogue.start(i18n.t('speaker.KFIR'), [
+            {
+              speaker: 'KFIR',
+              speakerKey: 'speaker.KFIR',
+              text: i18n.t(`coffee.line.${lineIdx}`),
+              textKey: `coffee.line.${lineIdx}`,
+            },
+          ]);
+        }
+      },
+      onCooldown: (secondsLeft) => {
+        this.hud.showVehicleNotice(
+          i18n.t('coffee.cooldownNotice', { sec: secondsLeft }),
+        );
+      },
+    });
+    this.scene.add(this.coffeeStation.group);
+    this.interactions.register(this.coffeeStation);
 
     const chairDefs: Array<{
       id: string;
@@ -1061,6 +1097,8 @@ export class GameEngine {
       }
 
       this.saveManager.clear();
+      this.policePickupSystem.clearArrivalHistory();
+      this.collectionProps.resetFridgeItems();
       this.policePickupSystem.reset();
       this.parkingIntroSystem.reset();
       this.breachSystem.reset();
@@ -1178,6 +1216,9 @@ export class GameEngine {
       this.missionProps.handleScriptEvent(eventId);
       this.parkingIntroSystem.handleScriptEvent(eventId);
       this.policePickupSystem.handleScriptEvent(eventId);
+      if (eventId === 'fridge_stella_placed') {
+        this.missionManager.notifyInteract('fridge-put-stella');
+      }
       if (eventId === 'm9_start_ending') {
         if (!this.sessionActive) return;
         this.cinematicController.triggerFadeFromBlack(0.45, 0.1);
@@ -1203,6 +1244,13 @@ export class GameEngine {
         this.state.weaponHintUnlocked = true;
       }
       this.collectionProps.syncWithCollectibles(this.collectibles);
+      // Stella put in the fridge before the objective came up still counts.
+      if (
+        activeObjId === 'm11-put-stella-fridge' &&
+        this.collectionProps.getSecretBeerFridge()?.hasItem('stella')
+      ) {
+        this.missionManager.notifyInteract('fridge-put-stella');
+      }
       this.objectiveMarker.setTarget(this.missionManager.getCurrentMarkerPosition());
       this.syncLiorPin();
       this.syncOverlayState();
@@ -1267,13 +1315,21 @@ export class GameEngine {
     });
 
     this.eventBus.on('input:cameraDigit', ({ index }) => {
+      if (this.footballMiniGame.isChoosingOpponent()) {
+        const opponent = FOOTBALL_OPPONENTS[index];
+        if (opponent) {
+          sfx.playUiTick();
+          this.footballMiniGame.startMatch(opponent.id);
+        }
+        return;
+      }
       const choices = this.dialogue.getCurrentLine()?.choices;
       if (choices?.length && choices[index]) {
         sfx.playUiTick();
         this.dialogue.choose(choices[index].id);
         return;
       }
-      if (this.computer.isOpen() && index >= 0 && index < 4) {
+      if (this.computer.isOpen() && index >= 0 && index < SECURITY_CAMERA_FEEDS.length) {
         sfx.playUiTick();
         this.computer.selectCamera(index);
       }
@@ -1369,8 +1425,7 @@ export class GameEngine {
 
     this.eventBus.on('input:weaponToggle', () => {
       if (this.computer.isOpen() || this.onboardingUI.isOpen()) return;
-      if (this.steakMiniGame.isActive()) {
-        this.steakMiniGame.addButter();
+      if (this.steakMiniGame.isActive() || this.footballMiniGame.isChoosingOpponent()) {
         return;
       }
       if (
@@ -1447,12 +1502,8 @@ export class GameEngine {
         return;
       }
       if (!this.steakMiniGame.isActive()) return;
-      if (code === 'Digit2') {
-        this.steakMiniGame.addGarlic();
-      } else if (code === 'Digit3') {
-        this.steakMiniGame.addRosemary();
-      } else if (code === 'Space') {
-        this.steakMiniGame.serve();
+      if (code === 'Space') {
+        this.steakMiniGame.removeFromHeat();
       }
     });
 
@@ -1605,6 +1656,8 @@ export class GameEngine {
         return;
       } else if (this.steakMiniGame.isActive()) {
         this.steakMiniGame.leave();
+      } else if (this.footballMiniGame.isChoosingOpponent()) {
+        this.footballMiniGame.cancelOpponentChoice();
       } else if (this.dialogue.isActive()) {
         this.dialogue.close();
       } else if (this.computer.isOpen()) {
@@ -1675,20 +1728,10 @@ export class GameEngine {
       if (snap.flips > this.lastSteakFlips) {
         sfx.playSteakFlip();
       }
-      if (
-        (snap.hasButter && !this.lastSteakButter) ||
-        (snap.hasGarlic && !this.lastSteakGarlic) ||
-        (snap.hasRosemary && !this.lastSteakRosemary)
-      ) {
-        sfx.playSteakSeason();
-      }
       if (snap.phase === 'result' && this.lastSteakPhase !== 'result') {
         sfx.playSteakServe(Boolean(snap.won));
       }
       this.lastSteakFlips = snap.flips;
-      this.lastSteakButter = snap.hasButter;
-      this.lastSteakGarlic = snap.hasGarlic;
-      this.lastSteakRosemary = snap.hasRosemary;
       this.lastSteakPhase = snap.phase;
       this.achievements.noteSteakResult(snap.won, snap.reasonKey);
       if (snap.won && !this.cinematicController.isCutsceneActive()) {
@@ -1734,6 +1777,11 @@ export class GameEngine {
       // Thieves are hidden in the lot until the CCTV check, but visible on
       // the camera feed itself while the terminal is open.
       this.parkingIntroSystem.setCctvPreviewActive(open);
+      if (open && reason === 'open') {
+        this.seatKfirAtCctv();
+      } else if (!open) {
+        this.standKfirFromCctv();
+      }
       if (!open) {
         // Closing mid-replay cancels it without completing the objective;
         // reopening CAM 02 simply rewinds and plays it again.
@@ -1767,6 +1815,28 @@ export class GameEngine {
       this.homeEnding.isActive() ||
       this.missionManager.getStatus() === 'completed_screen'
     );
+  }
+
+  /** Sit Kfir in his Station A executive chair facing the CCTV wall. */
+  private seatKfirAtCctv(): void {
+    if (this.cctvSeated || this.vehicleManager.isInVehicle()) return;
+    this.cctvSeated = true;
+    this.collision.setColliderEnabled('ctrl-chair-a', false);
+    this.playerController.setSeated(true, new THREE.Vector3(-1.05, 0, -2.55), Math.PI);
+    this.thirdPersonCamera.snapBehind(Math.PI);
+  }
+
+  /** Stand back up behind the chair when the terminal closes. */
+  private standKfirFromCctv(): void {
+    if (!this.cctvSeated) return;
+    this.cctvSeated = false;
+    this.playerController.setSeated(false);
+    // Step clear of the chair before its collider comes back, so the
+    // chair never shoves Kfir on exit.
+    this.playerController.position.set(-1.05, 0, -1.45);
+    this.playerController.facingYaw = Math.PI;
+    this.playerController.velocity.set(0, 0, 0);
+    this.collision.setColliderEnabled('ctrl-chair-a', true);
   }
 
   /**
@@ -2592,9 +2662,11 @@ export class GameEngine {
   }
 
   /**
-   * Kfir's held prop for this frame: walkie-talkie during any radio
-   * dialogue scene (manager, Giant, ...), phone while ordering Wolt,
-   * Wolt bag from the courier handover until he reaches the saleswoman.
+   * Kfir's held prop for this frame: the perfume bottle while he sprays
+   * (top priority — nothing may replace it in his hand mid-scene),
+   * walkie-talkie during any radio dialogue scene (manager, Giant, ...),
+   * phone while ordering Wolt, Wolt bag from the courier handover until
+   * he reaches the saleswoman.
    */
   private syncHeldProp(dt: number): void {
     const missionId = this.missionManager.getActiveMission()?.id;
@@ -2604,7 +2676,9 @@ export class GameEngine {
     const speaking =
       dialogueActive &&
       (currentLine?.speakerKey === 'speaker.KFIR' || isKfirSpeaker(currentLine?.speaker ?? ''));
+    const perfume = this.missionProps.getPerfumeSprayState();
     const prop = resolveHeldProp({
+      perfume: perfume !== null,
       radio: dialogueActive && this.dialogue.hasRadioLines(),
       phone: dialogueActive && missionId === 'mission-07' && objectiveId === 'm7-order-wolt',
       bag:
@@ -2612,8 +2686,9 @@ export class GameEngine {
         ((objectiveId === 'm7-meet-courier' && this.woltBridge.isBagTaken()) ||
           objectiveId === 'm7-reach-kitchen'),
       gunDrawn: this.weaponController.isDrawn(),
+      coffee: this.coffeeStation.isHoldingCup() && !this.vehicleManager.isInVehicle(),
     });
-    this.heldProps.update(dt, prop, speaking);
+    this.heldProps.update(dt, prop, speaking, perfume);
   }
 
   private capturePreTestWorldSnapshotIfNeeded(): void {
@@ -2806,7 +2881,8 @@ export class GameEngine {
     if (snap) {
       this.parkingIntroSystem.restoreStoppedIds(snap.m0StoppedSuspects);
       this.breachSystem.restoreNeutralizedIds(snap.m8NeutralizedIntruders);
-      if (this.missionManager.getActiveObjective()?.id === 'm0-police-pickup') {
+      const restoredObjId = this.missionManager.getActiveObjective()?.id;
+      if (restoredObjId === 'm0-police-pickup' || restoredObjId === 'm8-police-pickup') {
         this.policePickupSystem.start();
       }
       this.playerController.position.copy(snap.playerPosition);
@@ -2951,6 +3027,16 @@ export class GameEngine {
   }
 
   private buildMinimapSnapshot(): MinimapSnapshot {
+    // The police siren belongs to mission-00 only: if it is somehow
+    // still flagged active in any other mission, kill it outright
+    // instead of letting a faint hi-lo loop ride along.
+    if (
+      sfx.isPoliceSirenActive() &&
+      this.missionManager.getActiveMission()?.id !== 'mission-00'
+    ) {
+      sfx.stopPoliceSiren();
+    }
+
     const car = this.vehicleManager.getActiveVehicle();
     return {
       player: (car?.position ?? this.playerController.position).clone(),
@@ -2985,10 +3071,8 @@ export class GameEngine {
       this.achievements.noteMissionCompleted(completed[completed.length - 1] ?? '', completed.length);
     }
     this.achievements.noteCollections(
-      this.state.watchesCollected,
       this.state.perfumesCollected,
       this.state.perfumesTotal,
-      this.state.watchesTotal,
     );
     if (this.homeEnding.isActive() || this.missionManager.getStatus() === 'ending') {
       this.achievements.noteReachedShiran();
@@ -3001,6 +3085,7 @@ export class GameEngine {
   private startNewGame(): void {
     this.saveManager.clear();
     this.beerCollection.resetPersisted();
+    this.collectionProps.resetFridgeItems();
     this.stairFloor2Trigger.reset(true);
     try {
       sessionStorage.setItem(AUTOSTART_KEY, '1');
@@ -3042,8 +3127,9 @@ export class GameEngine {
     this.mainMenu.hide();
     this.applyShiftClock(this.missionManager.getSnapshot().missionId);
     this.phone.deliverFriendsMilestone('shift-start');
+    const continueObjId = this.missionManager.getActiveObjective()?.id;
     if (
-      this.missionManager.getActiveObjective()?.id === 'm0-police-pickup' &&
+      (continueObjId === 'm0-police-pickup' || continueObjId === 'm8-police-pickup') &&
       !this.policePickupSystem.isActive()
     ) {
       this.policePickupSystem.start();
@@ -3450,11 +3536,10 @@ export class GameEngine {
     if (!this.sessionActive || this.mainMenu.isVisible()) mood = 'menu';
     else if (this.homeEnding.isActive() || this.missionManager.getStatus() === 'ending') mood = 'ending';
     else if (this.footballMiniGame.isMatchActive() || this.steakMiniGame.isActive()) mood = 'minigame';
-    else if (
-      this.missionManager.getActiveMission()?.id === 'mission-08' ||
-      this.missionManager.getActiveMission()?.id === 'mission-09'
-    ) {
-      mood = 'tension';
+    else {
+      // Tension bed is Security Breach only; the final mission
+      // (mission-09) is a calm clock-out, not an alarm loop.
+      mood = musicMoodForMission(this.missionManager.getActiveMission()?.id);
     }
     music.setMood(mood);
     music.setDucked(

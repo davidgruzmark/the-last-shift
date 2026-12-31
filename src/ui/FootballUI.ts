@@ -1,6 +1,11 @@
 import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
-import type { FootballMiniGame, FootballSnapshot } from '../minigames/FootballMiniGame';
+import {
+  FOOTBALL_OPPONENTS,
+  type FootballMiniGame,
+  type FootballOpponentId,
+  type FootballSnapshot,
+} from '../minigames/FootballMiniGame';
 
 function formatClock(totalSeconds: number): string {
   const sec = Math.max(0, Math.ceil(totalSeconds));
@@ -22,6 +27,8 @@ export class FootballUI {
   private timerEl!: HTMLElement;
   private hintEl!: HTMLElement;
   private goalBannerEl!: HTMLElement;
+  private oppTeamEl!: HTMLElement;
+  private pickerEl!: HTMLElement;
   private resultCardEl!: HTMLElement;
   private resultTitleEl!: HTMLElement;
   private resultSubEl!: HTMLElement;
@@ -57,9 +64,16 @@ export class FootballUI {
   private applyState(state: FootballSnapshot): void {
     this.lastState = state;
     const showHud = state.visible;
-    this.scoreboardEl.classList.toggle('hidden', !showHud || state.mode !== 'match');
+    const oppDef = FOOTBALL_OPPONENTS.find((o) => o.id === state.opponentId)!;
+    this.oppTeamEl.textContent = i18n.t(oppDef.teamNameKey);
+    this.pickerEl.classList.toggle('hidden', state.phase !== 'choosing');
+    this.scoreboardEl.classList.toggle(
+      'hidden',
+      !showHud || state.mode !== 'match' || state.phase === 'choosing',
+    );
     const showHint =
       showHud &&
+      state.phase !== 'choosing' &&
       state.phase !== 'ended' &&
       state.phase !== 'goal_pause' &&
       (state.mode === 'match' || state.ballInRange);
@@ -80,14 +94,13 @@ export class FootballUI {
     const showResult = state.mode === 'match' && state.phase === 'ended';
     this.resultCardEl.classList.toggle('hidden', !showResult);
     if (showResult) {
-      this.resultTitleEl.textContent = i18n.t(
+      this.resultTitleEl.textContent =
         state.winner === 'kfir'
-          ? 'football.resultWin'
+          ? i18n.t('football.resultWin')
           : state.winner === 'draw'
-            ? 'football.resultDraw'
-            : 'football.resultLoss',
-      );
-      this.resultSubEl.textContent = `${i18n.t('football.teamKfir')} ${state.kfirScore} - ${state.opponentScore} ${i18n.t('football.teamYossi')}`;
+            ? i18n.t('football.resultDraw')
+            : i18n.t('football.resultLoss', { name: i18n.t(oppDef.teamNameKey) });
+      this.resultSubEl.textContent = `${i18n.t('football.teamKfir')} ${state.kfirScore} - ${state.opponentScore} ${i18n.t(oppDef.teamNameKey)}`;
     }
   }
 
@@ -106,7 +119,7 @@ export class FootballUI {
           <span class="football-score-num" id="football-score-kfir">0</span>
           <span class="football-score-sep">-</span>
           <span class="football-score-num" id="football-score-opp">0</span>
-          <span class="football-team football-team-opp">${i18n.t('football.teamYossi')}</span>
+          <span class="football-team football-team-opp" id="football-team-opp">${i18n.t('football.teamYossi')}</span>
         </div>
         <span class="football-timer" id="football-timer">01:00</span>
       </div>
@@ -117,11 +130,24 @@ export class FootballUI {
         <span class="ctx-chip emphasis"><kbd class="kbd-cap">E</kbd><span>${i18n.t('hud.controls.kick')}</span></span>
       </div>
 
+      <div class="hud-panel football-result-card football-picker-card hidden" id="football-picker-card">
+        <div class="football-result-title">${i18n.t('football.chooseOpponent')}</div>
+        <div class="football-result-sub">${i18n.t('football.chooseOpponentHint')}</div>
+        <div class="football-picker-actions">
+          ${FOOTBALL_OPPONENTS.map(
+            (opp, i) =>
+              `<button type="button" class="hud-btn football-picker-btn" data-opponent="${opp.id}"><kbd class="kbd-cap">${i + 1}</kbd> ${i18n.t(opp.teamNameKey)}</button>`,
+          ).join('')}
+        </div>
+        <button type="button" class="hud-btn" id="btn-football-picker-cancel">${i18n.t('football.leave')}</button>
+      </div>
+
       <div class="hud-panel football-result-card hidden" id="football-result-card">
         <div class="football-result-title" id="football-result-title"></div>
         <div class="football-result-sub" id="football-result-sub"></div>
         <div class="football-result-actions">
           <button type="button" class="hud-btn active" id="btn-football-rematch">${i18n.t('football.rematch')}</button>
+          <button type="button" class="hud-btn" id="btn-football-change-opponent">${i18n.t('football.changeOpponent')}</button>
           <button type="button" class="hud-btn" id="btn-football-leave">${i18n.t('football.leave')}</button>
         </div>
       </div>
@@ -133,6 +159,8 @@ export class FootballUI {
     this.timerEl = this.container.querySelector('#football-timer')!;
     this.hintEl = this.container.querySelector('#football-controls-pill')!;
     this.goalBannerEl = this.container.querySelector('#football-goal-banner')!;
+    this.oppTeamEl = this.container.querySelector('#football-team-opp')!;
+    this.pickerEl = this.container.querySelector('#football-picker-card')!;
     this.resultCardEl = this.container.querySelector('#football-result-card')!;
     this.resultTitleEl = this.container.querySelector('#football-result-title')!;
     this.resultSubEl = this.container.querySelector('#football-result-sub')!;
@@ -143,6 +171,21 @@ export class FootballUI {
     });
     this.container.querySelector('#btn-football-leave')!.addEventListener('click', () => {
       this.football.leaveMatch();
+    });
+    this.container
+      .querySelector('#btn-football-change-opponent')!
+      .addEventListener('click', () => {
+        this.football.openOpponentChoice();
+      });
+    this.container
+      .querySelector('#btn-football-picker-cancel')!
+      .addEventListener('click', () => {
+        this.football.cancelOpponentChoice();
+      });
+    this.container.querySelectorAll<HTMLButtonElement>('.football-picker-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.football.startMatch(btn.dataset.opponent as FootballOpponentId);
+      });
     });
   }
 }

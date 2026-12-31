@@ -116,7 +116,7 @@ describe('HUD, Onboarding, Contextual Inputs, Storytelling & Game Juice', () => 
     i18n.setLanguage('en');
   });
 
-  it('removes unused prototype pickups while preserving keycard-spare, legacy restore safety, and the TAG-only watch', () => {
+  it('removes unused prototype pickups while preserving keycard-spare, legacy restore safety, and no obtainable watch', () => {
     const defIds = COLLECTIBLE_DEFS.map((d) => d.id);
     expect(defIds).toContain('keycard-spare');
     expect(defIds).not.toContain('flashlight-led');
@@ -154,7 +154,7 @@ describe('HUD, Onboarding, Contextual Inputs, Storytelling & Game Juice', () => 
     expect(collectibles.hasCollected('beer-goldstar')).toBe(true);
     expect(collectibles.getCollectedIds()).toEqual(['keycard-spare', 'beer-goldstar']);
 
-    expect(WATCH_CATALOG).toHaveLength(2);
+    expect(WATCH_CATALOG).toHaveLength(1); // hidden Rolex data only
     for (const watch of WATCH_CATALOG) {
       expect(watch.accentColor.toLowerCase()).not.toBe('#c084fc');
     }
@@ -177,7 +177,7 @@ describe('HUD, Onboarding, Contextual Inputs, Storytelling & Game Juice', () => 
       if (obj.name) meshNames.push(obj.name);
     });
     expect(meshNames).not.toContain('CollectionProp_watch-gshock');
-    expect(meshNames).toContain('CollectionProp_watch-tag-carrera');
+    expect(meshNames).not.toContain('CollectionProp_watch-tag-carrera');
     expect(meshNames).not.toContain('CollectionProp_watch-omega-seamaster');
     expect(meshNames).not.toContain('CollectionProp_watch-rolex-daytona');
     expect(meshNames).not.toContain('CollectionProp_perfume-jpg-le-male');
@@ -204,7 +204,7 @@ describe('HUD, Onboarding, Contextual Inputs, Storytelling & Game Juice', () => 
 
     expect(getContextualControlHints({ mode: 'driving' }).map((c) => c.key)).toContain('E');
     expect(getContextualControlHints({ mode: 'football' }).map((c) => c.key)).toEqual(['WASD', 'Shift', 'E']);
-    expect(getContextualControlHints({ mode: 'computer' }).map((c) => c.key)).toEqual(['1-4', 'Esc']);
+    expect(getContextualControlHints({ mode: 'computer' }).map((c) => c.key)).toEqual(['1-6', 'Esc']);
     expect(getContextualControlHints({ mode: 'dialogue' })).toEqual([]);
     expect(getContextualControlHints({ mode: 'steak' })).toEqual([]);
     expect(getContextualControlHints({ mode: 'mission_complete' })).toEqual([]);

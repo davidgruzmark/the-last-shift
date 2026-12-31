@@ -238,7 +238,9 @@ export class InputManager {
       (event.code === 'Digit1' ||
         event.code === 'Digit2' ||
         event.code === 'Digit3' ||
-        event.code === 'Digit4') &&
+        event.code === 'Digit4' ||
+        event.code === 'Digit5' ||
+        event.code === 'Digit6') &&
       isFreshPress
     ) {
       const idx = Number(event.code.replace('Digit', '')) - 1;

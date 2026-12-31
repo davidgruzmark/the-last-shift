@@ -21,6 +21,28 @@ const DOOR_MAX_ANGLE = -Math.PI * 0.62; // swings outward to the left (-X, +Z), 
 const DOOR_ANIM_SPEED = 2.2;
 const SHELF_MID_Y = 1.04;
 
+export interface FridgeStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/** Items the reusable fridge interaction can hold. */
+export type FridgeItemId = 'stella' | 'lunch';
+/** Stella lifecycle: carried by Kfir -> chilling in fridge -> taken home. */
+export type StellaFridgeState = 'carried' | 'in-fridge' | 'taken';
+
+export const STELLA_FRIDGE_STORAGE_KEY = 'kfir_last_shift_stella_in_fridge';
+export const FRIDGE_LUNCH_INTERACTABLE_ID = 'fridge-staff-lunch';
+
+function defaultFridgeStorage(): FridgeStorage | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
+    if (typeof localStorage !== 'undefined') return localStorage;
+  } catch { /* storage unavailable */ }
+  return null;
+}
+
 export interface SecretBeerFridgeOptions {
   position?: THREE.Vector3;
   floor?: FloorId;
@@ -28,6 +50,10 @@ export interface SecretBeerFridgeOptions {
   collectibles: CollectibleManager;
   beers: BeerCollection;
   eventBus: EventBus<GameEvents>;
+  /** Injectable storage for the Stella-in-fridge flag (tests). */
+  storage?: FridgeStorage | null;
+  /** Start with Stella already chilling (tests / restored saves). */
+  stellaInFridge?: boolean;
 }
 
 /**
@@ -38,6 +64,7 @@ export class SecretBeerFridge {
   readonly group = new THREE.Group();
   readonly doorInteractable: Interactable;
   readonly beerInteractable: Interactable;
+  readonly lunchInteractable: Interactable;
 
   private readonly anchorPos: THREE.Vector3;
   private readonly floor: FloorId;
@@ -50,12 +77,21 @@ export class SecretBeerFridge {
   private readonly beerHighlightRing: THREE.Mesh;
   private readonly beerSparkles: THREE.Object3D[];
 
+  private readonly storage: FridgeStorage | null;
+  private readonly lunchGroup = new THREE.Group();
+  private lunchInFridge = true;
+  private stellaInFridge: boolean;
   private targetOpen = false;
   private openProgress = 0;
   private pickupAnimTimer = -1;
   private bobTime = 0;
 
   constructor(options: SecretBeerFridgeOptions) {
+    this.storage = options.storage !== undefined ? options.storage : defaultFridgeStorage();
+    this.stellaInFridge =
+      options.stellaInFridge ??
+      (this.storage?.getItem(STELLA_FRIDGE_STORAGE_KEY) === '1' &&
+        !options.collectibles.hasCollected(SECRET_BEER_ID));
     this.anchorPos = (options.position ?? WORLD_ANCHORS.floor3.secretFridge.position).clone();
     this.floor = options.floor ?? WORLD_ANCHORS.floor3.secretFridge.floor;
     this.group.name = 'Floor3SecretBeerFridge';
@@ -231,13 +267,16 @@ export class SecretBeerFridge {
       new THREE.BoxGeometry(0.24, 0.11, 0.18),
       new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 }),
     );
-    lunchContainer.position.set(0.2, 1.48 + 0.055, -0.06);
+    lunchContainer.position.set(0, 0.055, 0);
     const lunchLid = new THREE.Mesh(
       new THREE.BoxGeometry(0.25, 0.025, 0.19),
       new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.45 }),
     );
-    lunchLid.position.set(0.2, 1.48 + 0.12, -0.06);
-    this.group.add(milkCarton, cartonBand, lunchContainer, lunchLid);
+    lunchLid.position.set(0, 0.12, 0);
+    this.lunchGroup.name = 'FridgeStaffLunch';
+    this.lunchGroup.position.set(0.2, 1.48, -0.06);
+    this.lunchGroup.add(lunchContainer, lunchLid);
+    this.group.add(milkCarton, cartonBand, this.lunchGroup);
 
     // Cool bluish interior light fixture & dynamic PointLight (0 intensity when closed)
     const lightStrip = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.03, 0.09), this.lightLensMat);
@@ -407,21 +446,32 @@ export class SecretBeerFridge {
       radius: 2.65,
       colliderIds: [FRIDGE_COLLIDER_ID],
       getWorldPosition: () => beerInteractionPos,
-      getPriority: () => 1.25, // takes precedence over closing door when fridge is open and beer is uncollected
+      getPriority: () => 1.25, // takes precedence over closing door / lunch when fridge is open
       canInteract: () =>
         !options.collectibles.hasCollected(SECRET_BEER_ID) &&
         this.pickupAnimTimer < 0 &&
         this.isOpenForPickup(),
       getPromptText: () =>
-        i18n.t('prompt.collectItem', { name: i18n.t(`item.${SECRET_BEER_ID}`).toUpperCase() }),
+        this.stellaInFridge
+          ? i18n.t('prompt.fridgeTakeStella')
+          : i18n.t('prompt.fridgePutStella'),
       setHighlighted: (active: boolean) => {
         this.beerHighlightRing.visible =
           active && !options.collectibles.hasCollected(SECRET_BEER_ID) && this.isOpenForPickup();
       },
       onInteract: () => {
         if (options.collectibles.hasCollected(SECRET_BEER_ID) || !this.isOpenForPickup()) return;
+        if (!this.stellaInFridge) {
+          // Kfir bought the Stella on his way to work; it chills here
+          // for the whole shift until the final-mission pickup.
+          this.putItem('stella');
+          options.eventBus.emit('mission:scriptEvent', { eventId: 'fridge_stella_placed' });
+          return;
+        }
         this.pickupAnimTimer = 0;
         this.beerHighlightRing.visible = false;
+        this.stellaInFridge = false;
+        this.persistStella();
         const unlocked = options.beers.unlockBeer(SECRET_BEER_ID);
         if (unlocked) {
           options.eventBus.emit('mission:notification', {
@@ -433,8 +483,86 @@ export class SecretBeerFridge {
       },
     };
 
+    // Reusable second item: the staff lunch box can be taken out and
+    // put back any number of times (same put/take plumbing as Stella).
+    const lunchInteractionPos = new THREE.Vector3(
+      this.anchorPos.x + 0.2,
+      this.anchorPos.y,
+      this.anchorPos.z + 0.08,
+    );
+    this.lunchInteractable = {
+      id: FRIDGE_LUNCH_INTERACTABLE_ID,
+      type: 'interact',
+      floor: this.floor,
+      radius: 2.65,
+      colliderIds: [FRIDGE_COLLIDER_ID],
+      getWorldPosition: () => lunchInteractionPos,
+      getPriority: () => 0.9,
+      canInteract: () => this.isOpenForPickup(),
+      getPromptText: () =>
+        this.lunchInFridge ? i18n.t('prompt.fridgeTakeLunch') : i18n.t('prompt.fridgePutLunch'),
+      onInteract: () => {
+        if (!this.isOpenForPickup()) return;
+        if (this.lunchInFridge) this.takeItem('lunch');
+        else this.putItem('lunch');
+      },
+    };
+
     // Sync initial visual state against persisted collections
     this.updateAnimation(0, options.collectibles.hasCollected(SECRET_BEER_ID));
+  }
+
+  /** Reusable fridge storage: is `item` currently inside? */
+  hasItem(item: FridgeItemId): boolean {
+    return item === 'stella' ? this.stellaInFridge : this.lunchInFridge;
+  }
+
+  getStellaState(alreadyCollected: boolean): StellaFridgeState {
+    if (alreadyCollected) return 'taken';
+    return this.stellaInFridge ? 'in-fridge' : 'carried';
+  }
+
+  /** Put an item into the fridge (visual + sound + persistence). */
+  putItem(item: FridgeItemId): void {
+    if (item === 'stella') {
+      this.stellaInFridge = true;
+      this.persistStella();
+      this.beerPivot.visible = this.openProgress > 0.12;
+    } else {
+      this.lunchInFridge = true;
+      this.lunchGroup.visible = true;
+    }
+    sfx.playFridgeItem();
+  }
+
+  /** Take an item out of the fridge (Stella's collect flow is separate). */
+  takeItem(item: FridgeItemId): void {
+    if (item === 'stella') {
+      this.stellaInFridge = false;
+      this.persistStella();
+      this.beerPivot.visible = false;
+    } else {
+      this.lunchInFridge = false;
+      this.lunchGroup.visible = false;
+    }
+    sfx.playFridgeItem();
+  }
+
+  /** Fresh shift: Stella is back in Kfir's bag, lunch back on the shelf. */
+  resetItems(): void {
+    this.stellaInFridge = false;
+    this.persistStella();
+    this.lunchInFridge = true;
+    this.lunchGroup.visible = true;
+    this.beerPivot.visible = false;
+    this.pickupAnimTimer = -1;
+  }
+
+  private persistStella(): void {
+    try {
+      if (this.stellaInFridge) this.storage?.setItem(STELLA_FRIDGE_STORAGE_KEY, '1');
+      else this.storage?.removeItem(STELLA_FRIDGE_STORAGE_KEY);
+    } catch { /* storage unavailable */ }
   }
 
   isTargetOpen(): boolean {
@@ -497,7 +625,8 @@ export class SecretBeerFridge {
       return;
     }
 
-    const canShowBeer = !alreadyCollected && this.pickupAnimTimer < 0 && this.openProgress > 0.12;
+    const canShowBeer =
+      this.stellaInFridge && !alreadyCollected && this.pickupAnimTimer < 0 && this.openProgress > 0.12;
     this.beerPivot.visible = canShowBeer;
     if (canShowBeer) {
       this.bobTime += Math.max(0, dt) * 2.2;

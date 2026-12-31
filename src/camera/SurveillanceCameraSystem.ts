@@ -206,7 +206,7 @@ export class SurveillanceCameraSystem {
     renderer.shadowMap.autoUpdate = false;
 
     try {
-      // On first frame after opening, render all 4 thumbnails + active main feed immediately
+      // On first frame after opening, render all thumbnails + active main feed immediately
       if (justOpened) {
         for (let i = 0; i < this.entries.length; i++) {
           const thumbCanvas = thumbCanvases[i];
@@ -401,7 +401,7 @@ export class SurveillanceCameraSystem {
   private isOutdoorParkingFeed(feedIndex: number): boolean {
     const feed = SECURITY_CAMERA_FEEDS[feedIndex];
     if (!feed) return false;
-    return feed.id === 'cam-parking' || feed.name.toLowerCase().includes('parking');
+    return feed.id === 'CAM 02' || feed.id === 'CAM 06' || feed.name.toLowerCase().includes('parking');
   }
 
   private captureLights(lights: SurveillanceLights): {

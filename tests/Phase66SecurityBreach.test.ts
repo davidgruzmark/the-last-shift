@@ -72,8 +72,13 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
     expect(mm.getActiveMission()?.id).toBe('mission-11');
     while (dialogue.isActive()) dialogue.advance();
     mm.notifyInteract('m11-perfume-drawer');
+    mm.update(1.6, new THREE.Vector3(-5.15, 0, 4.6)); // drawer slides open first
     dialogue.advance();
     expect(dialogue.choose('le-male-le-parfum')).toBe(true);
+    while (dialogue.isActive()) dialogue.advance();
+    // Stella goes in the staff fridge before the shift proper starts
+    expect(mm.getActiveObjective()?.id).toBe('m11-put-stella-fridge');
+    mm.notifyInteract('fridge-put-stella');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');
 
@@ -195,9 +200,13 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getActiveObjective()?.id).toBe('m8-secure-loot');
 
-    // Collect stolen hardware duffel -> completes M08 cleanly
+    // Collect stolen hardware duffel -> police pickup objective
     breach.update(0.1, new THREE.Vector3(24.2, 0, 45.2));
     mm.notifyInteract('m8-stolen-duffel');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-police-pickup');
+    // Police collect both burglars -> completes M08 cleanly
+    mm.notifyInteract('m8-police-done');
     while (dialogue.isActive()) dialogue.advance();
 
     expect(mm.getStatus()).toBe('completed_screen');
@@ -270,6 +279,8 @@ describe('Phase 6.6 — M08: Security Breach & Versioned SaveManager', () => {
     s3.breach.getIntruders()[1].onInteract();
     while (s3.dialogue.isActive()) s3.dialogue.advance();
     s3.mm.notifyInteract('m8-stolen-duffel');
+    while (s3.dialogue.isActive()) s3.dialogue.advance();
+    s3.mm.notifyInteract('m8-police-done');
     while (s3.dialogue.isActive()) s3.dialogue.advance();
 
     expect('money' in s3.mm.getSnapshot()).toBe(false);

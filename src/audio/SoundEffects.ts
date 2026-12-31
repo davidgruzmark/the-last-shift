@@ -142,6 +142,7 @@ export class SoundEffects {
   private sirenHarmonicOsc: OscillatorNode | null = null;
   private sirenGain: GainNode | null = null;
   private sirenLfo: OscillatorNode | null = null;
+  private sirenNodes: AudioNode[] = [];
   private sirenActive = false;
   private sirenDistanceM = 10;
   private sirenDoppler = 1;
@@ -342,6 +343,17 @@ export class SoundEffects {
       this.sirenOsc.start();
       this.sirenHarmonicOsc.start();
       this.sirenLfo.start();
+      this.sirenNodes = [
+        this.sirenOsc,
+        this.sirenHarmonicOsc,
+        this.sirenLfo,
+        lfoGain,
+        glide,
+        harmonicLfoGain,
+        harmonicGain,
+        lowpass,
+        this.sirenGain,
+      ];
     }
     this.applySirenGain(0.4);
   }
@@ -386,7 +398,27 @@ export class SoundEffects {
   stopPoliceSiren(): void {
     this.sirenActive = false;
     if (!this.ctx || !this.sirenGain) return;
-    this.sirenGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.12);
+    // Fade, then actually stop + disconnect every siren node. The old
+    // version only faded the gain to 0.0001 and left the hi-lo
+    // oscillators running forever, so any later gain re-apply
+    // (unlock/volume/mute) could resurrect a faint rising/falling
+    // siren in a later mission. Nodes are rebuilt on next start.
+    const gain = this.sirenGain;
+    const nodes = this.sirenNodes;
+    const oscs = [this.sirenOsc, this.sirenHarmonicOsc, this.sirenLfo];
+    this.sirenGain = null;
+    this.sirenOsc = null;
+    this.sirenHarmonicOsc = null;
+    this.sirenLfo = null;
+    this.sirenNodes = [];
+    gain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.12);
+    const stopAt = this.ctx.currentTime + 0.6;
+    for (const osc of oscs) {
+      try { osc?.stop(stopAt); } catch { /* already stopped */ }
+    }
+    const disconnect = () => { for (const n of nodes) { try { n.disconnect(); } catch { /* noop */ } } };
+    if (typeof setTimeout === 'function') setTimeout(disconnect, 700);
+    else disconnect();
   }
 
   isPoliceSirenActive(): boolean {
@@ -547,10 +579,31 @@ export class SoundEffects {
     this.playNoise(0.18, 0.025, 2400, 'highpass', 0.7);
   }
 
-  /** Two short aerosol bursts for the perfume-drawer spray scene. */
+  /**
+   * One aerosol "pssh" per press of the perfume bottle. The spray scene
+   * presses twice and calls this on each press, synced to the mist puff.
+   */
   playPerfumeSpray(): void {
-    this.playNoise(0.16, 0.05, 5200, 'highpass', 0.7);
-    this.playNoise(0.16, 0.045, 5200, 'highpass', 0.7, 0.22);
+    this.playNoise(0.24, 0.085, 5200, 'highpass', 0.7);
+    this.playNoise(0.18, 0.05, 3400, 'bandpass', 0.9);
+  }
+
+  /** Espresso pour + first sip for the staff break-room black coffee. */
+  playCoffeePour(): void {
+    this.playNoise(0.7, 0.03, 900, 'bandpass', 0.8);
+    this.playTone(320, 210, 0.5, 'sine', 0.03, 0.05);
+  }
+
+  playCoffeeSip(): void {
+    this.playNoise(0.22, 0.035, 1400, 'bandpass', 1.2);
+    this.playTone(520, 760, 0.16, 'sine', 0.035, 0.24);
+  }
+
+  /** Fridge door seal + bottle clink when an item goes in / comes out. */
+  playFridgeItem(): void {
+    this.playTone(1180, 840, 0.09, 'sine', 0.06);
+    this.playTone(1560, 1180, 0.07, 'triangle', 0.045, 0.07);
+    this.playNoise(0.12, 0.025, 500, 'lowpass', 0.7);
   }
 
   playWaterWash(): void {

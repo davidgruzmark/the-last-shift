@@ -7,7 +7,6 @@ export const FULL_TANK_DISTANCE_M = 250;
 export type AchievementId =
   | 'first_day'
   | 'security_pro'
-  | 'watch_collector'
   | 'perfume_king'
   | 'hat_trick'
   | 'steak_master'
@@ -24,7 +23,6 @@ export interface AchievementDef {
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'first_day', titleKey: 'achievement.firstDay.title', descKey: 'achievement.firstDay.desc' },
   { id: 'security_pro', titleKey: 'achievement.securityPro.title', descKey: 'achievement.securityPro.desc' },
-  { id: 'watch_collector', titleKey: 'achievement.watchCollector.title', descKey: 'achievement.watchCollector.desc' },
   { id: 'perfume_king', titleKey: 'achievement.perfumeKing.title', descKey: 'achievement.perfumeKing.desc' },
   { id: 'hat_trick', titleKey: 'achievement.hatTrick.title', descKey: 'achievement.hatTrick.desc' },
   { id: 'steak_master', titleKey: 'achievement.steakMaster.title', descKey: 'achievement.steakMaster.desc' },
@@ -85,15 +83,11 @@ export class AchievementManager {
     }
   }
 
-  noteCollections(
-    watches: number,
-    perfumes: number,
-    perfumeTotal: number,
-    watchTotal = 0,
-  ): void {
-    // Collect-all is tied to the obtainable totals, so removing/hiding
-    // collectibles (Part C) can never make these achievements impossible.
-    if (watchTotal > 0 && watches >= watchTotal) this.unlock('watch_collector');
+  noteCollections(perfumes: number, perfumeTotal: number): void {
+    // Collect-all is tied to the obtainable total, so removing/hiding
+    // collectibles can never make this achievement impossible. (The watch
+    // collector achievement was retired with the last obtainable watch;
+    // old saves listing it are filtered out on restore.)
     if (perfumeTotal > 0 && perfumes >= perfumeTotal) this.unlock('perfume_king');
   }
 

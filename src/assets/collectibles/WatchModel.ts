@@ -21,7 +21,7 @@ const RARITY_PALETTES: Record<
     accentGlow: number;
   }
 > = {
-  // Epic — TAG Heuer Carrera Chronograph (Polished steel lugs, black tachymeter bezel, 3 sub-dials, racing strap)
+  // Epic — epic racing chronograph (Polished steel lugs, black tachymeter bezel, 3 sub-dials, racing strap)
   Epic: {
     caseColor: 0xdbe2ea,
     bezelColor: 0x111827,
@@ -107,7 +107,7 @@ function addWatchStrapLoop(
       pin.position.y = segLen * 0.42;
       linkGroup.add(outer, centerLink, pin);
     } else {
-      // Perforated dark racing strap for TAG Heuer Carrera
+      // Perforated dark racing strap for epic racing chronograph
       const bandCore = new THREE.Mesh(new THREE.BoxGeometry(0.162, segLen, 0.026), strapMat);
       const perf = new THREE.Mesh(
         new THREE.BoxGeometry(0.12, segLen * 0.35, 0.031),
@@ -150,7 +150,7 @@ function addWatchStrapLoop(
 
 /**
  * Creates the detailed low-poly 3D wristwatches that remain in the game:
- * - Epic: TAG Heuer Carrera Chronograph (racing bezel, 3 sub-dials, dual pushers)
+ * - Epic: epic racing chronograph (racing bezel, 3 sub-dials, dual pushers)
  * - Legendary: 18k Yellow Gold Rolex Cosmograph Daytona Ref. 126508 (hidden for now)
  */
 export function createWatchModel(rarity: WatchVisualRarity): WatchModelRig {
@@ -230,7 +230,7 @@ export function createWatchModel(rarity: WatchVisualRarity): WatchModelRig {
 
     watchRoot.add(oysterCase, tachBezel, gTop, gBot);
   } else if (rarity === 'Epic') {
-    // TAG Heuer Carrera Chronograph: steel case + black tachymeter racing bezel
+    // epic racing chronograph: steel case + black tachymeter racing bezel
     const carreraCase = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.07, 14), caseMat);
     carreraCase.name = 'WatchCase';
     carreraCase.rotation.x = Math.PI / 2;

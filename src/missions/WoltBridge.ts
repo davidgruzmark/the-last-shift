@@ -50,49 +50,35 @@ function kfir(text: string, textKey: string, channel?: 'radio'): DialogueLine {
   return { speaker: 'KFIR', speakerKey: 'speaker.KFIR', text, textKey, channel };
 }
 
-/** Kfir keys his walkie-talkie and asks the Giant if he wants Wolt too. */
+/** Kfir radios the Giant: shawarma from HaNekhed shel Avraham, yes or no. */
 export function buildGiantRadioLines(): DialogueLine[] {
+  const giant = (text: string, textKey: string): DialogueLine => ({
+    speaker: 'THE GIANT',
+    speakerKey: 'speaker.THE GIANT',
+    text,
+    textKey,
+    channel: 'radio',
+  });
   return [
     kfir(
-      'Giant, copy? Omer and I are ordering Wolt. You want in, or is the stairwell feeding you silence again?',
+      'Giant, copy? Ordering shawarma from HaNekhed shel Avraham. You in?',
       'm7.radioGiant.1',
       'radio',
     ),
-    {
-      speaker: 'THE GIANT',
-      speakerKey: 'speaker.THE GIANT',
-      text: '...Copy. Quiet here. Too quiet. My stomach is echoing off the concrete.',
-      textKey: 'm7.radioGiant.2',
-      channel: 'radio',
-    },
-    kfir('So that is a yes?', 'm7.radioGiant.3', 'radio'),
-    {
-      speaker: 'THE GIANT',
-      speakerKey: 'speaker.THE GIANT',
-      text: 'Yes. Double shawarma, extra garlic, no pickles. And tell Omer: if he touches my fries, I will come down those stairs personally.',
-      textKey: 'm7.radioGiant.4',
-      channel: 'radio',
-    },
-    kfir(
-      'Copy that. Double shawarma, extra garlic, no pickles, fries under armed guard.',
-      'm7.radioGiant.5',
-      'radio',
+    giant(
+      'Double shawarma, extra garlic, no pickles. Touch my fries and I come down there.',
+      'm7.radioGiant.2',
     ),
-    {
-      speaker: 'THE GIANT',
-      speakerKey: 'speaker.THE GIANT',
-      text: 'Good. Giant out. ...And Kfir — thanks for asking.',
-      textKey: 'm7.radioGiant.6',
-      channel: 'radio',
-    },
+    kfir('Copy. Fries under armed guard.', 'm7.radioGiant.3', 'radio'),
+    giant('If this keeps up, I am moving to Australia.', 'm7.radioGiant.4'),
   ];
 }
 
-/** Phone ordering scene: cart summary, one player choice, app confirmation. */
+/** Phone ordering scene: one summary line, one choice, app confirmation. */
 export function buildWoltOrderLines(): DialogueLine[] {
   return [
     kfir(
-      'Right, Wolt app open. Omer: shawarma, spicy. Giant: double shawarma, extra garlic, no pickles. Me: shawarma with everything.',
+      'Ordering from HaNekhed shel Avraham: Omer spicy, Giant double with extra garlic, no pickles, me with everything.',
       'm7.order.1',
     ),
     {
@@ -104,7 +90,7 @@ export function buildWoltOrderLines(): DialogueLine[] {
           textKey: 'm7.order.choice.fries',
           responseLines: [
             kfir(
-              'Extra fries added. The Giant\u2019s fries are now legally a protected species.',
+              'Extra fries added. The Giant\u2019s are a protected species now.',
               'm7.order.resp.fries',
             ),
           ],
@@ -114,10 +100,7 @@ export function buildWoltOrderLines(): DialogueLine[] {
           text: 'Add three garlic sauces',
           textKey: 'm7.order.choice.sauce',
           responseLines: [
-            kfir(
-              'Three garlic sauces. If this shift ends with a kiss, we are all doomed.',
-              'm7.order.resp.sauce',
-            ),
+            kfir('Three garlic sauces. We are all doomed.', 'm7.order.resp.sauce'),
           ],
         },
         {
@@ -125,10 +108,7 @@ export function buildWoltOrderLines(): DialogueLine[] {
           text: 'Keep it simple',
           textKey: 'm7.order.choice.simple',
           responseLines: [
-            kfir(
-              'Keep it simple. Three shawarmas, zero regrets. Probably.',
-              'm7.order.resp.simple',
-            ),
+            kfir('Simple. Three shawarmas, zero regrets.', 'm7.order.resp.simple'),
           ],
         },
       ],
@@ -136,18 +116,13 @@ export function buildWoltOrderLines(): DialogueLine[] {
     {
       speaker: 'WOLT APP',
       speakerKey: 'speaker.WOLT APP',
-      text: 'Order confirmed! Your courier is on the way to the main entrance.',
+      text: 'Order confirmed! Courier on the way to the main entrance.',
       textKey: 'm7.order.confirmed',
     },
-    kfir(
-      'Done. Now we wait like professionals. Hungry, armed professionals.',
-      'm7.order.done',
-    ),
   ];
 }
 
-/** Courier handover at the entrance: Omer's and the Giant's portions are
- * there — Kfir's own portion is missing. */
+/** Courier handover: Omer's and the Giant's portions are there — Kfir's is missing. */
 export function buildCourierLines(): DialogueLine[] {
   const courier = (text: string, textKey: string): DialogueLine => ({
     speaker: 'WOLT COURIER',
@@ -156,29 +131,18 @@ export function buildCourierLines(): DialogueLine[] {
     textKey,
   });
   return [
-    courier(
-      'Wolt delivery for Kfir? One bag, still warm. Take it quick, before my scooter gets a ticket.',
-      'm7.courier.1',
-    ),
+    courier('Wolt for Kfir? Still warm — take it quick.', 'm7.courier.1'),
     kfir(
-      'Finally. Omer\u2019s shawarma — check. Giant\u2019s double, extra garlic, no pickles — check. And mine...',
+      'Omer\u2019s — check. Giant\u2019s double, extra garlic, no pickles — check. Wait, where is mine?!',
       'm7.courier.2',
     ),
-    kfir(
-      'Wait. Where is mine?! There is a receipt with my name on it and absolutely no shawarma under it!',
+    courier(
+      'They must have left one on the counter. Riding back takes forty minutes.',
       'm7.courier.3',
     ),
-    courier(
-      'Oh no. The restaurant must have left one portion on the counter. I can ride back, but it will take forty minutes.',
+    kfir(
+      'Forty minutes? No. Omer and the Giant eat — I improvise at the restaurant.',
       'm7.courier.4',
-    ),
-    kfir(
-      'Forty minutes? I will starve into a floor model. Fine — Omer and the Giant eat, and I improvise.',
-      'm7.courier.5',
-    ),
-    kfir(
-      'Restaurant counter, here I come. No way I am finishing this shift hungry.',
-      'm7.courier.6',
     ),
   ];
 }

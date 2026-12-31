@@ -74,6 +74,8 @@ function completeMission08(s: ReturnType<typeof buildScenario>): void {
   while (s.dialogue.isActive()) s.dialogue.advance();
   s.mm.notifyInteract('m8-stolen-duffel');
   while (s.dialogue.isActive()) s.dialogue.advance();
+  s.mm.notifyInteract('m8-police-done');
+  while (s.dialogue.isActive()) s.dialogue.advance();
   s.mm.continueAfterCompletion();
 }
 
@@ -314,7 +316,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     s.mm.startCampaign(0);
     while (s.dialogue.isActive()) s.dialogue.advance();
 
-    // Complete M03 -> Danny reflects on watch near Swedish meatballs
+    // Complete M03 -> Danny reflects on the watch by the restaurant counter
     s.mm.update(0.016, WORLD_ANCHORS.showroomF2.livingRoom.position.clone(), {
       committedFloor: 2,
       onTransition: false,
@@ -329,7 +331,7 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     while (s.dialogue.isActive()) s.dialogue.advance();
     s.mm.continueAfterCompletion();
 
-    // During M08 Danny locks register; after M08 resolves, he reflects on M03 watch near meatballs
+    // During M08 Danny locks register; after M08 resolves, he reflects on the M03 watch
     s.danny.onInteract();
     expect(s.dialogue.getCurrentLine()?.text).toContain('locked the Showroom register');
     s.dialogue.close();
@@ -337,25 +339,26 @@ describe('Phase 6.2.1 World Reactivity, NPC Consistency, Investigations, Door Se
     completeMission08(s);
 
     s.danny.onInteract();
-    expect(s.dialogue.getCurrentLine()?.text).toContain('Swedish meatballs');
+    expect(s.dialogue.getCurrentLine()?.text).toContain('restaurant counter');
+    expect(s.dialogue.getCurrentLine()?.text).not.toContain('meatball');
     s.dialogue.close();
 
-    // Verify archived M04 Yossi reactivity (acting up -> shut down, EN & HE)
+    // Verify archived M04 Yossi reactivity (Barça chat, EN & HE)
     const s4 = buildScenario([ARCHIVED_M04_MISSION]);
     s4.mm.startCampaign();
     s4.yossi.onInteract();
-    expect(s4.dialogue.getCurrentLine()?.text).toContain('acting up');
+    expect(s4.dialogue.getCurrentLine()?.text).toContain('Barça');
     s4.dialogue.close();
 
     completeMission04(s4);
 
     s4.yossi.onInteract();
-    expect(s4.dialogue.getCurrentLine()?.text).toContain('shut down');
+    expect(s4.dialogue.getCurrentLine()?.text).toContain('Camp Nou');
     s4.dialogue.close();
 
     i18n.setLanguage('he');
     s4.yossi.onInteract();
-    expect(s4.dialogue.getCurrentLine()?.text).toContain('כבויה');
+    expect(s4.dialogue.getCurrentLine()?.text).toContain('קאמפ נואו');
     s4.dialogue.close();
   });
 

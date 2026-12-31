@@ -61,6 +61,8 @@ describe('Phase 6.2 Shiran Milestone Messages & Incoming Call Separation', () =>
     dialogue.close();
     manager.notifyInteract('m8-stolen-duffel');
     dialogue.close();
+    manager.notifyInteract('m8-police-done');
+    dialogue.close();
     expect(phone.hasMilestoneSent('m8-complete')).toBe(true);
     expect(phone.hasMilestoneSent('m7-complete')).toBe(false);
     expect(phone.hasMilestoneSent('m9-trigger')).toBe(false);

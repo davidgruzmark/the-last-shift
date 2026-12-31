@@ -6,6 +6,12 @@ import { i18n } from '../i18n/LocalizationManager';
 import type { Interactable } from '../interaction/Interactable';
 import type { DoorInteraction } from '../interaction/DoorInteraction';
 import type { CollisionManager, FloorId } from '../world/CollisionManager';
+import {
+  ESCALATOR_LANES,
+  escalatorSurfaceY,
+  getStoreNavGraph,
+  type NavEdgeKind,
+} from '../world/NavGraph';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
 import {
   computeDialogueClearancePush,
@@ -35,6 +41,25 @@ export interface NpcDefinition {
    * behind the counter collider) and the objective marker points here. */
   interactionPoint?: THREE.Vector3;
   extraColliderIds?: readonly string[];
+  /** Free-roam the store via the nav graph (escalators included),
+   * with chance-meeting chats. Patrol points remain as fallback data. */
+  freeRoam?: boolean;
+}
+
+export interface NpcRoamState {
+  freeRoam: boolean;
+  goalNodeId: string | null;
+  goalZone: string | null;
+  routeStepKind: NavEdgeKind | null;
+  ridingEscalator: boolean;
+  chattingWith: string | null;
+  chatTimeLeft: number;
+  chatCooldowns: Record<string, number>;
+}
+
+interface RoamStep {
+  position: THREE.Vector3;
+  kind: NavEdgeKind;
 }
 
 export type DialogueLinesOrResolver = DialogueLine[] | (() => DialogueLine[]);
@@ -113,6 +138,23 @@ export class NPCInteraction implements Interactable {
   private walkRouteIdx = 0;
   private onPathArrive: (() => void) | null = null;
   private navDoors: readonly DoorInteraction[] = [];
+  private readonly freeRoam: boolean;
+  private roamGoalNodeId: string | null = null;
+  private roamGoalZone: string | null = null;
+  private roamRoute: RoamStep[] = [];
+  private roamIdx = 0;
+  private roamPause = 0;
+  private roamSpeedCur = 0;
+  private roamDepartDelay = 0;
+  private roamRepaths = 0;
+  private roamAnchor: THREE.Vector3 | null = null;
+  private roamAnchorTimer = 0;
+  private lastRoamGoalId: string | null = null;
+  private lastRoamZone: string | null = null;
+  private chatPartner: NPCInteraction | null = null;
+  private chatTimer = 0;
+  private readonly chatCooldowns = new Map<string, number>();
+  private readonly chatCounts = new Map<string, number>();
   private stallTimer = 0;
   private patrolStallTimer = 0;
   private startleTimer = 0;
@@ -138,6 +180,7 @@ export class NPCInteraction implements Interactable {
         : null;
     this.patrolSpeed = def.patrolSpeed ?? 1.5;
     this.pinned = def.pinned ?? false;
+    this.freeRoam = def.freeRoam ?? false;
     this.interactionPoint = def.interactionPoint?.clone() ?? null;
 
     const visualConfig: NpcVisualConfig = {
@@ -188,6 +231,8 @@ export class NPCInteraction implements Interactable {
     const wasEnabled = this.patrolEnabled;
     this.patrolEnabled = enabled;
     if (!enabled && wasEnabled) {
+      this.cancelChat();
+      this.clearRoamRoute();
       this.clearPath();
       this.patrolPause = 0;
       this.patrolStallTimer = 0;
@@ -205,6 +250,8 @@ export class NPCInteraction implements Interactable {
   }
 
   setPath(points: readonly THREE.Vector3[], onArrive?: () => void, speed = 2.15): void {
+    this.cancelChat();
+    this.clearRoamRoute();
     this.seated = false;
     this.activePath = points.map((p) => p.clone());
     this.pathIdx = 0;
@@ -401,6 +448,17 @@ export class NPCInteraction implements Interactable {
     // Mid-staircase positions are legitimately "unwalkable" by the flat
     // floor test; never snap someone off the ramp.
     if (this.isOnStaircase(this.worldPos)) return false;
+    // Escalator riders are legitimately on a slope; snapping them to a
+    // flat walkable spot fights the ride and oscillates at the comb.
+    if (this.isRidingEscalator()) return false;
+    const onEscalatorLane =
+      (Math.abs(this.worldPos.x - ESCALATOR_LANES.up.x) < 0.75 ||
+        Math.abs(this.worldPos.x - ESCALATOR_LANES.down.x) < 0.75) &&
+      this.worldPos.z > 0.9 &&
+      this.worldPos.z < 13.1 &&
+      this.worldPos.y > 0.05 &&
+      this.worldPos.y < 5.75;
+    if (onEscalatorLane) return false;
     const nearestFloorY = [0, 5.8, 11.4].reduce((best, y) =>
       Math.abs(y - this.worldPos.y) < Math.abs(best - this.worldPos.y) ? y : best,
     );
@@ -455,6 +513,7 @@ export class NPCInteraction implements Interactable {
   }
 
   onInteract(): void {
+    this.cancelChat();
     this.patrolPause = randomNaturalPause();
     this.clearPath();
     const resolvedMission =
@@ -568,23 +627,29 @@ export class NPCInteraction implements Interactable {
     // Never stay embedded in geometry (vanity, counter, wall): snap out
     // to the nearest walkable spot before doing anything else.
     this.recoverToWalkableSpot();
-    if (otherNpcs) {
+    if (otherNpcs && !this.isRidingEscalator()) {
       for (const other of otherNpcs) {
         if (
           other === this ||
           other.floor !== this.floor ||
-          Math.abs(other.worldPos.y - this.worldPos.y) >= 2
+          Math.abs(other.worldPos.y - this.worldPos.y) >= 2 ||
+          other.isRidingEscalator()
         ) continue;
         const dx = this.worldPos.x - other.worldPos.x;
         const dz = this.worldPos.z - other.worldPos.z;
         const dist = Math.hypot(dx, dz);
         const minDist = 0.82;
-        if (dist > 1e-4 && dist < minDist) {
-          const push = minDist - dist;
-          this.worldPos.x += (dx / dist) * push;
-          this.worldPos.z += (dz / dist) * push;
-        } else if (dist <= 1e-4) {
-          this.worldPos.z += minDist;
+        if (dist < minDist) {
+          const cap = Math.min(0.05, dt * 1.4);
+          const push = Math.min(minDist - dist, cap);
+          const nx = dist > 1e-4 ? dx / dist : 0;
+          const nz = dist > 1e-4 ? dz / dist : 1;
+          const candidate = this.worldPos.clone();
+          candidate.x += nx * push;
+          candidate.z += nz * push;
+          if (this.isWalkableSpot(candidate) || !this.isWalkableSpot(this.worldPos)) {
+            this.worldPos.copy(candidate);
+          }
         }
       }
       this.syncCollider();
@@ -691,6 +756,23 @@ export class NPCInteraction implements Interactable {
       return;
     }
 
+    if (this.freeRoam && this.patrolEnabled && !this.dialogue.isActive()) {
+      this.tickChatCooldowns(dt);
+      if (this.chatPartner) {
+        this.updateChat(dt);
+        return;
+      }
+      if (!playerNearby) {
+        this.maybeStartChanceChat(dt, otherNpcs);
+        if (this.chatPartner) {
+          this.updateChat(dt);
+          return;
+        }
+        this.updateRoam(dt, playerPos, otherNpcs);
+        return;
+      }
+    }
+
     if (this.patrolEnabled && this.patrolPoints && !this.dialogue.isActive() && !playerNearby) {
       if (this.patrolPause > 0) {
         this.patrolPause = Math.max(0, this.patrolPause - dt);
@@ -745,38 +827,20 @@ export class NPCInteraction implements Interactable {
       } else {
         let dirX = dx / dist;
         let dirZ = dz / dist;
+        let speedFactor = 1;
         if (otherNpcs) {
-          for (const other of otherNpcs) {
-            if (
-              other === this ||
-              other.floor !== this.floor ||
-              Math.abs(other.worldPos.y - this.worldPos.y) >= 2.0
-            ) {
-              continue;
-            }
-            const oPos = other.getWorldPosition();
-            const oDx = this.worldPos.x - oPos.x;
-            const oDz = this.worldPos.z - oPos.z;
-            const oDist = Math.hypot(oDx, oDz);
-            if (oDist > 1e-4 && oDist < 1.55) {
-              const push = ((1.55 - oDist) / 1.55) * 1.8;
-              dirX += (oDx / oDist) * push;
-              dirZ += (oDz / oDist) * push;
-            }
-          }
-          const dLen = Math.hypot(dirX, dirZ);
-          if (dLen > 1e-4) {
-            dirX /= dLen;
-            dirZ /= dLen;
-          }
+          const separation = this.computeNpcSeparation(dirX, dirZ, otherNpcs, playerPos);
+          dirX = separation.dirX;
+          dirZ = separation.dirZ;
+          speedFactor = separation.speedFactor;
         }
         const next = this.worldPos
           .clone()
           .add(
             new THREE.Vector3(
-              dirX * this.patrolSpeed * dt,
-              (dy / dist) * this.patrolSpeed * dt,
-              dirZ * this.patrolSpeed * dt,
+              dirX * this.patrolSpeed * speedFactor * dt,
+              (dy / dist) * this.patrolSpeed * speedFactor * dt,
+              dirZ * this.patrolSpeed * speedFactor * dt,
             ),
           );
         if (!this.applyWalkStep(next)) {
@@ -823,6 +887,485 @@ export class NPCInteraction implements Interactable {
     this.meshGroup.position.copy(this.worldPos);
     this.applyArticulatedPose('idle', dt, 0);
   }
+
+  // ---- Free roam + chance-meeting chat (friends) ----
+
+  getRoamState(): NpcRoamState {
+    const step = this.roamRoute[this.roamIdx];
+    return {
+      freeRoam: this.freeRoam,
+      goalNodeId: this.roamGoalNodeId,
+      goalZone: this.roamGoalZone,
+      routeStepKind: step?.kind ?? null,
+      ridingEscalator: this.isRidingEscalator(),
+      chattingWith: this.chatPartner?.id ?? null,
+      chatTimeLeft: Math.max(0, this.chatTimer),
+      chatCooldowns: Object.fromEntries(this.chatCooldowns),
+    };
+  }
+
+  private isRidingEscalator(): boolean {
+    const step = this.roamRoute[this.roamIdx];
+    return step?.kind === 'escalator';
+  }
+
+  private clearRoamRoute(): void {
+    this.roamGoalNodeId = null;
+    this.roamGoalZone = null;
+    this.roamRoute = [];
+    this.roamIdx = 0;
+    this.roamSpeedCur = 0;
+    this.roamAnchor = null;
+    this.roamAnchorTimer = 0;
+  }
+
+  /** Send a free-roam NPC to a nav-graph node (used by QA/tests). */
+  sendRoamTo(nodeId: string): boolean {
+    if (!this.freeRoam) return false;
+    return this.startRoamTo(nodeId);
+  }
+
+  private tickChatCooldowns(dt: number): void {
+    for (const [id, left] of this.chatCooldowns) {
+      if (left - dt <= 0) this.chatCooldowns.delete(id);
+      else this.chatCooldowns.set(id, left - dt);
+    }
+  }
+
+  private inAtriumTransitBox(pos: THREE.Vector3): boolean {
+    return pos.x > 19.4 && pos.x < 29.6 && pos.z > 1.4 && pos.z < 12.6;
+  }
+
+  private canChatWith(other: NPCInteraction): boolean {
+    if (!this.freeRoam || !other.freeRoam) return false;
+    if (!this.patrolEnabled || !other.patrolEnabled) return false;
+    if (this.seated || other.seated || this.pinned || other.pinned) return false;
+    if (this.chatPartner || other.chatPartner) return false;
+    if (this.hasActivePath() || other.hasActivePath()) return false;
+    if (this.dialogue.isActive()) return false;
+    if (this.floor !== other.floor) return false;
+    const floorY = this.floor === 2 ? 5.8 : 0;
+    if (Math.abs(this.worldPos.y - floorY) > 0.3) return false;
+    if (Math.abs(other.worldPos.y - floorY) > 0.3) return false;
+    if (this.inAtriumTransitBox(this.worldPos) || this.inAtriumTransitBox(other.worldPos)) {
+      return false;
+    }
+    const dist = Math.hypot(
+      this.worldPos.x - other.worldPos.x,
+      this.worldPos.z - other.worldPos.z,
+    );
+    if (dist < 0.85 || dist > 2.9) return false;
+    if ((this.chatCooldowns.get(other.id) ?? 0) > 0) return false;
+    if ((other.chatCooldowns.get(this.id) ?? 0) > 0) return false;
+    return true;
+  }
+
+  /** Start a chance-meeting chat if conditions allow. */
+  tryStartFriendChat(other: NPCInteraction, durationSec?: number): boolean {
+    if (!this.canChatWith(other)) return false;
+    const duration = durationSec ?? 4 + Math.random() * 4;
+    this.chatPartner = other;
+    this.chatTimer = duration;
+    other.chatPartner = this;
+    other.chatTimer = duration;
+    this.roamSpeedCur = 0;
+    other.roamSpeedCur = 0;
+    return true;
+  }
+
+  private maybeStartChanceChat(
+    dt: number,
+    otherNpcs?: readonly NPCInteraction[],
+  ): void {
+    if (!otherNpcs) return;
+    for (const other of otherNpcs) {
+      if (other === this || this.id > other.id) continue; // lower id initiates
+      if (this.canChatWith(other) && Math.random() < dt * 0.55) {
+        this.tryStartFriendChat(other);
+        return;
+      }
+    }
+  }
+
+  private cancelChat(): void {
+    const partner = this.chatPartner;
+    if (!partner) return;
+    this.chatPartner = null;
+    this.chatTimer = 0;
+    if (partner.chatPartner === this) {
+      partner.chatPartner = null;
+      partner.chatTimer = 0;
+      partner.roamPause = Math.max(partner.roamPause, 0.8);
+    }
+  }
+
+  private finishChat(): void {
+    const partner = this.chatPartner;
+    if (!partner) return;
+    const count = (this.chatCounts.get(partner.id) ?? 0) + 1;
+    this.chatCounts.set(partner.id, count);
+    partner.chatCounts.set(this.id, count);
+    const cooldown = Math.min(240, 50 + Math.random() * 40 + (count - 1) * 60);
+    this.chatCooldowns.set(partner.id, cooldown);
+    partner.chatCooldowns.set(this.id, cooldown);
+    this.chatPartner = null;
+    this.chatTimer = 0;
+    partner.chatPartner = null;
+    partner.chatTimer = 0;
+    // Disperse to goals well away from each other; stagger departure.
+    this.clearRoamRoute();
+    partner.clearRoamRoute();
+    const myGoal = this.pickRoamGoal(partner.worldPos);
+    if (myGoal) this.startRoamTo(myGoal);
+    partner.roamDepartDelay = 0.8;
+    partner.roamPause = 0;
+    const partnerGoal = partner.pickRoamGoal(this.worldPos, myGoal ?? undefined);
+    if (partnerGoal) partner.startRoamTo(partnerGoal);
+  }
+
+  private updateChat(dt: number): void {
+    const partner = this.chatPartner;
+    if (!partner || partner.chatPartner !== this || this.dialogue.isActive()) {
+      this.cancelChat();
+      this.meshGroup.position.copy(this.worldPos);
+      this.applyArticulatedPose('idle', dt, 0);
+      return;
+    }
+    // Only one partner ticks the shared timer (both update per frame).
+    if (this.id < partner.id) {
+      this.chatTimer -= dt;
+      partner.chatTimer = this.chatTimer;
+    }
+    const dx = partner.worldPos.x - this.worldPos.x;
+    const dz = partner.worldPos.z - this.worldPos.z;
+    if (Math.hypot(dx, dz) > 0.05) this.rotateToward(Math.atan2(dx, dz), dt);
+    this.meshGroup.position.copy(this.worldPos);
+    this.syncCollider();
+    this.applyArticulatedPose('chat', dt, 0);
+    if (this.chatTimer <= 0) this.finishChat();
+  }
+
+  private pickRoamGoal(avoidPos?: THREE.Vector3, excludeId?: string): string | null {
+    const graph = getStoreNavGraph();
+    const routineIds = [
+      'f1-self-checkout-queue',
+      'f1-checkout-east',
+      'f2-cafeteria-queue',
+      'f2-cafeteria-seat-approach',
+      'f2-cafeteria-seat-approach-2',
+    ];
+    const useRoutine = !avoidPos && Math.random() < 0.1;
+    let candidates = useRoutine
+      ? routineIds.map((id) => graph.getNode(id)!).filter(Boolean)
+      : graph.getRoamNodes([1, 2]);
+    const wantOtherFloor = Math.random() < 0.38;
+    const filtered = candidates.filter((node) => {
+      if (node.id === this.lastRoamGoalId || node.id === excludeId) return false;
+      const dist = Math.hypot(node.position.x - this.worldPos.x, node.position.z - this.worldPos.z);
+      if (node.floor === this.floor && dist < 3.2) return false;
+      if (avoidPos) {
+        const fromPartner = Math.hypot(
+          node.position.x - avoidPos.x,
+          node.position.z - avoidPos.z,
+        );
+        if (node.floor === this.floor && (fromPartner < 8 || dist < 4)) return false;
+      }
+      if (this.lastPlayerPos && node.floor === this.floor) {
+        const pd = Math.hypot(
+          node.position.x - this.lastPlayerPos.x,
+          node.position.z - this.lastPlayerPos.z,
+        );
+        if (pd < 2.4) return false;
+      }
+      return true;
+    });
+    if (filtered.length > 0) candidates = filtered;
+    let pool = candidates;
+    if (wantOtherFloor) {
+      const other = candidates.filter((n) => n.floor !== this.floor);
+      if (other.length > 0) pool = other;
+    }
+    const diffZone = pool.filter((n) => n.zone !== this.lastRoamZone);
+    if (diffZone.length > 0 && Math.random() < 0.75) pool = diffZone;
+    if (pool.length === 0) return null;
+    return pool[Math.min(pool.length - 1, Math.floor(Math.random() * pool.length))].id;
+  }
+
+  private standingOffset(goal: THREE.Vector3, floor: FloorId): THREE.Vector3 {
+    let h = 2166136261;
+    for (let i = 0; i < this.id.length; i++) {
+      h ^= this.id.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const angle = ((h >>> 0) / 4294967296) * Math.PI * 2;
+    for (const radius of [0.55, 0.35, 0]) {
+      const candidate = new THREE.Vector3(
+        goal.x + Math.cos(angle) * radius,
+        goal.y,
+        goal.z + Math.sin(angle) * radius,
+      );
+      if (radius === 0) return candidate;
+      if (this.collision.isWalkablePosition(candidate, 0.38, 1.8, floor, this.colliderIds)) {
+        return candidate;
+      }
+    }
+    return goal.clone();
+  }
+
+  private startRoamTo(nodeId: string): boolean {
+    const graph = getStoreNavGraph();
+    const goalNode = graph.getNode(nodeId);
+    if (!goalNode) return false;
+    const route = graph.findRoute(this.worldPos, nodeId, {
+      startFloorHint: this.floor,
+      allowedFloors: [1, 2],
+      excludeStaffOnly: true,
+      preferEscalator: true,
+    });
+    if (route.nodes.length === 0) return false;
+    const steps: RoamStep[] = [];
+    let from = this.worldPos.clone();
+    if (!this.isWalkableSpot(from) && Math.abs(from.y - (this.floor === 2 ? 5.8 : 0)) < 0.3) {
+      let escaped = false;
+      for (const radius of [0.3, 0.55, 0.85, 1.2, 1.7]) {
+        for (let i = 0; i < 16 && !escaped; i++) {
+          const angle = (i / 16) * Math.PI * 2;
+          const escape = new THREE.Vector3(
+            from.x + Math.cos(angle) * radius,
+            from.y,
+            from.z + Math.sin(angle) * radius,
+          );
+          if (this.isWalkableSpot(escape)) {
+            steps.push({ position: escape, kind: 'walk' });
+            from = escape.clone();
+            escaped = true;
+          }
+        }
+        if (escaped) break;
+      }
+    }
+    for (let i = 0; i < route.nodes.length; i++) {
+      const node = route.nodes[i];
+      const kind: NavEdgeKind = i === 0 ? 'walk' : route.edgeKinds[i - 1];
+      const isGoal = i === route.nodes.length - 1;
+      const target =
+        isGoal && node.kind === 'floor'
+          ? this.standingOffset(node.position, node.floor === 2 ? 2 : 1)
+          : node.position.clone();
+      if (kind === 'escalator' || kind === 'stair') {
+        steps.push({ position: target, kind });
+        from = target.clone();
+        continue;
+      }
+      const floor: FloorId = from.y >= 5.3 ? 2 : 1;
+      if (Math.hypot(target.x - from.x, target.z - from.z) < 0.15) {
+        from = target.clone();
+        continue;
+      }
+      let leg: THREE.Vector3[] = [];
+      if (this.collision.isWalkableSegment(from, target, 0.38, 1.8, floor, this.colliderIds)) {
+        leg = [target];
+      } else {
+        leg = this.collision.findWalkPath(from, target, 0.44, 1.8, floor, this.colliderIds);
+        if (leg.length === 0) {
+          leg = this.collision.findWalkPath(from, target, 0.38, 1.8, floor, this.colliderIds);
+        }
+      }
+      if (leg.length === 0) return false;
+      for (const point of leg.slice(1)) steps.push({ position: point.clone(), kind: 'walk' });
+      if (leg.length === 1) steps.push({ position: target, kind: 'walk' });
+      from = target.clone();
+    }
+    if (steps.length === 0) steps.push({ position: goalNode.position.clone(), kind: 'walk' });
+    this.roamGoalNodeId = nodeId;
+    this.roamGoalZone = goalNode.zone ?? null;
+    this.roamRoute = steps;
+    this.roamIdx = 0;
+    this.roamRepaths = 0;
+    this.roamAnchor = this.worldPos.clone();
+    this.roamAnchorTimer = 0;
+    return true;
+  }
+
+  private updateRoam(
+    dt: number,
+    playerPos?: THREE.Vector3,
+    otherNpcs?: readonly NPCInteraction[],
+  ): void {
+    if (this.roamDepartDelay > 0) {
+      this.roamDepartDelay -= dt;
+      this.meshGroup.position.copy(this.worldPos);
+      this.applyArticulatedPose('idle', dt, 0);
+      return;
+    }
+    if (this.roamPause > 0) {
+      this.roamPause = Math.max(0, this.roamPause - dt);
+      this.meshGroup.position.copy(this.worldPos);
+      this.applyArticulatedPose('idle', dt, 0);
+      return;
+    }
+    if (this.roamRoute.length === 0) {
+      const goal = this.pickRoamGoal();
+      if (!goal || !this.startRoamTo(goal)) {
+        this.roamPause = 1 + Math.random() * 2;
+        this.meshGroup.position.copy(this.worldPos);
+        this.applyArticulatedPose('idle', dt, 0);
+        return;
+      }
+    }
+    const step = this.roamRoute[this.roamIdx];
+    if (!step) {
+      this.arriveRoamGoal();
+      return;
+    }
+
+    if (step.kind === 'escalator') {
+      this.updateEscalatorRide(dt, step, playerPos);
+      return;
+    }
+
+    const dx = step.position.x - this.worldPos.x;
+    const dy = step.position.y - this.worldPos.y;
+    const dz = step.position.z - this.worldPos.z;
+    const dist = Math.hypot(dx, dy, dz);
+    const isFinal = this.roamIdx === this.roamRoute.length - 1;
+    if (dist < (isFinal ? 0.22 : 0.3)) {
+      this.roamIdx += 1;
+      if (this.roamIdx >= this.roamRoute.length) this.arriveRoamGoal();
+      this.meshGroup.position.copy(this.worldPos);
+      this.syncCollider();
+      this.applyArticulatedPose('walk', dt, this.patrolSpeed);
+      return;
+    }
+
+    let dirX = dx / dist;
+    let dirZ = dz / dist;
+    let speedFactor = 1;
+    if (step.kind === 'walk' && otherNpcs) {
+      const separation = this.computeNpcSeparation(dirX, dirZ, otherNpcs, playerPos);
+      dirX = separation.dirX;
+      dirZ = separation.dirZ;
+      speedFactor = separation.speedFactor;
+    }
+    let targetSpeed = this.patrolSpeed * speedFactor;
+    if (isFinal && dist < 1.2) targetSpeed *= Math.max(0.35, dist / 1.2);
+    const accel = targetSpeed > this.roamSpeedCur ? 2.4 : 3.2;
+    this.roamSpeedCur += THREE.MathUtils.clamp(
+      targetSpeed - this.roamSpeedCur,
+      -accel * dt,
+      accel * dt,
+    );
+    const move = Math.min(dist, this.roamSpeedCur * dt);
+    const next = this.worldPos.clone();
+    next.x += dirX * move;
+    next.z += dirZ * move;
+    next.y += (dy / dist) * move;
+    if (!this.applyWalkStep(next)) {
+      this.roamSpeedCur = 0;
+      this.tickRoamStuck(dt);
+      this.meshGroup.position.copy(this.worldPos);
+      this.applyArticulatedPose('idle', dt, 0);
+      return;
+    }
+    if (Math.hypot(dx, dz) > 0.02) this.rotateToward(Math.atan2(dirX, dirZ), dt);
+    this.tickRoamStuck(dt);
+    this.meshGroup.position.copy(this.worldPos);
+    this.syncCollider();
+    this.applyArticulatedPose('walk', dt, Math.max(0.4, this.roamSpeedCur));
+  }
+
+  private arriveRoamGoal(): void {
+    const goalId = this.roamGoalNodeId;
+    this.lastRoamGoalId = goalId;
+    this.lastRoamZone = this.roamGoalZone;
+    const routine =
+      goalId !== null &&
+      (goalId.includes('queue') || goalId.includes('seat-approach') || goalId === 'f1-checkout-east');
+    this.clearRoamRoute();
+    this.roamPause = routine ? 6 + Math.random() * 6 : randomNaturalPause();
+    this.meshGroup.position.copy(this.worldPos);
+    this.syncCollider();
+  }
+
+  private tickRoamStuck(dt: number): void {
+    if (!this.roamAnchor) {
+      this.roamAnchor = this.worldPos.clone();
+      this.roamAnchorTimer = 0;
+      return;
+    }
+    if (this.worldPos.distanceTo(this.roamAnchor) > 0.45) {
+      this.roamAnchor.copy(this.worldPos);
+      this.roamAnchorTimer = 0;
+      return;
+    }
+    this.roamAnchorTimer += dt;
+    if (this.roamAnchorTimer < 3.2) return;
+    this.roamAnchor.copy(this.worldPos);
+    this.roamAnchorTimer = 0;
+    const goalId = this.roamGoalNodeId;
+    if (goalId && this.roamRepaths < 1) {
+      this.roamRepaths += 1;
+      const repaths = this.roamRepaths;
+      if (this.startRoamTo(goalId)) {
+        this.roamRepaths = repaths;
+        return;
+      }
+    }
+    // Graceful give-up: pause briefly and choose somewhere else.
+    // No teleport recovery for ordinary stuck cases.
+    this.clearRoamRoute();
+    this.roamPause = 1 + Math.random() * 1.5;
+  }
+
+  private updateEscalatorRide(
+    dt: number,
+    step: RoamStep,
+    playerPos?: THREE.Vector3,
+  ): void {
+    const goingUp = step.position.y > this.worldPos.y + 0.1 || step.position.z < this.worldPos.z;
+    const lane = goingUp ? ESCALATOR_LANES.up : ESCALATOR_LANES.down;
+    const atComb = Math.abs(this.worldPos.y - (goingUp ? 0 : 5.8)) < 0.05;
+    if (atComb) {
+      // Boarding spacing: wait at the comb if someone is just ahead.
+      for (const actor of this.collision.getDynamicActors()) {
+        if (actor.id === this.id || !actor.enabled) continue;
+        if (Math.abs(actor.position.x - lane.x) > 0.65) continue;
+        const ahead = goingUp
+          ? this.worldPos.z - actor.position.z
+          : actor.position.z - this.worldPos.z;
+        if (ahead > 0.1 && ahead < 1.25 && Math.abs(actor.position.y - this.worldPos.y) < 1.4) {
+          this.meshGroup.position.copy(this.worldPos);
+          this.applyArticulatedPose('idle', dt, 0);
+          return;
+        }
+      }
+      if (playerPos && Math.abs(playerPos.x - lane.x) < 0.65) {
+        const ahead = goingUp ? this.worldPos.z - playerPos.z : playerPos.z - this.worldPos.z;
+        if (ahead > 0.1 && ahead < 1.25 && Math.abs(playerPos.y - this.worldPos.y) < 1.4) {
+          this.meshGroup.position.copy(this.worldPos);
+          this.applyArticulatedPose('idle', dt, 0);
+          return;
+        }
+      }
+    }
+    const dzTotal = step.position.z - this.worldPos.z;
+    const rideSpeed = 1.55;
+    const dz = THREE.MathUtils.clamp(dzTotal, -rideSpeed * dt, rideSpeed * dt);
+    this.worldPos.z += dz;
+    this.worldPos.x += (lane.x - this.worldPos.x) * Math.min(1, dt * 2.2);
+    this.worldPos.y = escalatorSurfaceY(this.worldPos.z);
+    this.rotateToward(goingUp ? Math.PI : 0, dt);
+    this.meshGroup.position.copy(this.worldPos);
+    this.syncCollider();
+    this.applyArticulatedPose('idle', dt, 0);
+    if (Math.abs(dzTotal) <= rideSpeed * dt + 1e-6) {
+      this.worldPos.z = step.position.z;
+      this.worldPos.y = step.position.y;
+      this.roamIdx += 1;
+      if (this.roamIdx >= this.roamRoute.length) this.arriveRoamGoal();
+    }
+  }
+
 
   private computeNpcSeparation(
     dirX: number,
@@ -910,10 +1453,31 @@ export class NPCInteraction implements Interactable {
    */
   private buildWalkRoute(goal: THREE.Vector3): THREE.Vector3[] {
     if (Math.abs(this.worldPos.y - goal.y) <= 0.15) {
-      const shouldFindPath = this.floor === 2 || this.id === 'friend-lior';
-      return shouldFindPath
-        ? this.collision.findWalkPath(this.worldPos, goal, 0.38, 1.8, this.floor, this.colliderIds)
-        : [goal.clone()];
+      if (
+        this.collision.isWalkableSegment(this.worldPos, goal, 0.38, 1.8, this.floor, this.colliderIds)
+      ) {
+        return [goal.clone()];
+      }
+      const wide = this.collision.findWalkPath(
+        this.worldPos,
+        goal,
+        0.44,
+        1.8,
+        this.floor,
+        this.colliderIds,
+      );
+      if (wide.length > 0) return wide;
+      const narrow = this.collision.findWalkPath(
+        this.worldPos,
+        goal,
+        0.38,
+        1.8,
+        this.floor,
+        this.colliderIds,
+      );
+      // Grid search can fail for tight warehouse posts; walking direct
+      // with collision sliding + stall recovery beats freezing.
+      return narrow.length > 0 ? narrow : [goal.clone()];
     }
 
     if (this.isOnStaircase(this.worldPos) && this.isOnStaircase(goal)) {
@@ -953,11 +1517,31 @@ export class NPCInteraction implements Interactable {
     }
     if (this.walkRoute.length === 0) return null;
 
-    while (
-      this.walkRouteIdx < this.walkRoute.length - 1 &&
-      this.worldPos.distanceTo(this.walkRoute[this.walkRouteIdx]) <= 0.08
-    ) {
-      this.walkRouteIdx += 1;
+    while (this.walkRouteIdx < this.walkRoute.length - 1) {
+      const point = this.walkRoute[this.walkRouteIdx];
+      const dist = this.worldPos.distanceTo(point);
+      if (dist <= 0.08) {
+        this.walkRouteIdx += 1;
+        continue;
+      }
+      // Skip near route points when the next leg is provably clear, so
+      // a large dt step is not consumed snapping to a point 0.2m away.
+      if (
+        dist < 0.6 &&
+        Math.abs(point.y - this.worldPos.y) <= 0.15 &&
+        this.collision.isWalkableSegment(
+          this.worldPos,
+          this.walkRoute[this.walkRouteIdx + 1],
+          0.38,
+          1.8,
+          this.floor,
+          this.colliderIds,
+        )
+      ) {
+        this.walkRouteIdx += 1;
+        continue;
+      }
+      break;
     }
     return {
       position: this.walkRoute[this.walkRouteIdx],
@@ -1006,7 +1590,7 @@ export class NPCInteraction implements Interactable {
       );
       resolved.position.copy(separated.position);
       if (
-        movementFloor === 2 &&
+        this.collision.isWalkablePosition(this.worldPos, 0.38, 1.8, movementFloor, this.colliderIds) &&
         !this.collision.isWalkablePosition(
           resolved.position,
           0.38,
@@ -1015,9 +1599,41 @@ export class NPCInteraction implements Interactable {
           this.colliderIds,
         )
       ) {
-        return false;
+        // Corner-pocket slide: try axis-only / half / perpendicular
+        // steps so a resolved step into furniture does not freeze the
+        // NPC beside a table or counter forever.
+        const attempts: Array<[number, number]> = [
+          [delta.x, 0],
+          [0, delta.z],
+          [delta.x * 0.5, delta.z * 0.5],
+          [-delta.z, delta.x],
+          [delta.z, -delta.x],
+        ];
+        let slid = false;
+        for (const [ax, az] of attempts) {
+          if (Math.hypot(ax, az) < 1e-4) continue;
+          const cand = this.collision.resolvePlayerMovement(
+            this.worldPos,
+            new THREE.Vector3(ax, 0, az),
+            0.38,
+            1.8,
+            this.id,
+            this.colliderIds,
+            true,
+          );
+          if (
+            this.collision.isWalkablePosition(cand.position, 0.38, 1.8, movementFloor, this.colliderIds) &&
+            cand.position.distanceTo(this.worldPos) > 0.004
+          ) {
+            this.worldPos.copy(cand.position);
+            slid = true;
+            break;
+          }
+        }
+        if (!slid) return false;
+      } else {
+        this.worldPos.copy(resolved.position);
       }
-      this.worldPos.copy(resolved.position);
     } else {
       this.worldPos.copy(nextPosition);
     }
@@ -1049,7 +1665,7 @@ export class NPCInteraction implements Interactable {
     );
   }
 
-  private applyArticulatedPose(mode: 'idle' | 'walk' | 'sit', dt: number, speed: number): void {
+  private applyArticulatedPose(mode: 'idle' | 'walk' | 'sit' | 'chat', dt: number, speed: number): void {
     const hs = this.rig.heightScale;
     if (this.startleTimer > 0) {
       this.startleTimer = Math.max(0, this.startleTimer - dt);
@@ -1080,6 +1696,21 @@ export class NPCInteraction implements Interactable {
       this.rig.rightKnee.rotation.x += (1.18 - this.rig.rightKnee.rotation.x) * k;
       this.rig.leftArm.rotation.x += (-0.82 + typing - this.rig.leftArm.rotation.x) * k;
       this.rig.rightArm.rotation.x += (-0.82 - typing - this.rig.rightArm.rotation.x) * k;
+      return;
+    }
+
+    if (mode === 'chat') {
+      this.idleTime += dt * 2.6;
+      const gesture = Math.sin(this.idleTime * 2.1);
+      const gesture2 = Math.sin(this.idleTime * 1.7 + 1.3);
+      this.rig.hips.position.y += ((0.78 + Math.abs(gesture) * 0.012) * hs - this.rig.hips.position.y) * k;
+      this.rig.torso.rotation.x += (0.06 + gesture2 * 0.03 - this.rig.torso.rotation.x) * k;
+      this.rig.leftArm.rotation.x += (-0.55 + gesture * 0.38 - this.rig.leftArm.rotation.x) * k;
+      this.rig.rightArm.rotation.x += (-0.55 - gesture * 0.38 - this.rig.rightArm.rotation.x) * k;
+      this.rig.leftLeg.rotation.x += (0.07 - this.rig.leftLeg.rotation.x) * k;
+      this.rig.rightLeg.rotation.x += (-0.07 - this.rig.rightLeg.rotation.x) * k;
+      this.rig.leftKnee.rotation.x += (0.08 - this.rig.leftKnee.rotation.x) * k;
+      this.rig.rightKnee.rotation.x += (0.08 - this.rig.rightKnee.rotation.x) * k;
       return;
     }
 

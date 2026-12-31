@@ -18,6 +18,7 @@ import {
   createNightstand,
   createOfficeDesk,
   createOrderPickupKiosk,
+  createSelfCheckoutLane,
   createParkedCar,
   createPoangChair,
   createPottedPlant,
@@ -963,6 +964,12 @@ function buildCheckoutHall(
   ];
 
   checkoutLaneXs.forEach((x, idx) => {
+    // Separated west pair (10.2 / 14.2, cashiers back-to-room) is
+    // self-service: kiosk lane, no cashier NPC or cashier collider.
+    if (x < 16.5) {
+      placeProp(group, collision, `chk-lane-${idx + 1}`, createSelfCheckoutLane(palette, idx + 1), x, 19.0, 0);
+      return;
+    }
     placeProp(group, collision, `chk-lane-${idx + 1}`, createCheckoutLane(palette, idx + 1), x, 19.0, 0);
 
     // IKEA staff cashier standing behind the register facing customers (-X)
@@ -982,6 +989,40 @@ function buildCheckoutHall(
       false,
     );
   });
+
+  // Overhead self-checkout sign + green queue guide over the west pair.
+  // Hardcoded canvas signage copy, matching other in-world signs.
+  const selfSignMat = createCanvasSignMaterial(1024, 160, 0x0058a3, (ctx, w, h) => {
+    ctx.fillStyle = '#0058A3';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#FFDA1A';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(5, 5, w - 10, h - 10);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFDA1A';
+    ctx.font = '900 64px sans-serif';
+    ctx.fillText('SELF CHECKOUT · קופה עצמית', w / 2, h / 2);
+  });
+  const selfSign = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.72, 0.08), selfSignMat);
+  selfSign.name = 'SelfCheckout_OverheadSign';
+  selfSign.position.set(12.2, 3.6, 16.1);
+  group.add(selfSign);
+  [-1.9, 1.9].forEach((dx) => {
+    const hanger = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.02, 1.7, 6),
+      palette.metalDark,
+    );
+    hanger.position.set(12.2 + dx, 4.55, 16.1);
+    group.add(hanger);
+  });
+  const queueGuide = new THREE.Mesh(
+    new THREE.BoxGeometry(5.4, 0.02, 0.5),
+    new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.6 }),
+  );
+  queueGuide.name = 'SelfCheckout_QueueGuide';
+  queueGuide.position.set(12.2, 0.02, 15.1);
+  group.add(queueGuide);
 
   placeProp(group, collision, 'chk-cart-1', createShoppingCart(palette), 8.8, 21.5, 0.2);
   placeProp(group, collision, 'chk-cart-2', createShoppingCart(palette), 8.8, 22.6, 0.2);

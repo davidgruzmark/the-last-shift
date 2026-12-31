@@ -564,7 +564,7 @@ describe('Campaign Flow Rework — Single Authoritative Numbering, Transitions &
     }
 
     i18n.setLanguage('he');
-    expect(watches.getEntries()).toHaveLength(1);
+    expect(watches.getEntries()).toHaveLength(0); // no obtainable watch (TAG removed)
     expect(perfumes.getEntries()).toHaveLength(3);
     for (const entry of [...watches.getEntries(), ...perfumes.getEntries()]) {
       expect(entry.acquisitionSource).not.toMatch(/\bM0[0-9]\b/);

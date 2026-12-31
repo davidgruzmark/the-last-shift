@@ -46,7 +46,8 @@ export interface GameEvents {
   };
   'football:stateChanged': {
     visible: boolean;
-    phase: 'idle' | 'active' | 'goal_pause' | 'ended';
+    phase: 'idle' | 'choosing' | 'active' | 'goal_pause' | 'ended';
+    opponentId: 'yossi' | 'david' | 'mor' | 'lior';
     mode: 'none' | 'match' | 'freeplay';
     kfirScore: number;
     opponentScore: number;

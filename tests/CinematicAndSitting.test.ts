@@ -289,7 +289,7 @@ describe('Stream D: Cinematic Dialogues, Auto-Advance, Radio Framing & Steak Eat
           speaker: 'THE GIANT',
           speakerKey: 'speaker.THE GIANT',
           text: 'Yes. Double shawarma, extra garlic, no pickles.',
-          textKey: 'm7.radioGiant.4',
+          textKey: 'm7.radioGiant.2',
           channel: 'radio',
         },
       ]);

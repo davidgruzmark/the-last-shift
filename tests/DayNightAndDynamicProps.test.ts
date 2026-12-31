@@ -243,7 +243,7 @@ describe('Stage W3: Outdoor Day/Night Sky & DynamicPropSystem', () => {
 
     surveillance.updateWallMonitors(0.016, mockRenderer, scene, true, false, { hemi, sun }, false);
 
-    expect(capturedPerFeed.length).toBe(4);
+    expect(capturedPerFeed.length).toBe(6);
     // Feed 0 (Showroom): bright indoor lighting
     expect(capturedPerFeed[0].hemi).toBeCloseTo(0.96, 2);
     expect(capturedPerFeed[0].sun).toBeCloseTo(1.15, 2);

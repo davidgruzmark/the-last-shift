@@ -395,6 +395,8 @@ describe('Campaign Opening Reorder (M03) & F3 Developer Mission Testing Tools', 
     dialogue.close();
     mm.notifyInteract('m8-stolen-duffel');
     dialogue.close();
+    mm.notifyInteract('m8-police-done');
+    dialogue.close();
     expect(collectibles.hasCollected('security-commendation')).toBe(true);
     expect('money' in mm.getSnapshot()).toBe(false);
     expect(saveSpy).not.toHaveBeenCalled();

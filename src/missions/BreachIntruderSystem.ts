@@ -15,6 +15,42 @@ const GETAWAY_VAN_POS = new THREE.Vector3(24.0, 0, 48.0);
 const WH_JUNCTION_POS = new THREE.Vector3(22.5, 0, -25.0);
 const F2_JAMMER_POS = new THREE.Vector3(33.6, 5.8, 2.2);
 const DUFFEL_FALLBACK_POS = new THREE.Vector3(24.2, 0, 45.2);
+/** Corner waypoints for custody walks around the van / police car. */
+const VAN_CORNERS = {
+  ne: new THREE.Vector3(28.4, 0, 45.2),
+  nw: new THREE.Vector3(19.6, 0, 45.2),
+  se: new THREE.Vector3(28.4, 0, 50.8),
+  sw: new THREE.Vector3(19.6, 0, 50.8),
+} as const;
+
+/** True when the straight custody route would clip the parked van. */
+function segmentCrossesVan(from: THREE.Vector3, to: THREE.Vector3): boolean {
+  // Van footprint expanded by a walking margin.
+  const minX = GETAWAY_VAN_POS.x - 3.0;
+  const maxX = GETAWAY_VAN_POS.x + 3.0;
+  const minZ = GETAWAY_VAN_POS.z - 1.8;
+  const maxZ = GETAWAY_VAN_POS.z + 1.8;
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  let tMin = 0;
+  let tMax = 1;
+  for (const [origin, delta, lo, hi] of [
+    [from.x, dx, minX, maxX],
+    [from.z, dz, minZ, maxZ],
+  ] as const) {
+    if (Math.abs(delta) < 1e-6) {
+      if (origin < lo || origin > hi) return false;
+      continue;
+    }
+    let t1 = (lo - origin) / delta;
+    let t2 = (hi - origin) / delta;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return false;
+  }
+  return true;
+}
 
 class M8DeviceInteractable implements Interactable, ShootableTarget {
   readonly id: string;
@@ -296,6 +332,75 @@ class BreachIntruderActor implements Interactable, ShootableTarget {
 
   getWorldPosition(): THREE.Vector3 {
     return this.position;
+  }
+
+  /** Instant reposition (police-sequence watchdog / boarding snap). */
+  teleportTo(pos: THREE.Vector3, facingYaw?: number): void {
+    this.position.set(pos.x, 0, pos.z);
+    this.meshGroup.position.copy(this.position);
+    if (facingYaw !== undefined) {
+      this.facingYaw = facingYaw;
+      this.rig.root.rotation.y = facingYaw;
+    }
+  }
+
+  /**
+   * Custody walk used by PolicePickupSystem: shuffles toward `target`
+   * with hands raised. Direct steering, except the getaway van (parked
+   * between the confrontation area and the police queue) is routed
+   * around via its corners. The sequence watchdog teleports
+   * on timeout, so this can never softlock. True once at the target.
+   */
+  walkHandsUpStep(dt: number, target: THREE.Vector3, speed = 1.55): boolean {
+    let goal = target;
+    // Route around the van (and the police car west of it, whose boarding
+    // queue is on the north side) via the corners on the burglar's side.
+    const southOfLane = this.position.z > 49.0 && target.z < 46.5;
+    if (segmentCrossesVan(this.position, target) || southOfLane) {
+      const eastSide = this.position.x >= GETAWAY_VAN_POS.x;
+      const route =
+        this.position.z >= GETAWAY_VAN_POS.z
+          ? eastSide
+            ? [VAN_CORNERS.se, VAN_CORNERS.ne]
+            : [VAN_CORNERS.sw, VAN_CORNERS.nw]
+          : eastSide
+            ? [VAN_CORNERS.ne]
+            : [VAN_CORNERS.nw];
+      const corner = route.find(
+        (c) => Math.hypot(c.x - this.position.x, c.z - this.position.z) > 0.5,
+      );
+      if (corner) goal = corner;
+    }
+    const dx = goal.x - this.position.x;
+    const dz = goal.z - this.position.z;
+    const dist = Math.hypot(dx, dz);
+    const k = 1 - Math.exp(-12 * dt);
+    this.rig.leftArm.rotation.x += (-2.85 - this.rig.leftArm.rotation.x) * k;
+    this.rig.rightArm.rotation.x += (-2.85 - this.rig.rightArm.rotation.x) * k;
+    this.markerRing.visible = false;
+    if (dist <= 0.38) {
+      this.rig.leftLeg.rotation.x += (0 - this.rig.leftLeg.rotation.x) * k;
+      this.rig.rightLeg.rotation.x += (0 - this.rig.rightLeg.rotation.x) * k;
+      this.rig.hips.position.y += (0.72 - this.rig.hips.position.y) * k;
+      return goal === target;
+    }
+    const step = Math.min(dist, speed * dt);
+    this.position.x += (dx / dist) * step;
+    this.position.z += (dz / dist) * step;
+    this.position.y = 0;
+    this.meshGroup.position.copy(this.position);
+    const desiredYaw = Math.atan2(dx, dz);
+    let yawDiff = desiredYaw - this.facingYaw;
+    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+    this.facingYaw += yawDiff * Math.min(1, 8 * dt);
+    this.rig.root.rotation.y = this.facingYaw;
+    this.walkCycle += speed * dt * 3.4;
+    const swing = Math.sin(this.walkCycle) * 0.42;
+    this.rig.hips.position.y = 0.74 + Math.abs(Math.cos(this.walkCycle)) * 0.025;
+    this.rig.leftLeg.rotation.x = swing;
+    this.rig.rightLeg.rotation.x = -swing;
+    return goal === target && dist - step <= 0.38;
   }
 
   getFacingYaw(): number {
@@ -590,6 +695,8 @@ export class BreachIntruderSystem {
   private readonly leader: BreachIntruderActor;
   private readonly intruders: readonly BreachIntruderActor[];
   private pulseTimer = 0;
+  private custodyMode = false;
+  private takenAway = false;
 
   constructor(
     missions: MissionManager,
@@ -772,6 +879,8 @@ export class BreachIntruderSystem {
   }
 
   restoreNeutralizedIds(ids: readonly string[]): void {
+    this.custodyMode = false;
+    this.takenAway = false;
     for (const intruder of this.intruders) {
       intruder.reset();
       if (ids.includes(intruder.id)) {
@@ -780,7 +889,11 @@ export class BreachIntruderSystem {
     }
     if (this.missions.getActiveMission()?.id === 'mission-08') {
       const objId = this.missions.getActiveObjective()?.id;
-      if (objId === 'm8-confront-intruders' || objId === 'm8-secure-loot') {
+      if (
+        objId === 'm8-confront-intruders' ||
+        objId === 'm8-secure-loot' ||
+        objId === 'm8-police-pickup'
+      ) {
         this.lookout.placeInZone('lot');
         this.leader.placeInZone('lot');
         if (this.leader.isNeutralized()) {
@@ -796,7 +909,43 @@ export class BreachIntruderSystem {
     }
   }
 
+  isCustodyMode(): boolean {
+    return this.custodyMode;
+  }
+
+  isTakenAway(): boolean {
+    return this.takenAway;
+  }
+
+  /**
+   * Hands the neutralized burglars to PolicePickupSystem: hands-up,
+   * visible, and exempt from this system's per-frame stepping until
+   * releaseCustody(). Safe to call again on sequence restart.
+   */
+  prepareForPolicePickup(): void {
+    this.custodyMode = true;
+    this.takenAway = false;
+    for (const intruder of this.intruders) {
+      intruder.forceNeutralized();
+      intruder.setVisible(true);
+    }
+  }
+
+  /** Burglars boarded and left; keep them hidden for the rest of M08. */
+  markTakenAway(): void {
+    this.takenAway = true;
+    for (const intruder of this.intruders) {
+      intruder.setVisible(false);
+    }
+  }
+
+  releaseCustody(): void {
+    this.custodyMode = false;
+  }
+
   reset(): void {
+    this.custodyMode = false;
+    this.takenAway = false;
     this.vanGroup.visible = false;
     this.collision.setColliderEnabled('m8-getaway-van', false);
     this.junctionProp.setVisible(false);
@@ -862,6 +1011,20 @@ export class BreachIntruderSystem {
     this.jammerLedMat.emissiveIntensity = pulse;
 
     this.duffelProp.setVisible(objId === 'm8-secure-loot');
+
+    // Police sequence owns the burglars (walk-to-car, boarding, hiding);
+    // after pickup they stay gone while the van remains as evidence.
+    if (this.custodyMode) {
+      // Pose-only stepping (neutralized hands-up lerp); PolicePickupSystem
+      // owns their positions.
+      for (const intruder of this.intruders) intruder.update(dt, playerPos);
+      return;
+    }
+    if (this.takenAway) {
+      this.lookout.setVisible(false);
+      this.leader.setVisible(false);
+      return;
+    }
 
     if (objId === 'm8-cctv-sweep') {
       if (this.lookout.getActiveZone() !== 'warehouse') this.lookout.placeInZone('warehouse');

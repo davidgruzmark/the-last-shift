@@ -91,6 +91,7 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M11 -> M08 -> M07 -> M10 -
 
     // --- MISSION 1 (mission-11: The Perfume Drawer) ---
     mm.notifyInteract('m11-perfume-drawer');
+    mm.update(1.6, new THREE.Vector3(-5.15, 0, 4.6)); // drawer slides open first
     expect(dialogue.isActive()).toBe(true);
     dialogue.advance(); // Kfir opens the drawer
     expect(dialogue.getCurrentLine()?.choices?.map((c) => c.id)).toEqual([
@@ -101,6 +102,10 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M11 -> M08 -> M07 -> M10 -
     expect(dialogue.getCurrentLine()?.choices).toBeDefined();
     expect(dialogue.choose('acqua-di-gio')).toBe(true);
     expect(mm.getPerfumeChoice()).toBe('acqua-di-gio');
+    while (dialogue.isActive()) dialogue.advance();
+    // Right after perfume: Stella (bought on the way to work) into the fridge.
+    expect(mm.getActiveObjective()?.id).toBe('m11-put-stella-fridge');
+    mm.notifyInteract('fridge-put-stella');
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getStatus()).toBe('completed_screen');
 
@@ -123,6 +128,9 @@ describe('Phase 4.1 MissionSystem Campaign & Physics (M11 -> M08 -> M07 -> M10 -
     while (dialogue.isActive()) dialogue.advance();
     expect(mm.getActiveObjective()?.id).toBe('m8-secure-loot');
     mm.notifyInteract('m8-stolen-duffel');
+    while (dialogue.isActive()) dialogue.advance();
+    expect(mm.getActiveObjective()?.id).toBe('m8-police-pickup');
+    mm.notifyInteract('m8-police-done');
     while (dialogue.isActive()) dialogue.advance();
 
     expect(mm.getStatus()).toBe('completed_screen');

@@ -93,8 +93,6 @@ describe('Wolt bridge (mission-07 intro)', () => {
       'm7.radioGiant.2',
       'm7.radioGiant.3',
       'm7.radioGiant.4',
-      'm7.radioGiant.5',
-      'm7.radioGiant.6',
     ]);
     // Whole conversation is over the walkie-talkie; the Giant says yes.
     expect(radio.every((l) => l.channel === 'radio')).toBe(true);
@@ -115,8 +113,6 @@ describe('Wolt bridge (mission-07 intro)', () => {
       'm7.courier.2',
       'm7.courier.3',
       'm7.courier.4',
-      'm7.courier.5',
-      'm7.courier.6',
     ]);
     expect(mm.getActiveObjective()?.id).toBe('m7-reach-kitchen');
 
@@ -153,7 +149,7 @@ describe('Wolt bridge (mission-07 intro)', () => {
       expect(TRANSLATIONS[lang]['m7.discover.2']).toBeUndefined();
       expect(TRANSLATIONS[lang]['m7.ctrlDone.1']).toBeUndefined();
       expect(TRANSLATIONS[lang]['m7.saleswoman.1']).toBeTruthy();
-      expect(TRANSLATIONS[lang]['m7.radioGiant.4']).toBeTruthy();
+      expect(TRANSLATIONS[lang]['m7.radioGiant.2']).toBeTruthy();
       expect(TRANSLATIONS[lang]['m7.courier.3']).toBeTruthy();
     }
   });

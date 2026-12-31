@@ -29,16 +29,6 @@ export interface WatchEntry extends WatchDefinition {
 
 export const WATCH_CATALOG: readonly WatchDefinition[] = [
   {
-    id: 'watch-tag-carrera',
-    nameKey: 'item.watch-tag-carrera',
-    descriptionKey: 'watch.tag-carrera.desc',
-    sourceKey: 'watch.tag-carrera.source',
-    flavorKey: 'watch.tag-carrera.flavor',
-    rarity: 'Epic',
-    obtainableInBuild: true,
-    accentColor: '#C98A2C',
-  },
-  {
     // Hidden for now (Part C): data/model kept so the Rolex can return later,
     // but it is not visible, collectible, or counted in progress/achievements.
     id: 'watch-rolex-daytona',
@@ -54,9 +44,9 @@ export const WATCH_CATALOG: readonly WatchDefinition[] = [
 ] as const;
 
 /**
- * Watch Collection wrapping CollectibleManager. Only the TAG Heuer Carrera
- * is obtainable now; Casio/Omega were removed entirely and the Gold Rolex
- * Daytona (Slow-Mo) is hidden with its data kept for a later return.
+ * Watch Collection wrapping CollectibleManager. No watch is obtainable now:
+ * Casio/Omega/TAG Heuer were removed entirely and the Gold Rolex Daytona
+ * (Slow-Mo) is hidden with its data kept for a later return.
  */
 export class WatchCollection {
   private readonly collectibles: CollectibleManager;

@@ -55,6 +55,30 @@ export const SECURITY_CAMERA_FEEDS: readonly CameraFeedInfo[] = [
     position: new THREE.Vector3(16.5, 7.2, -15.2),
     lookAt: new THREE.Vector3(24.0, 2.0, -30.0),
   },
+  {
+    // Hall beside the Control Room, covering Dani's spot (10.6, 0, 1.4)
+    // and the control-room east door from the hall's south-east corner.
+    id: 'CAM 05',
+    name: 'Dani Hall',
+    label: 'CAM 05 — DANI HALL (CONTROL)',
+    location: 'Market Hall beside Control Room · Dani',
+    status: 'NORMAL · HALL CLEAR',
+    accent: '#A78BFA',
+    position: new THREE.Vector3(17.6, 3.7, 6.9),
+    lookAt: new THREE.Vector3(10.1, 1.05, 1.1),
+  },
+  {
+    // Mounted on the IKEA building facade, looking OUT over the lot
+    // (CAM 02 is the reverse angle, from the lot back at the store).
+    id: 'CAM 06',
+    name: 'Parking — Building View',
+    label: 'CAM 06 — PARKING (FROM IKEA)',
+    location: 'IKEA Facade over Customer Parking Lot',
+    status: 'NORMAL · LOT & ROAD CLEAR',
+    accent: '#F59E0B',
+    position: new THREE.Vector3(21.0, 7.9, 24.9),
+    lookAt: new THREE.Vector3(17.5, 0.7, 44.0),
+  },
 ] as const;
 
 /** Discrete CCTV zoom steps (multiplier over the base 62° feed FOV). */

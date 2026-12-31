@@ -44,7 +44,7 @@ function memoryStorage(): SaveStorage & { store: Map<string, string> } {
 describe('Part C — collectibles cleanup + Goldstar', () => {
   afterEach(() => i18n.setLanguage('en'));
 
-  it('final collectible list is 3 perfumes + 1 watch + 4 beers = 8', () => {
+  it('final collectible list is 3 perfumes + 0 watches + 3 beers = 6 (Heineken/TAG removed)', () => {
     const bus = new EventBus<GameEvents>();
     const cm = new CollectibleManager(bus);
     const perfumes = new PerfumeCollection(cm, bus);
@@ -56,19 +56,18 @@ describe('Part C — collectibles cleanup + Goldstar', () => {
       'perfume-dior-sauvage',
       'perfume-jimmy-choo-man',
     ]);
-    expect(watches.getEntries().map((w) => w.id)).toEqual(['watch-tag-carrera']);
+    expect(watches.getEntries()).toEqual([]);
     expect(BEER_CATALOG.map((b) => b.id)).toEqual([
-      'beer-heineken',
       'beer-weihenstephaner',
       'beer-goldstar',
       'beer-stella-artois',
     ]);
     const total =
       perfumes.getProgress().total + watches.getProgress().total + beers.getProgress().total;
-    expect(total).toBe(8);
+    expect(total).toBe(6);
 
     const state = createInitialGameState();
-    expect(state.perfumesTotal + state.watchesTotal + state.beersTotal).toBe(8);
+    expect(state.perfumesTotal + state.watchesTotal + state.beersTotal).toBe(6);
     expect(state.shiftClockText).toBe('06:00');
 
     // Rolex data is kept but hidden/not obtainable; Casio/Omega/JPG are gone.
@@ -88,19 +87,19 @@ describe('Part C — collectibles cleanup + Goldstar', () => {
       'beer-maccabi',
       'perfume-dior-sauvage',
       'watch-tag-carrera',
+      'beer-heineken',
     ]);
-    expect(cm.getCollectedIds().sort()).toEqual([
-      'beer-goldstar',
-      'perfume-dior-sauvage',
-      'watch-tag-carrera',
-    ]);
+    // TAG Heuer + Heineken are retired: stripped from old saves.
+    expect(cm.getCollectedIds().sort()).toEqual(['beer-goldstar', 'perfume-dior-sauvage']);
+    expect(cm.grantRewardItem('watch-tag-carrera', 'TAG')).toBe(false);
+    expect(cm.grantRewardItem('beer-heineken', 'Heineken')).toBe(false);
 
     const perfumes = new PerfumeCollection(cm, bus);
     const watches = new WatchCollection(cm, bus);
     const beers = new BeerCollection(cm, bus, null, null);
     expect(perfumes.getProgress()).toEqual({ collected: 1, total: 3 });
-    expect(watches.getProgress()).toEqual({ collected: 1, total: 1 });
-    expect(beers.getProgress()).toEqual({ collected: 1, total: 4 });
+    expect(watches.getProgress()).toEqual({ collected: 0, total: 0 });
+    expect(beers.getProgress()).toEqual({ collected: 1, total: 3 });
     expect(watches.hasLegendaryWatch()).toBe(false);
 
     // Persisted beer storage with Maccabi migrates to Goldstar too.
@@ -109,16 +108,15 @@ describe('Part C — collectibles cleanup + Goldstar', () => {
     const cm2 = new CollectibleManager(new EventBus<GameEvents>());
     const beers2 = new BeerCollection(cm2, undefined, 'beers', storage);
     expect(beers2.hasBeer('beer-goldstar')).toBe(true);
-    expect(beers2.getProgress()).toEqual({ collected: 2, total: 4 });
+    // Heineken in the old beer save is dropped; Maccabi still migrates.
+    expect(beers2.getProgress()).toEqual({ collected: 1, total: 3 });
   });
 
   it('collect-all achievements are reachable with the new totals', () => {
     const achievements = new AchievementManager(undefined, memoryStorage());
-    achievements.noteCollections(0, 2, 3, 1);
-    expect(achievements.isUnlocked('watch_collector')).toBe(false);
+    achievements.noteCollections(2, 3);
     expect(achievements.isUnlocked('perfume_king')).toBe(false);
-    achievements.noteCollections(1, 3, 3, 1);
-    expect(achievements.isUnlocked('watch_collector')).toBe(true);
+    achievements.noteCollections(3, 3);
     expect(achievements.isUnlocked('perfume_king')).toBe(true);
   });
 
@@ -198,14 +196,14 @@ describe('Part C — collectibles cleanup + Goldstar', () => {
     }
     expect(football.getSnapshot().winner).toBe('kfir');
     expect(beers.hasBeer('beer-goldstar')).toBe(true);
-    expect(beers.getProgress()).toEqual({ collected: 1, total: 4 });
+    expect(beers.getProgress()).toEqual({ collected: 1, total: 3 });
     expect(cm.hasCollected('personal-football')).toBe(true);
 
     props.syncWithCollectibles(cm);
     expect(props.group.getObjectByName('CollectionProp_beer-goldstar')!.visible).toBe(false);
     // Granting again is a no-op.
     expect(beers.unlockBeer('beer-goldstar')).toBe(false);
-    expect(beers.getProgress()).toEqual({ collected: 1, total: 4 });
+    expect(beers.getProgress()).toEqual({ collected: 1, total: 3 });
   });
 });
 
@@ -275,7 +273,7 @@ describe('Part G — no cash bonuses', () => {
     expect(missionUi).not.toContain('moneyReward');
     expect(missionUi).not.toContain('payLabel');
     const hud = fs.readFileSync('src/ui/PrototypeHUD.ts', 'utf8');
-    expect(hud).toContain('0/8');
+    expect(hud).toContain('0/6');
     expect(hud).toContain('06:00');
   });
 

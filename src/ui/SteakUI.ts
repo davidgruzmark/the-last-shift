@@ -114,9 +114,6 @@ export class SteakUI {
 
       <div class="hud-panel steak-controls-bar" id="steak-controls-bar">
         <button type="button" class="steak-action-btn" id="btn-steak-flip">${formatKeycapsHtml(i18n.t('steak.btn.flip'))}</button>
-        <button type="button" class="steak-action-btn ${s.hasButter ? 'active' : ''}" id="btn-steak-butter">${formatKeycapsHtml(i18n.t('steak.btn.butter'))}</button>
-        <button type="button" class="steak-action-btn ${s.hasGarlic ? 'active' : ''}" id="btn-steak-garlic">${formatKeycapsHtml(i18n.t('steak.btn.garlic'))}</button>
-        <button type="button" class="steak-action-btn ${s.hasRosemary ? 'active' : ''}" id="btn-steak-rosemary">${formatKeycapsHtml(i18n.t('steak.btn.rosemary'))}</button>
         <button type="button" class="steak-action-btn serve-primary" id="btn-steak-serve">${formatKeycapsHtml(i18n.t('steak.btn.serve'))}</button>
         <button type="button" class="steak-action-btn" id="btn-steak-exit">${formatKeycapsHtml(i18n.t('steak.btn.leave'))}</button>
       </div>
@@ -125,17 +122,8 @@ export class SteakUI {
     this.container.querySelector('#btn-steak-flip')?.addEventListener('click', () => {
       this.steak.flip();
     });
-    this.container.querySelector('#btn-steak-butter')?.addEventListener('click', () => {
-      this.steak.addButter();
-    });
-    this.container.querySelector('#btn-steak-garlic')?.addEventListener('click', () => {
-      this.steak.addGarlic();
-    });
-    this.container.querySelector('#btn-steak-rosemary')?.addEventListener('click', () => {
-      this.steak.addRosemary();
-    });
     this.container.querySelector('#btn-steak-serve')?.addEventListener('click', () => {
-      this.steak.serve();
+      this.steak.removeFromHeat();
     });
     this.container.querySelector('#btn-steak-exit')?.addEventListener('click', () => {
       this.steak.leave();

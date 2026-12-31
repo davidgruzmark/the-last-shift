@@ -44,19 +44,9 @@ export interface BeerEntry extends BeerDefinition {
 }
 
 /**
- * Four real beer brands for Kfir's Beer Collection (purely cosmetic, no combat/driving effect).
+ * Three real beer brands for Kfir's Beer Collection (purely cosmetic, no combat/driving effect).
  */
 export const BEER_CATALOG: readonly BeerDefinition[] = [
-  {
-    id: 'beer-heineken',
-    variant: 'heineken',
-    nameKey: 'item.beer-heineken',
-    descriptionKey: 'beer.heineken.desc',
-    sourceKey: 'beer.heineken.source',
-    flavorKey: 'beer.heineken.flavor',
-    rarity: 'Common',
-    accentColor: '#22c55e',
-  },
   {
     id: 'beer-weihenstephaner',
     variant: 'weihenstephaner',

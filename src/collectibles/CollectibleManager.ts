@@ -6,12 +6,12 @@ import type { Interactable } from '../interaction/Interactable';
 import type { FloorId } from '../world/CollisionManager';
 
 /**
- * Collectible ids retired from the active game (Part C cleanup): the JPG
- * display perfume, Casio G-Shock and Omega Seamaster were removed, and the
- * Rolex Daytona is hidden for now (its catalog/model data is kept so it can
- * return later). Old saves may still list these ids; they are stripped on
- * restore and can never be (re-)granted, so counts can never exceed the
- * obtainable total or make collect-all impossible.
+ * Collectible ids retired from the active game: the JPG display perfume,
+ * Casio G-Shock, Omega Seamaster, TAG Heuer Carrera and Heineken beer were
+ * removed, and the Rolex Daytona is hidden for now (its catalog/model data
+ * is kept so it can return later). Old saves may still list these ids; they
+ * are stripped on restore and can never be (re-)granted, so counts can
+ * never exceed the obtainable total or make collect-all impossible.
  */
 export const RETIRED_COLLECTIBLE_IDS: ReadonlySet<string> = new Set([
   'flashlight-led',
@@ -20,6 +20,8 @@ export const RETIRED_COLLECTIBLE_IDS: ReadonlySet<string> = new Set([
   'watch-gshock',
   'watch-omega-seamaster',
   'watch-rolex-daytona',
+  'watch-tag-carrera',
+  'beer-heineken',
 ]);
 
 export interface CollectibleDefinition {

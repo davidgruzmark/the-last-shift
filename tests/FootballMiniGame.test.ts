@@ -329,6 +329,7 @@ describe('Improvised Employee Football Minigame (Optional, Relocated, Goal Reset
       bus.emit('football:stateChanged', {
         visible: true,
         phase: 'active',
+        opponentId: 'yossi',
         mode: 'match',
         kfirScore: 0,
         opponentScore: 0,
@@ -350,6 +351,7 @@ describe('Improvised Employee Football Minigame (Optional, Relocated, Goal Reset
       bus.emit('football:stateChanged', {
         visible: false,
         phase: 'active',
+        opponentId: 'yossi',
         mode: 'freeplay',
         kfirScore: 3,
         opponentScore: 0,
