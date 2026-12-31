@@ -3,6 +3,21 @@ import { CAMERA_CONFIG } from '../config/constants';
 import type { InputState } from '../core/InputManager';
 import type { CollisionManager } from '../world/CollisionManager';
 
+/**
+ * Over-the-shoulder aim framing. The pivot (crosshair centre) sits right of
+ * and above Kfir, so his body renders left/down of centre and never blocks
+ * the crosshair: at 2.15m with a 0.82m shoulder offset his centre projects
+ * ~0.46 NDC left of centre, head below centre via the raised pivot. The
+ * old 0.55m/2.35m framing left his head/arm over the crosshair. Aim ray is
+ * the camera centre ray (getGazeRay), i.e. exactly through the crosshair.
+ */
+export const AIM_CAMERA = {
+  distance: 2.15,
+  pivotHeight: 1.68,
+  shoulderOffset: 0.82,
+  fov: 50,
+} as const;
+
 function easeInOutCubic(t: number): number {
   const c = Math.max(0, Math.min(1, t));
   return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
@@ -51,6 +66,11 @@ export class ThirdPersonCamera {
 
   getCurrentDistance(): number {
     return this.currentDistance;
+  }
+
+  /** Current blended shoulder offset (0 hip-fire, AIM_CAMERA.shoulderOffset aiming). */
+  getShoulderOffset(): number {
+    return this.activeShoulderOffset;
   }
 
   /** Triggers a short damped camera recoil/impact shake and optional upward pitch kick. */
@@ -106,11 +126,12 @@ export class ThirdPersonCamera {
       CAMERA_CONFIG.maxPitch,
     );
 
-    const modeBlend = 1 - Math.exp(-10 * dt);
-    const targetDistLimit = isAiming ? 2.35 : CAMERA_CONFIG.distance;
-    const targetPivotH = isAiming ? 1.56 : CAMERA_CONFIG.pivotHeight;
-    const targetShoulder = isAiming ? 0.55 : 0;
-    const targetFov = isAiming ? 48 : isSprinting ? 63.5 : 60;
+    // Smooth in/out: exponential blend settles in ~0.35s without a snap.
+    const modeBlend = 1 - Math.exp(-9 * dt);
+    const targetDistLimit = isAiming ? AIM_CAMERA.distance : CAMERA_CONFIG.distance;
+    const targetPivotH = isAiming ? AIM_CAMERA.pivotHeight : CAMERA_CONFIG.pivotHeight;
+    const targetShoulder = isAiming ? AIM_CAMERA.shoulderOffset : 0;
+    const targetFov = isAiming ? AIM_CAMERA.fov : isSprinting ? 63.5 : 60;
 
     this.activeDistanceLimit += (targetDistLimit - this.activeDistanceLimit) * modeBlend;
     this.activePivotHeight += (targetPivotH - this.activePivotHeight) * modeBlend;

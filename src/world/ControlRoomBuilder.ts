@@ -415,7 +415,7 @@ export function buildControlRoom(
       ctx.fillText('SUPERVISOR: KFIR (LAST SHIFT)', 18, 86);
       ctx.fillStyle = '#334155';
       ctx.font = 'bold 18px sans-serif';
-      ctx.fillText('• 08:00 — PARKING LOT CHECK', 18, 122);
+      ctx.fillText('• 06:00 — PARKING LOT CHECK', 18, 122);
       ctx.fillText('• LOCK DOOR ON EXIT', 18, 152);
       ctx.fillStyle = '#b91c1c';
       ctx.font = 'bold 20px monospace';

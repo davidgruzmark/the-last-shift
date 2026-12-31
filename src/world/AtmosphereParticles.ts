@@ -1,10 +1,17 @@
 import * as THREE from 'three';
 
 /**
- * Subtle drifting dust motes around the player — the "particles" word from
- * the graphics-technique list. One THREE.Points draw call, no per-frame
- * allocation: positions live in a box that follows the player and wrap
- * inside it, so the effect works in every zone without zone setup.
+ * Subtle drifting dust motes — the "particles" word from the
+ * graphics-technique list. One THREE.Points draw call, no per-frame
+ * allocation.
+ *
+ * Motes are WORLD-anchored: each has a fixed world position (plus a slow
+ * drift) and the Points object sits at the origin, so the player walks
+ * *through* the dust instead of the whole field following the POV. A mote
+ * is only recycled (wrapped to the opposite side of the volume) once it is
+ * farther than the box half-extent from the player, i.e. far away and
+ * effectively invisible, which keeps density around the player in every
+ * zone without zone setup.
  *
  * Count is driven by the graphics preset (0 on Low). Intensity fades the
  * motes in indoors / at night and almost out in bright outdoor daylight.
@@ -19,8 +26,10 @@ export class AtmosphereParticles {
   private activeCount = 0;
   private intensity = 0;
   private time = 0;
+  /** False until the field has been scattered around the first centre. */
+  private placed = false;
 
-  /** Half-extents of the box the motes drift in, centred on the player. */
+  /** Half-extents of the world volume kept populated around the player. */
   private static readonly BOX = { x: 14, y: 3.2, z: 14 } as const;
 
   constructor(maxCount = 700) {
@@ -51,7 +60,7 @@ export class AtmosphereParticles {
 
     this.material = new THREE.PointsMaterial({
       color: 0xfff3d6,
-      size: 0.045,
+      size: 0.04,
       sizeAttenuation: true,
       map: AtmosphereParticles.createSpriteTexture(),
       transparent: true,
@@ -108,36 +117,59 @@ export class AtmosphereParticles {
     if (this.activeCount === 0) return;
 
     const clampedTarget = Math.max(0, Math.min(1, targetIntensity));
-    const ease = Math.min(1, dt * 1.5);
+    const ease = Math.min(1, Math.max(0, dt) * 1.5);
     this.intensity += (clampedTarget - this.intensity) * ease;
-    this.material.opacity = 0.34 * this.intensity;
+    this.material.opacity = 0.22 * this.intensity;
     this.points.visible = this.intensity > 0.01;
-    if (!this.points.visible || dt <= 0) {
-      this.points.position.set(center.x, center.y, center.z);
-      return;
-    }
 
-    this.time += dt;
-    this.points.position.set(center.x, center.y, center.z);
+    // World-anchored: the Points object never moves with the player.
+    this.points.position.set(0, 0, 0);
 
     const { x, y, z } = AtmosphereParticles.BOX;
-    for (let i = 0; i < this.activeCount; i += 1) {
-      const seed = this.seeds[i];
-      const ix = i * 3;
-      // Slow sideways drift + gentle bob; each mote has its own phase.
-      this.positions[ix] += Math.sin(this.time * 0.12 + seed) * 0.05 * dt + 0.02 * dt;
-      this.positions[ix + 1] += Math.sin(this.time * 0.35 + seed * 2.1) * 0.03 * dt;
-      this.positions[ix + 2] += Math.cos(this.time * 0.1 + seed) * 0.05 * dt;
+    if (!this.placed) {
+      // First placement only: scatter the initial local field around the
+      // player. After this, motes keep their world positions.
+      for (let i = 0; i < this.maxCount; i += 1) {
+        this.positions[i * 3] += center.x;
+        this.positions[i * 3 + 1] += center.y;
+        this.positions[i * 3 + 2] += center.z;
+      }
+      this.placed = true;
+    }
 
-      if (this.positions[ix] > x) this.positions[ix] -= x * 2;
-      if (this.positions[ix] < -x) this.positions[ix] += x * 2;
-      if (this.positions[ix + 2] > z) this.positions[ix + 2] -= z * 2;
-      if (this.positions[ix + 2] < -z) this.positions[ix + 2] += z * 2;
-      if (this.positions[ix + 1] > y) this.positions[ix + 1] = 0.1;
-      if (this.positions[ix + 1] < 0) this.positions[ix + 1] = y - 0.1;
+    if (dt > 0) {
+      this.time += dt;
+      for (let i = 0; i < this.activeCount; i += 1) {
+        const seed = this.seeds[i];
+        const ix = i * 3;
+        // Slow sideways drift + gentle bob; each mote has its own phase.
+        this.positions[ix] += Math.sin(this.time * 0.12 + seed) * 0.05 * dt + 0.02 * dt;
+        this.positions[ix + 1] += Math.sin(this.time * 0.35 + seed * 2.1) * 0.03 * dt;
+        this.positions[ix + 2] += Math.cos(this.time * 0.1 + seed) * 0.05 * dt;
+      }
+    }
+
+    // Recycle only motes that ended up far from the player (walked past,
+    // floor change, teleport): wrap them to the opposite side of the
+    // volume. Motes near the player never move with the POV.
+    for (let i = 0; i < this.activeCount; i += 1) {
+      const ix = i * 3;
+      this.positions[ix] = center.x + AtmosphereParticles.wrapDelta(this.positions[ix] - center.x, x);
+      this.positions[ix + 2] =
+        center.z + AtmosphereParticles.wrapDelta(this.positions[ix + 2] - center.z, z);
+      const relY = this.positions[ix + 1] - center.y;
+      const spanY = y + 0.1;
+      this.positions[ix + 1] =
+        center.y - 0.1 + (((relY + 0.1) % spanY) + spanY) % spanY;
     }
     const attr = this.geometry.getAttribute('position') as THREE.BufferAttribute;
     attr.needsUpdate = true;
+  }
+
+  /** Wrap a centre-relative offset into [-half, half) toroidally. */
+  private static wrapDelta(delta: number, half: number): number {
+    const span = half * 2;
+    return ((((delta + half) % span) + span) % span) - half;
   }
 
   dispose(): void {

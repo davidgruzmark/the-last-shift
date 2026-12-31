@@ -173,10 +173,11 @@ describe('Audio & Footsteps Audit', () => {
         sfx.playFootstep(surface, false);
 
         expect(env.oscStarts.length).toBe(0);
-        expect(env.bufferSourceStarts.length).toBe(2);
+        // ONE coherent source per step (was body+brush layers that read as
+        // two different footsteps at once, worst in Security Breach).
+        expect(env.bufferSourceStarts.length).toBe(1);
         expect(env.bufferSourceStarts[0]?.loop).toBe(false);
         expect(env.bufferSourceStarts[0]?.filterType).toBe('lowpass');
-        expect(env.bufferSourceStarts[1]?.filterType).toBe('bandpass');
         expect(env.bufferSourceStarts[0]?.maxSample).toBeGreaterThan(0);
 
         const maxPeakGain = env.gainOps.reduce((m, op) => Math.max(m, op.value), 0);
@@ -188,12 +189,11 @@ describe('Audio & Footsteps Audit', () => {
         expect(profile.attackSec).toBeLessThanOrEqual(0.012);
         expect(profile.durationSec).toBeGreaterThanOrEqual(0.055);
         expect(profile.durationSec).toBeLessThanOrEqual(0.085);
-        expect(profile.bodyCutoff).toBeGreaterThanOrEqual(350);
-        expect(profile.bodyCutoff).toBeLessThanOrEqual(550);
-        expect(profile.bodyQ).toBeLessThanOrEqual(0.7);
-        expect(profile.brushCutoff).toBeGreaterThanOrEqual(900);
-        expect(profile.brushCutoff).toBeLessThanOrEqual(1300);
-        expect(profile.brushQ).toBeLessThanOrEqual(0.8);
+        expect(profile.cutoff).toBeGreaterThanOrEqual(450);
+        expect(profile.cutoff).toBeLessThanOrEqual(750);
+        expect(profile.q).toBeLessThanOrEqual(0.7);
+        expect(profile.peak).toBeGreaterThan(0.03);
+        expect(profile.peak).toBeLessThan(0.06);
       });
     }
   });

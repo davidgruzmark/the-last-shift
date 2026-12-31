@@ -119,7 +119,7 @@ describe('Improvised Employee Football Minigame (Optional, Relocated, Goal Reset
     // Match won -> ended screen shown (replayable with E), Personal Football & Friends burst granted, Mission 1 still unblocked!
     expect(football.getSnapshot().winner).toBe('kfir');
     expect(football.isMatchEnded()).toBe(true);
-    expect(mm.getActiveMission()?.id).toBe('mission-00');
+    expect(mm.getActiveMission()?.id).toBe('mission-11');
     expect(mm.getSnapshot().campaignOrdinal).toBe(1);
     expect(collectibles.hasCollected('personal-football')).toBe(true);
     expect(phone.hasGroupEventSent('m6-complete')).toBe(true);

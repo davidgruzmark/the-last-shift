@@ -6,47 +6,48 @@ import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { SLOW_MO_CONFIG, TimeScaleController } from '../src/game/TimeScaleController';
 import { i18n } from '../src/i18n/LocalizationManager';
 
-describe('Phase 6.2 Watch Collection (4/4) & Legendary Watch Slow-Motion', () => {
+describe('Watch Collection (TAG only; Casio/Omega removed, Rolex hidden) & Slow-Motion', () => {
   afterEach(() => {
     i18n.setLanguage('en');
   });
 
-  it('tracks all 4 watch tiers on top of CollectibleManager without duplicate counting', () => {
+  it('only the TAG Heuer is obtainable; Casio/Omega are gone and the Rolex is hidden', () => {
     const bus = new EventBus<GameEvents>();
     const cm = new CollectibleManager(bus);
     const watches = new WatchCollection(cm, bus);
 
-    expect(WATCH_CATALOG.map((w) => w.rarity)).toEqual(['Common', 'Rare', 'Epic', 'Legendary']);
-    expect(watches.getProgress()).toEqual({ collected: 0, total: 4 });
+    // Catalog keeps TAG (obtainable) + Rolex data (hidden, not obtainable).
+    expect(WATCH_CATALOG.map((w) => w.id)).toEqual(['watch-tag-carrera', 'watch-rolex-daytona']);
+    expect(WATCH_CATALOG.find((w) => w.id === 'watch-rolex-daytona')?.obtainableInBuild).toBe(false);
+    expect(watches.getEntries().map((w) => w.id)).toEqual(['watch-tag-carrera']);
+    expect(watches.getProgress()).toEqual({ collected: 0, total: 1 });
     expect(watches.hasLegendaryWatch()).toBe(false);
 
-    // Non-watch reward must not affect watch count
-    cm.grantRewardItem('perfume-jpg-le-male', 'Jean Paul Gaultier Le Male Le Parfum');
-    expect(watches.getProgress()).toEqual({ collected: 0, total: 4 });
-
-    // M03 Gold Rolex Daytona granted via reward path integrates cleanly & unlocks Slow-Motion
-    cm.grantRewardItem('watch-rolex-daytona', 'Rolex Cosmograph Daytona (Gold Ref. 126508)');
-    expect(watches.hasWatch('watch-rolex-daytona')).toBe(true);
+    // Removed/hidden watches can never be granted or unlocked.
+    expect(cm.grantRewardItem('watch-gshock', 'Casio')).toBe(false);
+    expect(cm.grantRewardItem('watch-omega-seamaster', 'Omega')).toBe(false);
+    expect(cm.grantRewardItem('watch-rolex-daytona', 'Rolex')).toBe(false);
+    expect(watches.unlockWatch('watch-gshock')).toBe(false);
+    expect(watches.unlockWatch('watch-omega-seamaster')).toBe(false);
     expect(watches.unlockWatch('watch-rolex-daytona')).toBe(false);
-    expect(watches.getProgress()).toEqual({ collected: 1, total: 4 });
-    expect(watches.hasLegendaryWatch()).toBe(true);
+    expect(watches.hasWatch('watch-rolex-daytona')).toBe(false);
+    expect(watches.hasLegendaryWatch()).toBe(false);
+    expect(watches.getProgress()).toEqual({ collected: 0, total: 1 });
 
-    // Common, Rare, Epic watches unlock cleanly without duplicates
-    expect(watches.unlockWatch('watch-gshock')).toBe(true);
-    expect(watches.unlockWatch('watch-omega-seamaster')).toBe(true);
+    // TAG unlocks cleanly without duplicates and completes the collection.
     expect(watches.unlockWatch('watch-tag-carrera')).toBe(true);
     expect(watches.unlockWatch('watch-tag-carrera')).toBe(false);
-    expect(watches.getProgress()).toEqual({ collected: 4, total: 4 });
+    expect(watches.getProgress()).toEqual({ collected: 1, total: 1 });
 
-    // Localized Hebrew watch labels
+    // Localized Hebrew watch label
     i18n.setLanguage('he');
     const heEntries = watches.getEntries();
-    expect(heEntries[0].name).toBe('Casio G-Shock DW-5600E');
-    expect(heEntries[3].rarityLabel).toBe('אגדי');
+    expect(heEntries).toHaveLength(1);
+    expect(heEntries[0].name).toBe('TAG Heuer Carrera Chronograph');
   });
 
-  it('builds 4 distinct detailed low-poly 3D wristwatches with cases, dials, crystals, crowns, and straps', () => {
-    const rarities: WatchVisualRarity[] = ['Common', 'Rare', 'Epic', 'Legendary'];
+  it('builds the 2 remaining detailed low-poly 3D wristwatches (TAG + hidden Rolex) with cases, dials, crystals, crowns, and straps', () => {
+    const rarities: WatchVisualRarity[] = ['Epic', 'Legendary'];
     const childCounts: number[] = [];
     for (const rarity of rarities) {
       const rig = createWatchModel(rarity);
@@ -59,16 +60,12 @@ describe('Phase 6.2 Watch Collection (4/4) & Legendary Watch Slow-Motion', () =>
       expect(rig.group.getObjectByName('WatchCrystal')).toBeDefined();
       expect(rig.group.getObjectByName('WatchClasp')).toBeDefined();
       childCounts.push(rig.group.getObjectByName('WatchAssembly')!.children.length);
-      if (rarity === 'Epic' || rarity === 'Legendary') {
-        expect(rig.sparkles).toHaveLength(4);
-      } else {
-        expect(rig.sparkles).toHaveLength(0);
-      }
+      expect(rig.sparkles).toHaveLength(4);
     }
     // Verify Gold Rolex Daytona contains 3 Daytona chronograph subdials & physically connected strap links
     const legRig = createWatchModel('Legendary');
     expect(legRig.group.getObjectByName('DaytonaSubdial')).toBeDefined();
-    expect(new Set(childCounts).size).toBeGreaterThanOrEqual(3);
+    expect(childCounts).toHaveLength(2);
 
     for (const rarity of rarities) {
       const rig = createWatchModel(rarity);

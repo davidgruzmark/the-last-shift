@@ -28,7 +28,7 @@ export class OnboardingUI {
     isSavedShift: false,
     missionOrdinal: 1,
     missionTitle: null,
-    shiftClockText: '08:05',
+    shiftClockText: '06:00',
   };
   private unsubLang?: () => void;
 

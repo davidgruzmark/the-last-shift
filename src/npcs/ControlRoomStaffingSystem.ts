@@ -68,15 +68,21 @@ export function createControlRoomStaffNavGraph(): NavGraph {
   g.addNode({ id: 'ctrl-center', position: new THREE.Vector3(-0.8, 0, 1.5), floor: 1, kind: 'floor' });
   g.addNode({ id: 'staff-door-in', position: new THREE.Vector3(-3.0, 0, 4.8), floor: 1, kind: 'door', doorId: 'staff-break-door' });
   g.addNode({ id: 'staff-door-out', position: new THREE.Vector3(-3.0, 0, 7.6), floor: 1, kind: 'door', doorId: 'staff-break-door' });
+  // Each guard owns a distinct rest spot; the south aisle routes relief
+  // traffic around the resting guard instead of through his position.
   g.addNode({ id: 'staff-rest-a', position: new THREE.Vector3(-1.2, 0, 9.2), floor: 1, kind: 'floor' });
   g.addNode({ id: 'staff-rest-b', position: new THREE.Vector3(4.5, 0, 8.8), floor: 1, kind: 'floor' });
+  g.addNode({ id: 'staff-aisle-a', position: new THREE.Vector3(-1.2, 0, 10.8), floor: 1, kind: 'floor' });
+  g.addNode({ id: 'staff-aisle-b', position: new THREE.Vector3(4.5, 0, 10.8), floor: 1, kind: 'floor' });
 
   g.addEdge({ from: 'seat-b', to: 'approach-b', kind: 'walk', requiresAuth: true });
   g.addEdge({ from: 'approach-b', to: 'ctrl-center', kind: 'walk', requiresAuth: true });
   g.addEdge({ from: 'ctrl-center', to: 'staff-door-in', kind: 'walk', requiresAuth: true });
   g.addEdge({ from: 'staff-door-in', to: 'staff-door-out', kind: 'door', requiresAuth: true });
-  g.addEdge({ from: 'staff-door-out', to: 'staff-rest-a', kind: 'walk' });
-  g.addEdge({ from: 'staff-rest-a', to: 'staff-rest-b', kind: 'walk' });
+  g.addEdge({ from: 'staff-door-out', to: 'staff-aisle-a', kind: 'walk' });
+  g.addEdge({ from: 'staff-aisle-a', to: 'staff-aisle-b', kind: 'walk' });
+  g.addEdge({ from: 'staff-aisle-a', to: 'staff-rest-a', kind: 'walk' });
+  g.addEdge({ from: 'staff-aisle-b', to: 'staff-rest-b', kind: 'walk' });
   return g;
 }
 
@@ -176,8 +182,10 @@ export class ControlRoomStaffingSystem {
       if (this.transitionProgress >= 1) {
         this.collision.setColliderEnabled('ctrl-chair-b', true);
         this.phase = 'departing';
+        // Outgoing guard rests at his OWN spot (guard 0 -> rest-a, guard 1
+        // -> rest-b), never on top of the relief guard waiting there.
         const restGoal =
-          this.activeGuardIdx === 0 ? 'staff-rest-b' : 'staff-rest-a';
+          this.activeGuardIdx === 0 ? 'staff-rest-a' : 'staff-rest-b';
         const nodes = this.navGraph.findPath('approach-b', restGoal, {
           authorizedForControlRoom: true,
         });

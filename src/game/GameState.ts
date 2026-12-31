@@ -37,7 +37,6 @@ export interface GameState {
   activePrompt: string | null;
   activeOverlay: ActiveOverlay;
   unreadMessages: number;
-  money: number;
   activeMissionId: string | null;
   activeMissionNumber: number;
   activeCampaignOrdinal: number | null;
@@ -89,7 +88,6 @@ export function createInitialGameState(): GameState {
     activePrompt: null,
     activeOverlay: 'none',
     unreadMessages: 0,
-    money: 0,
     activeMissionId: null,
     activeMissionNumber: 0,
     activeCampaignOrdinal: null,
@@ -103,13 +101,13 @@ export function createInitialGameState(): GameState {
     weaponDrawn: false,
     aimMode: 'toggle',
     weaponHintUnlocked: false,
-    shiftClockText: '08:05',
+    shiftClockText: '06:00',
     onboardingActive: false,
     footballMode: 'none',
     perfumesCollected: 0,
-    perfumesTotal: 4,
+    perfumesTotal: 3,
     watchesCollected: 0,
-    watchesTotal: 4,
+    watchesTotal: 1,
     beersCollected: 0,
     beersTotal: 4,
     slowMoUnlocked: false,

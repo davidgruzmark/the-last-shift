@@ -116,8 +116,25 @@ interface CustomerActor {
   checkoutLaneIndex: number;
   checkoutSlot: number;
   checkoutPayTimer: number;
+  /** Latched while stepped aside for a queue-inversion pass (see stepCheckoutActor). */
+  checkoutSteppedAside: boolean;
   peerAvoidanceSides: Map<string, number>;
   routeStallTimer: number;
+  /** Consecutive stall escalations (repath, then skip target) since last real movement. */
+  stallEscalations: number;
+  /**
+   * Net-progress anchor: where the actor was when the current progress
+   * window opened. Per-step movement can jitter ±5cm in a separation
+   * equilibrium (employee/peer avoidance vs route steering cancelling
+   * out), which used to reset the stall detector forever while the actor
+   * never actually went anywhere. Only net displacement from this anchor
+   * counts as progress.
+   */
+  progressAnchor: THREE.Vector3 | null;
+  progressTimer: number;
+  /** Cached per-actor offset waypoint target (see offsetWaypointTarget). */
+  offsetTargetKey: string;
+  offsetTarget: [number, number] | null;
   parkingExitRoute: readonly [number, number][];
   parkingWaypointIdx: number;
   midPauseTimer: number;
@@ -655,8 +672,14 @@ export class CustomerAISystem {
         checkoutLaneIndex: -1,
         checkoutSlot: -1,
         checkoutPayTimer: 0,
+        checkoutSteppedAside: false,
         peerAvoidanceSides: new Map(),
         routeStallTimer: 0,
+        stallEscalations: 0,
+        progressAnchor: null,
+        progressTimer: 0,
+        offsetTargetKey: '',
+        offsetTarget: null,
         parkingExitRoute: this.parkingExitPath,
         parkingWaypointIdx: 0,
         midPauseTimer: 4.0 + ((actorIdx * 2.37) % 9.0) + Math.random() * 8.0,
@@ -741,6 +764,7 @@ export class CustomerAISystem {
       return false;
     }
     actor.checkoutLaneIndex = laneIdx;
+    actor.checkoutSteppedAside = false;
     actor.checkoutSlot = lane.queue.length;
     actor.pauseTimer = 0;
     lane.queue.push(actor);
@@ -997,19 +1021,65 @@ export class CustomerAISystem {
     // 3. Approaching Restaurant Seat or Escalator Boarding Point
     if (actor.headingToSeat && actor.def.dynamicSeat) {
       const [sx, sy, sz] = actor.def.dynamicSeat.seat.position;
+      const [ax, az] = actor.def.dynamicSeat.approach;
       const dist = Math.hypot(sx - actor.position.x, sz - actor.position.z);
-      if (dist < 0.35) {
+      const sitDown = (): void => {
         actor.position.set(sx, sy, sz);
-        actor.facingYaw = actor.def.dynamicSeat.seat.facingYaw;
+        actor.facingYaw = actor.def.dynamicSeat!.seat.facingYaw;
         actor.rig.root.position.copy(actor.position);
         actor.rig.root.rotation.y = actor.facingYaw;
         actor.seated = true;
         actor.headingToSeat = false;
-        actor.seatTimer = actor.def.dynamicSeat.sitDuration;
+        actor.seatTimer = actor.def.dynamicSeat!.sitDuration;
+        actor.routeStallTimer = 0;
+        actor.stallEscalations = 0;
         this.applySeatedPose(actor, 1);
+      };
+      if (dist < 0.35) {
+        sitDown();
         return;
       }
-      this.steerMoveActor(actor, sx, sz, dt, playerPos, playerFloor, employeeNpcs, 1, dialogueClearance);
+      const distApproach = Math.hypot(ax - actor.position.x, az - actor.position.z);
+      if (distApproach > 0.45) {
+        // Route to the walkable approach point, NOT the seat itself: the
+        // seat position overlaps the chair/table collider, so a walk route
+        // to it is always empty and the customer froze wherever they were
+        // when the seat visit triggered.
+        this.steerMoveActor(actor, ax, az, dt, playerPos, playerFloor, employeeNpcs, 1, dialogueClearance, 'seat');
+        return;
+      }
+      // Final glide from the approach point into the chair: direct movement
+      // (no walk route; the destination is intentionally inside the chair
+      // footprint), with a stall fallback that sits or abandons the seat.
+      const step = Math.min(dist, actor.effectiveSpeed * 0.7 * dt);
+      const beforeX = actor.position.x;
+      const beforeZ = actor.position.z;
+      actor.position.x += ((sx - actor.position.x) / dist) * step;
+      actor.position.z += ((sz - actor.position.z) / dist) * step;
+      actor.position.y = sy;
+      actor.facingYaw = lerpAngle(
+        actor.facingYaw,
+        Math.atan2(sx - beforeX, sz - beforeZ),
+        Math.min(1, 5.0 * dt),
+        3.0 * dt,
+      );
+      actor.rig.root.position.copy(actor.position);
+      actor.rig.root.rotation.y = actor.facingYaw;
+      this.collision.setDynamicActor(
+        actor.def.id,
+        actor.position.x,
+        actor.position.y,
+        actor.position.z,
+        CUSTOMER_RADIUS,
+        1.75,
+        actor.currentFloor,
+      );
+      if (Math.hypot(actor.position.x - beforeX, actor.position.z - beforeZ) < 0.005) {
+        this.handleStall(actor, dt, 'seat');
+      } else {
+        actor.routeStallTimer = 0;
+      }
+      this.animateCustomer(actor, dt, true);
       return;
     }
 
@@ -1037,7 +1107,7 @@ export class CustomerAISystem {
           actor.rig.root.rotation.y = actor.facingYaw;
           return;
         }
-        this.steerMoveActor(actor, bx, bz, dt, playerPos, playerFloor, employeeNpcs, 1, dialogueClearance);
+        this.steerMoveActor(actor, bx, bz, dt, playerPos, playerFloor, employeeNpcs, 1, dialogueClearance, 'escalator');
         return;
       }
     }
@@ -1048,13 +1118,22 @@ export class CustomerAISystem {
         : actor.def.multiFloorEscalator.f2Loop
       : actor.def.waypoints;
 
-    const [tx, tz] = activeWaypoints[actor.waypointIndex % activeWaypoints.length];
+    const [rawTx, rawTz] = activeWaypoints[actor.waypointIndex % activeWaypoints.length];
+    // Per-actor offset slot: shared waypoint points (corridor junctions,
+    // restaurant spots also used by friend patrols) otherwise pull several
+    // customers onto the exact same spot, where separation steering and
+    // the arrival radius fight each other and the cluster never disperses.
+    const [tx, tz] = this.offsetWaypointTarget(actor, rawTx, rawTz, actor.waypointIndex);
     const toTargetX = tx - actor.position.x;
     const toTargetZ = tz - actor.position.z;
     const distToTarget = Math.hypot(toTargetX, toTargetZ);
 
     if (actor.pauseTimer > 0) {
       actor.pauseTimer = Math.max(0, actor.pauseTimer - dt);
+      // Browsing/paused customers still keep personal space: without this a
+      // cluster that formed at a shared point stayed frozen for the whole
+      // pause (separation only ran while steering).
+      this.applyPersonalSpaceSeparation(actor, dt, playerPos, playerFloor, employeeNpcs);
       actor.rig.headGroup.rotation.y =
         Math.sin(actor.walkCycle * actor.headSwayFreq + actor.headSwayPhase) * 0.18;
       this.animateCustomer(actor, dt, false);
@@ -1114,7 +1193,7 @@ export class CustomerAISystem {
       return;
     }
 
-    this.steerMoveActor(actor, tx, tz, dt, playerPos, playerFloor, employeeNpcs, 1, dialogueClearance);
+    this.steerMoveActor(actor, tx, tz, dt, playerPos, playerFloor, employeeNpcs, 1, dialogueClearance, 'waypoint');
   }
 
   private stepCheckoutActor(
@@ -1142,18 +1221,62 @@ export class CustomerAISystem {
       // at her slot while slot 0 is close behind her and still approaching.
       // Normal queue order/timing is untouched. Once aside, she stays aside
       // until slot 0 is paying — stepping back early re-blocks the lane.
-      const stepAside =
+      // Latch the step-aside: releasing it as soon as slot 0's z passes this
+      // slot (the old condition) snapped this shopper and her parked cart
+      // back into the aisle while slot 0 was still squeezing past, wedging
+      // slot 0 between the counter and this cart short of the till. Stay
+      // aside until slot 0 is actually paying (or gone / we advance).
+      if (
+        actor.checkoutSlot === 0 ||
+        frontShopper === undefined ||
+        frontShopper === actor ||
+        frontShopper.checkoutPhase === 'paying' ||
+        frontShopper.checkoutPhase === 'exiting_to_parking' ||
+        frontShopper.checkoutPhase === 'parking_lot' ||
+        frontShopper.checkoutPhase === 'none'
+      ) {
+        actor.checkoutSteppedAside = false;
+      } else if (
         actor.checkoutSlot > 0 &&
         actor.checkoutPhase === 'queuing' &&
-        frontShopper !== undefined &&
-        frontShopper !== actor &&
         frontShopper.checkoutPhase === 'approach_lane' &&
         frontShopper.position.z < slotZ + 0.2 &&
         Math.hypot(
           frontShopper.position.x - actor.position.x,
           frontShopper.position.z - actor.position.z,
-        ) < 2.4;
+        ) < 2.4
+      ) {
+        actor.checkoutSteppedAside = true;
+      }
+      const stepAside = actor.checkoutSteppedAside && actor.checkoutSlot > 0;
       const slotX = stepAside ? rawSlotX - 0.95 : rawSlotX;
+      // Slot 0 must not snap into the pay slot while the previous shopper
+      // is still exiting through it: hold at the queue head until she has
+      // cleared well past the slot, or the two bodies overlap at the till.
+      if (actor.checkoutSlot === 0) {
+        const exitingBlocker = this.actors.some(
+          (other) =>
+            other !== actor &&
+            other.checkoutLaneIndex === actor.checkoutLaneIndex &&
+            (other.checkoutPhase === 'exiting_to_parking' ||
+              other.checkoutPhase === 'parking_lot') &&
+            Math.hypot(other.position.x - slotX, other.position.z - slotZ) < 1.7,
+        );
+        if (exitingBlocker) {
+          this.steerMoveActor(
+            actor,
+            slotX,
+            slotZ - 1.15,
+            dt,
+            playerPos,
+            playerFloor,
+            employeeNpcs,
+            1,
+            dialogueClearance,
+          );
+          return;
+        }
+      }
       const dist = Math.hypot(slotX - actor.position.x, slotZ - actor.position.z);
       // A shopper returning from the step-aside spot is already 'queuing';
       // snap her straight back to the exact slot instead of drifting in.
@@ -1229,14 +1352,26 @@ export class CustomerAISystem {
         navX = 21.0;
         navZ = 15.4;
       } else if (
-        actor.position.x > lane.counterX - 0.3 &&
+        actor.position.x > lane.counterX + 0.4 &&
         actor.position.z > 15.8
       ) {
-        // South/east of the checkout counter: step north to the open corridor (z=14.8) first
+        // Well east of the checkout counter (past its east face): step north
+        // to the open corridor (z=14.8) first. The +0.4 hysteresis matters:
+        // a slot-0 shopper squeezed east by the queue behind her sits around
+        // counterX-0.2..counterX+0.2, and bouncing her north from there
+        // looped forever (north to align, south to the slot, squeezed east,
+        // north again) without ever reaching the till.
         navX = actor.position.x;
         navZ = 14.8;
-      } else if (Math.abs(actor.position.x - lane.laneX) > 0.35) {
-        // Move horizontally along the open north checkout corridor (z=14.8) to align cleanly with laneX
+      } else if (
+        Math.abs(actor.position.x - lane.laneX) > 0.35 &&
+        (actor.position.z < 15.6 || Math.abs(actor.position.x - lane.laneX) > 1.1)
+      ) {
+        // Move horizontally along the open north checkout corridor (z=14.8) to
+        // align cleanly with laneX — but only while still north of the queue
+        // aisle or badly misaligned. Once in the aisle (z >= 15.6) a small
+        // lateral offset heads straight for the slot instead of being sent
+        // back north, which oscillated against queue separation pressure.
         navX = lane.laneX;
         navZ = 14.8;
       } else if (waitingForAheadToPass) {
@@ -1297,7 +1432,13 @@ export class CustomerAISystem {
     }
 
     if (actor.checkoutPhase === 'exiting_to_parking' || actor.checkoutPhase === 'parking_lot') {
-      const [px, pz] = actor.parkingExitRoute[actor.parkingWaypointIdx];
+      const [rawPx, rawPz] = actor.parkingExitRoute[actor.parkingWaypointIdx];
+      const [px, pz] = this.offsetWaypointTarget(
+        actor,
+        rawPx,
+        rawPz,
+        100 + actor.parkingWaypointIdx,
+      );
       const dist = Math.hypot(px - actor.position.x, pz - actor.position.z);
       if (actor.position.z >= 24.5) {
         actor.checkoutPhase = 'parking_lot';
@@ -1311,7 +1452,7 @@ export class CustomerAISystem {
           return;
         }
       }
-      this.steerMoveActor(actor, px, pz, dt, playerPos, playerFloor, employeeNpcs, 1, dialogueClearance);
+      this.steerMoveActor(actor, px, pz, dt, playerPos, playerFloor, employeeNpcs, 1, dialogueClearance, 'waypoint');
       return;
     }
   }
@@ -1366,6 +1507,245 @@ export class CustomerAISystem {
     }
   }
 
+  /** Deterministic per-actor hash (stable across runs; no Math.random). */
+  private actorHash(actor: CustomerActor): number {
+    let h = 2166136261;
+    for (let i = 0; i < actor.def.id.length; i++) {
+      h ^= actor.def.id.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) / 4294967296;
+  }
+
+  /**
+   * Per-actor offset slot around a shared waypoint point. The offset
+   * direction is deterministic per actor and rotates per waypoint, and the
+   * candidate is validated walkable/clear (falling back to smaller radii,
+   * other directions, then the raw point) so an offset never targets
+   * furniture or a wall. Cached per (floor, waypoint, point).
+   */
+  private offsetWaypointTarget(
+    actor: CustomerActor,
+    tx: number,
+    tz: number,
+    waypointIndex: number,
+  ): [number, number] {
+    const key = `${actor.currentFloor}:${waypointIndex}:${tx},${tz}`;
+    if (actor.offsetTargetKey === key && actor.offsetTarget) {
+      return actor.offsetTarget;
+    }
+    const floorY = this.getFloorY(actor.currentFloor);
+    const baseAngle = this.actorHash(actor) * Math.PI * 2 + waypointIndex * 2.399963;
+    let chosen: [number, number] = [tx, tz];
+    outer: for (const radius of [0.42, 0.3, 0.18]) {
+      for (let k = 0; k < 4; k++) {
+        const angle = baseAngle + (k * Math.PI) / 2;
+        const cx = tx + Math.cos(angle) * radius;
+        const cz = tz + Math.sin(angle) * radius;
+        const pos = new THREE.Vector3(cx, floorY, cz);
+        const ok =
+          actor.currentFloor === 2
+            ? this.collision.isWalkablePosition(pos, CUSTOMER_RADIUS, 1.75, actor.currentFloor)
+            : this.collision.isPositionClear(pos, CUSTOMER_RADIUS, 1.75);
+        if (ok) {
+          chosen = [cx, cz];
+          break outer;
+        }
+      }
+    }
+    actor.offsetTargetKey = key;
+    actor.offsetTarget = chosen;
+    return chosen;
+  }
+
+  /**
+   * Gentle personal-space separation for actors that are not steering
+   * (browsing pause): push away from peers/employees/player inside ~0.9m,
+   * resolved through world collision so nobody is pushed into furniture.
+   */
+  private applyPersonalSpaceSeparation(
+    actor: CustomerActor,
+    dt: number,
+    playerPos: THREE.Vector3,
+    playerFloor: FloorId,
+    employeeNpcs: readonly NPCInteraction[],
+  ): void {
+    const PERSONAL_SPACE = 0.9;
+    let pushX = 0;
+    let pushZ = 0;
+    const addPush = (ox: number, oz: number): void => {
+      const dx = actor.position.x - ox;
+      const dz = actor.position.z - oz;
+      const dist = Math.hypot(dx, dz);
+      if (dist >= PERSONAL_SPACE) return;
+      if (dist > 1e-4) {
+        const strength = (PERSONAL_SPACE - dist) / PERSONAL_SPACE;
+        pushX += (dx / dist) * strength;
+        pushZ += (dz / dist) * strength;
+      } else {
+        // Coincident: each actor breaks away in its own deterministic
+        // direction instead of every actor pushing the same way.
+        const angle = this.actorHash(actor) * Math.PI * 2;
+        pushX += Math.cos(angle);
+        pushZ += Math.sin(angle);
+      }
+    };
+    for (const other of this.actors) {
+      if (other === actor || other.currentFloor !== actor.currentFloor) continue;
+      if (other.escalatorPhase !== 'none') continue;
+      addPush(other.position.x, other.position.z);
+    }
+    for (const emp of employeeNpcs) {
+      if (emp.floor !== actor.currentFloor) continue;
+      const empPos = emp.getWorldPosition();
+      if (Math.abs(empPos.y - actor.position.y) >= 2.0) continue;
+      addPush(empPos.x, empPos.z);
+    }
+    if (playerFloor === actor.currentFloor) {
+      addPush(playerPos.x, playerPos.z);
+    }
+    const pushLen = Math.hypot(pushX, pushZ);
+    if (pushLen < 1e-4) return;
+    const step = Math.min(0.5 * dt, 0.05) * Math.min(1, pushLen);
+    const floorY = this.getFloorY(actor.currentFloor);
+    const probePos = actor.position.clone();
+    probePos.y = floorY;
+    const resolved = this.collision.resolvePlayerMovement(
+      probePos,
+      new THREE.Vector3((pushX / pushLen) * step, 0, (pushZ / pushLen) * step),
+      CUSTOMER_RADIUS,
+      1.75,
+      actor.def.id,
+    );
+    if (
+      actor.currentFloor === 2 &&
+      !this.collision.isWalkablePosition(resolved.position, CUSTOMER_RADIUS, 1.75, actor.currentFloor)
+    ) {
+      return;
+    }
+    actor.position.set(resolved.position.x, floorY, resolved.position.z);
+    actor.rig.root.position.copy(actor.position);
+    this.collision.setDynamicActor(
+      actor.def.id,
+      actor.position.x,
+      actor.position.y,
+      actor.position.z,
+      CUSTOMER_RADIUS,
+      1.75,
+      actor.currentFloor,
+    );
+  }
+
+  /**
+   * Stall escalation shared by every steering failure mode (empty route,
+   * unwalkable step, movement cancelled by separation/collision): first
+   * repath, then — where the caller allows it — skip to a new target so a
+   * blocked point (player standing on it, peer equilibrium, bad route)
+   * can never freeze a customer for the rest of the session.
+   */
+  private handleStall(actor: CustomerActor, dt: number, stuckSkip: 'none' | 'waypoint' | 'seat' | 'escalator'): void {
+    actor.routeStallTimer += dt;
+    if (actor.routeStallTimer < 1.4) return;
+    actor.routeStallTimer = 0;
+    this.escalateStall(actor, stuckSkip);
+  }
+
+  /**
+   * One stall escalation step: first a repath, then (second consecutive
+   * escalation with no net progress in between) skip the target where the
+   * caller allows it, or a deterministic sidestep where it does not
+   * (checkout approach: the slot is still the goal, just break the
+   * equilibrium that is holding the shopper in place).
+   */
+  private escalateStall(
+    actor: CustomerActor,
+    stuckSkip: 'none' | 'waypoint' | 'seat' | 'escalator',
+  ): void {
+    actor.stallEscalations += 1;
+    actor.walkRoute = [];
+    actor.walkRouteGoal = null;
+    actor.walkRouteIdx = 0;
+    actor.peerAvoidanceSides.clear();
+    if (actor.stallEscalations >= 2) {
+      actor.stallEscalations = 0;
+      if (stuckSkip !== 'none') {
+        this.skipCurrentTarget(actor, stuckSkip);
+      } else {
+        this.sidestepActor(actor);
+      }
+    }
+  }
+
+  /** Advance past the current target after repeated stalls, with a sidestep. */
+  private skipCurrentTarget(actor: CustomerActor, mode: 'waypoint' | 'seat' | 'escalator'): void {
+    if (mode === 'seat') {
+      // Give up on the seat (blocked approach) and resume the loop; the
+      // seat reservation must be released or it stays occupied forever.
+      actor.headingToSeat = false;
+      if (actor.activeSeatId) {
+        this.occupiedSeats.delete(actor.activeSeatId);
+        actor.activeSeatId = null;
+      }
+    } else if (mode === 'escalator') {
+      // Boarding point blocked: do another loop instead of freezing there.
+      actor.waypointIndex = 0;
+    } else if (actor.checkoutPhase === 'exiting_to_parking' || actor.checkoutPhase === 'parking_lot') {
+      actor.parkingWaypointIdx += 1;
+      if (actor.parkingWaypointIdx >= actor.parkingExitRoute.length) {
+        this.parkingExitsCompleted++;
+        actor.checkoutPhase = 'none';
+        actor.waypointIndex = 0;
+      }
+    } else if (actor.def.multiFloorEscalator) {
+      const activeLoop =
+        actor.currentFloor === 1
+          ? actor.def.multiFloorEscalator.f1Loop
+          : actor.def.multiFloorEscalator.f2Loop;
+      // Capping at length hands over to the escalator-boarding branch.
+      actor.waypointIndex = Math.min(actor.waypointIndex + 1, activeLoop.length);
+    } else {
+      actor.waypointIndex = (actor.waypointIndex + 1) % actor.def.waypoints.length;
+    }
+    actor.pauseTimer = 0;
+    actor.offsetTargetKey = '';
+    actor.offsetTarget = null;
+    this.sidestepActor(actor);
+  }
+
+  /** Deterministic sidestep to break an equilibrium, only into a clear spot. */
+  private sidestepActor(actor: CustomerActor): void {
+    const floorY = this.getFloorY(actor.currentFloor);
+    const baseAngle = this.actorHash(actor) * Math.PI * 2;
+    for (let k = 0; k < 4; k++) {
+      const angle = baseAngle + (k * Math.PI) / 2;
+      const probePos = actor.position.clone();
+      probePos.y = floorY;
+      const resolved = this.collision.resolvePlayerMovement(
+        probePos,
+        new THREE.Vector3(Math.cos(angle) * 0.35, 0, Math.sin(angle) * 0.35),
+        CUSTOMER_RADIUS,
+        1.75,
+        actor.def.id,
+      );
+      if (
+        actor.currentFloor === 2 &&
+        !this.collision.isWalkablePosition(
+          resolved.position,
+          CUSTOMER_RADIUS,
+          1.75,
+          actor.currentFloor,
+        )
+      ) {
+        continue;
+      }
+      if (Math.hypot(resolved.position.x - probePos.x, resolved.position.z - probePos.z) > 0.12) {
+        actor.position.set(resolved.position.x, floorY, resolved.position.z);
+        actor.rig.root.position.copy(actor.position);
+        break;
+      }
+    }
+  }
+
   private steerMoveActor(
     actor: CustomerActor,
     tx: number,
@@ -1376,6 +1756,7 @@ export class CustomerAISystem {
     employeeNpcs: readonly NPCInteraction[],
     speedMultiplier = 1,
     dialogueClearance?: DialogueClearanceZone | null,
+    stuckSkip: 'none' | 'waypoint' | 'seat' | 'escalator' = 'none',
   ): void {
     const floorY = this.getFloorY(actor.currentFloor);
     const actorStartPos = actor.position.clone();
@@ -1405,6 +1786,10 @@ export class CustomerAISystem {
       actor.walkRouteIdx = actor.walkRoute.length > 1 ? 1 : 0;
     }
     if (actor.walkRoute.length === 0) {
+      // No route (goal/start unwalkable or BFS found nothing). This used
+      // to freeze forever: the goal stayed cached so the route was never
+      // recomputed and the stall timer below never ran.
+      this.handleStall(actor, dt, stuckSkip);
       this.animateCustomer(actor, dt, false);
       return;
     }
@@ -1484,8 +1869,11 @@ export class CustomerAISystem {
       const minPeerDist = CUSTOMER_RADIUS * 2 + 0.08; // 0.76m
       if (pDist < minPeerDist) {
         const pushP = minPeerDist - pDist;
-        const nx = pDist > 1e-4 ? pDx / pDist : 1;
-        const nz = pDist > 1e-4 ? pDz / pDist : 0;
+        // Coincident actors must not all push in the same (+X) direction;
+        // each breaks away along its own deterministic heading.
+        const tieAngle = this.actorHash(actor) * Math.PI * 2;
+        const nx = pDist > 1e-4 ? pDx / pDist : Math.cos(tieAngle);
+        const nz = pDist > 1e-4 ? pDz / pDist : Math.sin(tieAngle);
         actor.position.x += nx * pushP;
         actor.position.z += nz * pushP;
       }
@@ -1498,7 +1886,12 @@ export class CustomerAISystem {
         actor.peerAvoidanceSides.delete(other.def.id);
       }
       if (pDist > 1e-4 && pDist < minGap) {
-        const weight = ((minGap - pDist) / minGap) * (sameCheckoutQueue ? 0.65 : 1.45);
+        let weight = ((minGap - pDist) / minGap) * (sameCheckoutQueue ? 0.65 : 1.45);
+        // Extra personal-space term inside ~0.95m so bodies spread out
+        // instead of settling into a tight cluster at a shared point.
+        if (!sameCheckoutQueue && pDist < 0.95) {
+          weight += ((0.95 - pDist) / 0.95) * 2.2;
+        }
         steerX += (pDx / pDist) * weight;
         steerZ += (pDz / pDist) * weight;
         const aheadDot = (-pDx * dirX - pDz * dirZ) / pDist;
@@ -1646,6 +2039,7 @@ export class CustomerAISystem {
       actor.currentFloor === 2 &&
       !this.collision.isWalkablePosition(resolved.position, CUSTOMER_RADIUS, 1.75, actor.currentFloor)
     ) {
+      this.handleStall(actor, dt, stuckSkip);
       this.animateCustomer(actor, dt, false);
       return;
     }
@@ -1806,16 +2200,46 @@ export class CustomerAISystem {
       }
     }
 
-    if (actor.position.distanceToSquared(actorStartPos) < 0.0001) {
-      actor.routeStallTimer += dt;
+    const movedDist = Math.hypot(
+      actor.position.x - actorStartPos.x,
+      actor.position.z - actorStartPos.z,
+    );
+    if (movedDist < Math.max(0.01, stepDist * 0.3)) {
+      // Barely moved despite wanting to (separation equilibrium, blocked
+      // corridor, player standing on the target): escalate repath -> skip.
+      this.handleStall(actor, dt, stuckSkip);
     } else {
       actor.routeStallTimer = 0;
+      // NOTE: stallEscalations is deliberately not reset here. Oscillating
+      // ±5cm in an avoidance equilibrium counts as "moved" every step and
+      // used to wipe the escalation count forever; only net displacement
+      // from the progress anchor (below) proves real progress.
     }
-    if (actor.routeStallTimer >= 1.25) {
-      actor.walkRouteGoal = null;
-      actor.walkRoute = [];
-      actor.walkRouteIdx = 0;
-      actor.routeStallTimer = 0;
+
+    // Net-progress watchdog: steering for seconds without actually getting
+    // anywhere (goal still far away) is a stall even if every individual
+    // step jittered. Holding near the goal (queue staging, arrival) is
+    // legitimate and simply re-anchors.
+    const goalDist = Math.hypot(tx - actor.position.x, tz - actor.position.z);
+    if (!actor.progressAnchor || goalDist <= 1.2) {
+      actor.progressAnchor = actor.position.clone();
+      actor.progressTimer = 0;
+    } else if (
+      Math.hypot(
+        actor.position.x - actor.progressAnchor.x,
+        actor.position.z - actor.progressAnchor.z,
+      ) > 0.45
+    ) {
+      actor.progressAnchor.copy(actor.position);
+      actor.progressTimer = 0;
+      actor.stallEscalations = 0;
+    } else {
+      actor.progressTimer += dt;
+      if (actor.progressTimer >= 4.5) {
+        actor.progressAnchor.copy(actor.position);
+        actor.progressTimer = 0;
+        this.escalateStall(actor, stuckSkip);
+      }
     }
 
     this.collision.setDynamicActor(

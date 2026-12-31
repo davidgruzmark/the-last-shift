@@ -22,9 +22,13 @@ export type DynamicTargetKey =
   | 'm8_intruders'
   | 'm8_loot';
 
+export type PerfumeChoice = 'acqua-di-gio' | 'le-male-le-parfum';
+
 export interface InvestigationState {
   spokeTo: ReadonlySet<string>;
   hasSpokenTo: (npcId: string) => boolean;
+  /** Scent Kfir picked in the mission-11 drawer scene, if chosen yet. */
+  perfumeChoice?: PerfumeChoice | null;
 }
 
 export interface MissionObjectiveDef {
@@ -58,7 +62,7 @@ export interface MissionObjectiveDef {
 }
 
 export interface MissionReward {
-  money: number;
+  /** Non-cash reward item only (cash bonuses were removed in Part G). */
   itemId?: string;
   itemName?: string;
   itemNameKey?: string;

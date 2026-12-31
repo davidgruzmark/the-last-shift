@@ -137,8 +137,8 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
         usableDoorGroup,
       );
 
-      // Start campaign at Mission 10 ("מצוקקה", ordinal 3)
-      mm.startCampaign(2);
+      // Start campaign at Mission 10 ("מצוקקה", ordinal 4)
+      mm.startCampaign(3); // mission-10
       expect(mm.getActiveMission()?.id).toBe('mission-10');
       expect(mm.getActiveObjective()?.id).toBe('m10-use-stall');
       while (dialogue.isActive()) dialogue.advance();
@@ -281,7 +281,7 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
         }
       });
 
-      mm.startCampaign(1);
+      mm.startCampaign(2); // mission-07
       expect(mm.getActiveMission()?.id).toBe('mission-07');
       expect(mm.getActiveObjective()?.id).toBe('m7-return-control');
 
@@ -357,7 +357,7 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
       // Advance to M07 using fresh MissionManager
       const mmM07 = new MissionManager(CAMPAIGN_MISSIONS, bus, dialogue, phone);
       const steakGameM07 = new SteakMiniGame(interactions, mmM07, bus, collision);
-      mmM07.startCampaign(1);
+      mmM07.startCampaign(2); // mission-07
       expect(mmM07.getActiveMission()?.id).toBe('mission-07');
       expect(mmM07.getActiveObjective()?.id).toBe('m7-return-control');
       expect(steakGameM07.canInteract()).toBe(false);
@@ -534,24 +534,24 @@ describe('Wave 2: Full Multi-Stream Cross-System Integration & Wiring', () => {
     });
   });
 
-  describe('6. One-Shift Day-to-Night Lock', () => {
-    it('transitions from day to night after 300s or 6 missions, and locks permanently', () => {
+  describe('6. Shift-Clock Lighting Lock', () => {
+    it('stays daylight through the afternoon and dusks only toward 17:00', () => {
       const dayNight = new DayNightSystem();
       expect(dayNight.getMode()).toBe('day');
-      expect(dayNight.isAutoTransitionDone()).toBe(false);
+      expect(dayNight.getClockMinutes()).toBe(360);
 
-      // Not enough time, not enough missions
-      expect(dayNight.checkShiftAutoTransition(100, 2)).toBe(false);
+      // No amount of elapsed real time is an input anymore: only the
+      // mission clock moves the lighting.
+      dayNight.setClockMinutes(14 * 60 + 45, true);
       expect(dayNight.getMode()).toBe('day');
+      expect(dayNight.getNightFactor()).toBe(0);
 
-      // Reaching 6 completed missions triggers transition
-      expect(dayNight.checkShiftAutoTransition(50, 6)).toBe(true);
+      dayNight.setClockMinutes(16 * 60 + 45, true);
       expect(dayNight.getMode()).toBe('night');
-      expect(dayNight.isAutoTransitionDone()).toBe(true);
+      expect(dayNight.getNightFactor()).toBeCloseTo(0.5);
 
-      // Once done, never auto-switches again
-      expect(dayNight.checkShiftAutoTransition(400, 10)).toBe(false);
-      expect(dayNight.getMode()).toBe('night');
+      dayNight.setClockMinutes(17 * 60, true);
+      expect(dayNight.getNightFactor()).toBe(1);
     });
   });
 

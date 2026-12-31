@@ -85,8 +85,15 @@ export class AchievementManager {
     }
   }
 
-  noteCollections(watches: number, perfumes: number, perfumeTotal: number): void {
-    if (watches >= 3) this.unlock('watch_collector');
+  noteCollections(
+    watches: number,
+    perfumes: number,
+    perfumeTotal: number,
+    watchTotal = 0,
+  ): void {
+    // Collect-all is tied to the obtainable totals, so removing/hiding
+    // collectibles (Part C) can never make these achievements impossible.
+    if (watchTotal > 0 && watches >= watchTotal) this.unlock('watch_collector');
     if (perfumeTotal > 0 && perfumes >= perfumeTotal) this.unlock('perfume_king');
   }
 

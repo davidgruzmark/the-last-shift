@@ -98,7 +98,7 @@ describe('Phase 7 polish and finale defect repairs', () => {
     i18n.setLanguage('en');
   });
 
-  it('shows Mission 5 started on the mission-09 finale banner', () => {
+  it('shows Mission 6 started on the mission-09 finale banner', () => {
     const prevDoc = (globalThis as Record<string, unknown>).document;
     const prevWin = (globalThis as Record<string, unknown>).window;
     const hudRoot = createMockElement('hud-root');
@@ -120,12 +120,12 @@ describe('Phase 7 polish and finale defect repairs', () => {
         new PhoneManager(bus, false),
       );
       const ui = new MissionUI(hudRoot as unknown as HTMLElement, bus, mm);
-      mm.startCampaign(4);
+      mm.startCampaign(5);
       const banner = (ui as unknown as { container: { querySelector: (s: string) => { innerHTML: string } } })
         .container.querySelector('#mission-banner');
-      expect(formatMissionBannerTitle('mission-09', 'started')).toBe('MISSION 5 STARTED');
-      expect(banner.innerHTML).toContain('MISSION 5 STARTED');
-      expect(banner.innerHTML).not.toContain('MISSION 6 STARTED');
+      expect(formatMissionBannerTitle('mission-09', 'started')).toBe('MISSION 6 STARTED');
+      expect(banner.innerHTML).toContain('MISSION 6 STARTED');
+      expect(banner.innerHTML).not.toContain('MISSION 5 STARTED');
       expect(banner.innerHTML).toContain('THE LAST SHIFT');
     } finally {
       (globalThis as Record<string, unknown>).document = prevDoc;
@@ -290,7 +290,7 @@ describe('Phase 7 polish and finale defect repairs', () => {
     const achievements = new AchievementManager(bus, storage);
     achievements.noteMissionCompleted('mission-00', 1);
     achievements.noteMissionCompleted('mission-07', 5);
-    achievements.noteCollections(3, 4, 4);
+    achievements.noteCollections(1, 3, 3, 1);
     achievements.noteFootballGoals(3);
     achievements.noteSteakResult(true, 'steak.result.perfect');
     achievements.noteDriveDistance(FULL_TANK_DISTANCE_M);
@@ -364,7 +364,7 @@ describe('Phase 7 polish and finale defect repairs', () => {
       saveManager.save(mm.exportSaveState());
     });
     mm.startCampaign(0);
-    expect(saveManager.load()?.activeMissionId).toBe('mission-00');
+    expect(saveManager.load()?.activeMissionId).toBe('mission-11');
     const restoreBus = new EventBus<GameEvents>();
     const restored = new MissionManager(
       CAMPAIGN_MISSIONS,
@@ -373,7 +373,7 @@ describe('Phase 7 polish and finale defect repairs', () => {
       new PhoneManager(restoreBus, false),
     );
     expect(restored.restoreSaveState(saveManager.load()!)).toBe(true);
-    expect(restored.getActiveMission()?.id).toBe('mission-00');
+    expect(restored.getActiveMission()?.id).toBe('mission-11');
   });
 
   it('keeps optional player and vehicle pose on Continue saves without breaking old saves', () => {

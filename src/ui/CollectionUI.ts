@@ -14,7 +14,6 @@ function escapeHtml(text: string): string {
 }
 
 const PERFUME_SVG_PALETTES: Record<string, { glass: string; cap: string; mono: string; style: string }> = {
-  'perfume-jpg-le-male': { glass: '#161922', cap: '#f4c430', mono: 'JPG', style: 'torso' },
   'perfume-armani-code': { glass: '#101319', cap: '#cbd5e1', mono: 'AC', style: 'tall' },
   'perfume-dior-sauvage': { glass: '#0c2448', cap: '#0f172a', mono: 'DS', style: 'cyl' },
   'perfume-jimmy-choo-man': { glass: '#475569', cap: '#1e222b', mono: 'JC', style: 'flask' },
@@ -83,8 +82,9 @@ function renderWatchSvg(entry: WatchEntry): string {
     `;
   }
 
-  if (entry.rarity === 'Epic') {
-    // TAG Heuer Carrera Chronograph: steel lugs, dark racing tachymeter bezel, 3 sub-dials, dual pushers
+  {
+    // TAG Heuer Carrera is the only obtainable watch now (Casio/Omega removed).
+    // Steel lugs, dark racing tachymeter bezel, 3 sub-dials, dual pushers
     const strap = locked ? '#1e293b' : '#1e222b';
     return `
       <svg class="perfume-card-svg" width="56" height="72" viewBox="0 0 56 72" aria-hidden="true">
@@ -101,34 +101,6 @@ function renderWatchSvg(entry: WatchEntry): string {
     `;
   }
 
-  if (entry.rarity === 'Rare') {
-    // Omega Seamaster Diver 300M: brushed steel case, navy bezel, 10-o'clock helium valve, 3-link steel bracelet
-    const strap = locked ? '#334155' : '#64748b';
-    return `
-      <svg class="perfume-card-svg" width="56" height="72" viewBox="0 0 56 72" aria-hidden="true">
-        <rect x="20" y="4" width="16" height="15" rx="1" fill="${strap}" stroke="${stroke}" stroke-width="1.2" />
-        <rect x="20" y="53" width="16" height="15" rx="1" fill="${strap}" stroke="${stroke}" stroke-width="1.2" />
-        <circle cx="13" cy="24" r="2.4" fill="#94a3b8" stroke="${stroke}" stroke-width="0.9" />
-        <path d="M43 29 L47 32 L47 40 L43 43 Z" fill="#94a3b8" stroke="${stroke}" stroke-width="1" />
-        <circle cx="28" cy="36" r="17.5" fill="${locked ? '#1e293b' : '#1e3a8a'}" stroke="${stroke}" stroke-width="2.6" stroke-dasharray="5 2" />
-        <circle cx="28" cy="36" r="13" fill="${dialFill}" stroke="${stroke}" stroke-width="1" />
-        ${!locked ? `<polygon points="28,20 26.2,23 29.8,23" fill="#e0f2fe" />` : ''}
-        ${hands}
-      </svg>
-    `;
-  }
-
-  // Common — Casio G-Shock DW-5600E: matte-black octagonal shock bezel & rectangular LCD window
-  const strap = locked ? '#334155' : '#181b22';
-  return `
-    <svg class="perfume-card-svg" width="56" height="72" viewBox="0 0 56 72" aria-hidden="true">
-      <rect x="20" y="4" width="16" height="15" rx="2" fill="${strap}" stroke="${stroke}" stroke-width="1.2" />
-      <rect x="20" y="53" width="16" height="15" rx="2" fill="${strap}" stroke="${stroke}" stroke-width="1.2" />
-      <polygon points="20,18 36,18 45,27 45,45 36,54 20,54 11,45 11,27" fill="${locked ? '#1e293b' : '#1f242d'}" stroke="${stroke}" stroke-width="2.2" />
-      <rect x="17" y="29" width="22" height="14" rx="2" fill="${locked ? '#111827' : '#88b09b'}" stroke="${stroke}" stroke-width="1" />
-      ${!locked ? `<text x="28" y="39" text-anchor="middle" fill="#0f172a" font-size="8" font-weight="800" font-family="monospace">08:05</text>` : `<text x="28" y="39.5" text-anchor="middle" fill="${stroke}" font-size="10" font-weight="800" font-family="sans-serif">?</text>`}
-    </svg>
-  `;
 }
 
 function renderBeerSvg(entry: BeerEntry): string {
@@ -142,7 +114,9 @@ function renderBeerSvg(entry: BeerEntry): string {
         ? '#b46218'
         : entry.variant === 'stella-artois'
           ? '#d99b26'
-          : '#92400e';
+          : entry.variant === 'goldstar'
+            ? '#3b2314'
+            : '#92400e';
   const label = locked
     ? '?'
     : entry.variant === 'heineken'
@@ -151,19 +125,25 @@ function renderBeerSvg(entry: BeerEntry): string {
         ? 'WH'
         : entry.variant === 'stella-artois'
           ? 'SA'
-          : 'MC';
+          : entry.variant === 'goldstar'
+            ? 'GS'
+            : 'MC';
   const labelBg =
-    !locked && entry.variant === 'stella-artois'
-      ? '#fef9ec'
-      : !locked && entry.variant === 'heineken'
-        ? '#f8fafc'
-        : '#0f172a';
+    !locked && entry.variant === 'goldstar'
+      ? '#172554'
+      : !locked && entry.variant === 'stella-artois'
+        ? '#fef9ec'
+        : !locked && entry.variant === 'heineken'
+          ? '#f8fafc'
+          : '#0f172a';
   const labelInk =
-    !locked && entry.variant === 'stella-artois'
-      ? '#b91c1c'
-      : !locked && entry.variant === 'heineken'
-        ? '#14532d'
-        : stroke;
+    !locked && entry.variant === 'goldstar'
+      ? '#facc15'
+      : !locked && entry.variant === 'stella-artois'
+          ? '#b91c1c'
+          : !locked && entry.variant === 'heineken'
+            ? '#14532d'
+            : stroke;
   return `
     <svg class="perfume-card-svg" width="56" height="72" viewBox="0 0 56 72" aria-hidden="true">
       <rect x="23" y="5" width="10" height="4" rx="1" fill="${locked ? '#334155' : stroke}" />
@@ -396,7 +376,7 @@ export class CollectionUI {
               <h2 class="collection-title">${escapeHtml(i18n.t('collection.title'))}</h2>
             </div>
             <div class="collection-header-actions">
-              <span class="collection-progress-pill mono-ltr" id="collection-progress">0 / 4</span>
+              <span class="collection-progress-pill mono-ltr" id="collection-progress">0 / 3</span>
               <button type="button" class="catalog-close-btn" id="btn-collection-close">${escapeHtml(i18n.t('collection.close'))}</button>
             </div>
           </div>

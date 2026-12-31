@@ -55,13 +55,13 @@ export const M0_POLICE_LINES: DialogueLine[] = [
   {
     speaker: 'POLICE OFFICER',
     speakerKey: 'speaker.POLICE OFFICER',
-    text: 'Police! Nobody move. Kfir, we will take it from here—three suspects, one very relieved perfume owner.',
+    text: 'Police! Nobody move. Kfir, we will take it from here—three suspects, one broken window, and a lot of explaining to do.',
     textKey: 'm0.police.1',
   },
   {
     speaker: 'POLICE OFFICER',
     speakerKey: 'speaker.POLICE OFFICER',
-    text: 'You three picked the wrong parking lot, and definitely the wrong Bukharian.',
+    text: 'You three picked the wrong parking lot, and definitely the wrong shift.',
     textKey: 'm0.police.2',
   },
 ];
@@ -143,6 +143,95 @@ export function isM0PerfumeCollectable(
 
 type ThiefBoardState = 'to-queue' | 'to-door' | 'boarded';
 
+export interface PoliceCameraPose {
+  position: THREE.Vector3;
+  lookAt: THREE.Vector3;
+}
+
+/**
+ * Cutscene camera for the arrest, computed purely from scene anchors
+ * (rendezvous, queue slots, officer stand, live car position, thief
+ * centroid) — never from Kfir, wherever he happened to stop. The old
+ * framing was the normal follow camera locked on Kfir's back, with the
+ * arrest happening on the other side of him.
+ *
+ * - arriving: tracking shot north-east of the car looking south-west, so
+ *   the car drives into frame toward the rendezvous beyond it.
+ * - officer-out / boarding / officer-in: south-east vantage on the
+ *   boarding side (queue/officer/rear door are south of the car), wide
+ *   enough for car + officer + all three thieves; lookAt blends the
+ *   rendezvous with the thieves' centroid (clamped) so thieves who
+ *   stopped far away are still framed as they walk in.
+ * - departing: fixed north-west vantage watching the car leave.
+ *
+ * `lookYawOffset`/`lookPitchOffset` (radians, clamped) let the player
+ * glance around the shot with the mouse without losing the subject.
+ */
+export function computePoliceCameraPose(
+  phase: PolicePickupPhase,
+  carPos: THREE.Vector3,
+  thiefCentroid: THREE.Vector3 | null,
+  lookYawOffset = 0,
+  lookPitchOffset = 0,
+): PoliceCameraPose {
+  const rendezvous = M0_POLICE_RENDEZVOUS;
+  let position: THREE.Vector3;
+  let lookAt: THREE.Vector3;
+  if (phase === 'arriving') {
+    const subject = new THREE.Vector3(
+      Math.min(carPos.x, 44),
+      0,
+      Math.min(carPos.z, 65),
+    );
+    position = subject.clone().add(new THREE.Vector3(6.5, 4.4, -9.5));
+    lookAt = subject
+      .clone()
+      .multiplyScalar(0.62)
+      .add(rendezvous.clone().multiplyScalar(0.38))
+      .add(new THREE.Vector3(0, 1.0, 0));
+  } else if (phase === 'departing' || phase === 'done') {
+    position = new THREE.Vector3(15.5, 4.3, 38.5);
+    lookAt = new THREE.Vector3(
+      Math.max(carPos.x, -18),
+      1.0,
+      Math.min(carPos.z, 66),
+    );
+  } else {
+    position = rendezvous.clone().add(new THREE.Vector3(8.6, 3.7, 8.8));
+    const anchor = new THREE.Vector3(25.4, 1.05, 48.9);
+    if (thiefCentroid) {
+      const clamped = new THREE.Vector3(
+        THREE.MathUtils.clamp(thiefCentroid.x, 19, 32),
+        1.05,
+        THREE.MathUtils.clamp(thiefCentroid.z, 44, 54),
+      );
+      lookAt = anchor.multiplyScalar(0.75).add(clamped.multiplyScalar(0.25));
+    } else {
+      lookAt = anchor;
+    }
+  }
+  const yawOff = THREE.MathUtils.clamp(lookYawOffset, -0.55, 0.55);
+  const pitchOff = THREE.MathUtils.clamp(lookPitchOffset, -0.3, 0.3);
+  if (yawOff !== 0 || pitchOff !== 0) {
+    const dir = lookAt.clone().sub(position);
+    const dist = dir.length();
+    dir.normalize();
+    const yaw = Math.atan2(dir.x, dir.z) + yawOff;
+    const pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) + pitchOff;
+    const cosPitch = Math.cos(pitch);
+    lookAt = position
+      .clone()
+      .add(
+        new THREE.Vector3(
+          Math.sin(yaw) * cosPitch,
+          Math.sin(pitch),
+          Math.cos(yaw) * cosPitch,
+        ).multiplyScalar(dist),
+      );
+  }
+  return { position, lookAt };
+}
+
 interface ThiefCustody {
   handle: PoliceSuspectHandle;
   state: ThiefBoardState;
@@ -197,6 +286,8 @@ export class PolicePickupSystem {
   private readonly onNotice?: (msg: string) => void;
   private readonly sirenOn: () => void;
   private readonly sirenOff: () => void;
+  private readonly sirenUpdate: (distanceM: number, radialVelocityMps: number) => void;
+  private readonly getListenerPosition?: () => THREE.Vector3;
 
   private readonly carRig: DrivableCarRig;
   private readonly lightRedMat: THREE.MeshStandardMaterial;
@@ -241,6 +332,8 @@ export class PolicePickupSystem {
     onNotice?: (msg: string) => void;
     sirenOn?: () => void;
     sirenOff?: () => void;
+    sirenUpdate?: (distanceM: number, radialVelocityMps: number) => void;
+    getListenerPosition?: () => THREE.Vector3;
   }) {
     this.group.name = 'PolicePickupSystemRoot';
     this.missions = options.missions;
@@ -254,6 +347,9 @@ export class PolicePickupSystem {
     this.onNotice = options.onNotice;
     this.sirenOn = options.sirenOn ?? (() => sfx.startPoliceSiren());
     this.sirenOff = options.sirenOff ?? (() => sfx.stopPoliceSiren());
+    this.sirenUpdate =
+      options.sirenUpdate ?? ((d, v) => sfx.updatePoliceSiren(d, v));
+    this.getListenerPosition = options.getListenerPosition;
 
     // --- Police car: drivable-car base, white + blue stripe + light bar ---
     const whiteMat = new THREE.MeshStandardMaterial({
@@ -426,6 +522,32 @@ export class PolicePickupSystem {
     return this.phase !== 'idle' && this.phase !== 'done';
   }
 
+  /** Live car position (camera framing / siren distance). */
+  getCarPosition(): THREE.Vector3 {
+    return this.carPos.clone();
+  }
+
+  /**
+   * Anchor-based cutscene camera pose for the current phase, with optional
+   * mouse look offset. Independent of where Kfir/thieves stopped.
+   */
+  getCameraPose(lookYawOffset = 0, lookPitchOffset = 0): PoliceCameraPose {
+    let centroid: THREE.Vector3 | null = null;
+    const visible = this.thieves.filter((t) => t.state !== 'boarded');
+    if (visible.length > 0) {
+      centroid = new THREE.Vector3();
+      for (const thief of visible) centroid.add(thief.handle.getWorldPosition());
+      centroid.multiplyScalar(1 / visible.length);
+    }
+    return computePoliceCameraPose(
+      this.phase,
+      this.carPos,
+      centroid,
+      lookYawOffset,
+      lookPitchOffset,
+    );
+  }
+
   isBottleCollectable(): boolean {
     return isM0PerfumeCollectable(
       this.missions.getActiveMission()?.id,
@@ -532,6 +654,7 @@ export class PolicePickupSystem {
     if (!this.isActive() || dt <= 0) return;
     this.phaseTimer += dt;
     this.updateLightBar(dt);
+    this.updateSirenPosition();
 
     switch (this.phase) {
       case 'arriving': {
@@ -594,6 +717,23 @@ export class PolicePickupSystem {
       default:
         break;
     }
+  }
+
+  /** Distance attenuation + doppler for the siren while the car drives. */
+  private updateSirenPosition(): void {
+    if (this.phase !== 'arriving' && this.phase !== 'departing') return;
+    const listener = this.getListenerPosition?.() ?? M0_POLICE_RENDEZVOUS;
+    const dx = listener.x - this.carPos.x;
+    const dz = listener.z - this.carPos.z;
+    const distance = Math.hypot(dx, dz);
+    // Radial velocity: component of car velocity toward the listener.
+    const radial =
+      distance > 0.01
+        ? (Math.sin(this.carYaw) * dx + Math.cos(this.carYaw) * dz) /
+          distance *
+          this.carSpeed
+        : 0;
+    this.sirenUpdate(distance, radial);
   }
 
   private setPhase(phase: PolicePickupPhase): void {

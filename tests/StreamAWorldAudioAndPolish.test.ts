@@ -7,7 +7,7 @@ import { EventBus, type GameEvents } from '../src/core/EventBus';
 import { InteractionManager } from '../src/interaction/InteractionManager';
 import { DialogueManager } from '../src/npcs/DialogueManager';
 import { CollisionManager } from '../src/world/CollisionManager';
-import { DayNightSystem } from '../src/world/DayNightSystem';
+import { DayNightSystem, nightFactorForClockMinutes } from '../src/world/DayNightSystem';
 import { FLOOR2_Y } from '../src/world/ShowroomFloor2Builder';
 import {
   RESTROOM_FLOOR_Y,
@@ -206,55 +206,46 @@ describe('Stream A: Audio, Environment 3D, Restroom, Traffic & Day-Night Shift',
     });
   });
 
-  describe('5. One-Shift Day-to-Night Transition', () => {
-    it('starts each shift in Day mode and auto-transitions after 300 seconds of gameplay', () => {
+  describe('5. Shift-Clock Day-to-Dusk Lighting (06:00-17:00)', () => {
+    it('starts the shift at 06:00 in daylight and never auto-nights on elapsed minutes', () => {
       const dayNight = new DayNightSystem();
       expect(dayNight.getMode()).toBe('day');
-      expect(dayNight.isAutoTransitionDone()).toBe(false);
+      expect(dayNight.getClockMinutes()).toBe(6 * 60);
+      expect(dayNight.getTargetNightFactor()).toBe(0);
 
-      // Advance 200 seconds -> still Day
-      const transitionedMid = dayNight.checkShiftAutoTransition(200, 2);
-      expect(transitionedMid).toBe(false);
-      expect(dayNight.getMode()).toBe('day');
-      expect(dayNight.isAutoTransitionDone()).toBe(false);
-
-      // Advance another 101 seconds (total 301s >= 300s) -> triggers auto-transition to Night
-      const transitionedEnd = dayNight.checkShiftAutoTransition(101, 2);
-      expect(transitionedEnd).toBe(true);
-      expect(dayNight.getMode()).toBe('night');
-      expect(dayNight.isAutoTransitionDone()).toBe(true);
-
-      // Further checks must NEVER trigger or cycle again
-      expect(dayNight.checkShiftAutoTransition(100, 2)).toBe(false);
-      expect(dayNight.getMode()).toBe('night');
+      // Morning, lunch and afternoon slots all stay full daylight.
+      for (const minutes of [6 * 60, 9 * 60 + 30, 12 * 60 + 15, 13 * 60, 14 * 60 + 45, 16 * 60 + 30]) {
+        dayNight.setClockMinutes(minutes, true);
+        expect(dayNight.getMode()).toBe('day');
+        expect(dayNight.getNightFactor()).toBe(0);
+        expect(nightFactorForClockMinutes(minutes)).toBe(0);
+      }
     });
 
-    it('auto-transitions after 6 completed missions even before 5 minutes', () => {
+    it('dusks only in the final half hour and reaches night at the 17:00 shift end', () => {
       const dayNight = new DayNightSystem();
-      expect(dayNight.getMode()).toBe('day');
-
-      // 5 completed missions -> still Day
-      expect(dayNight.checkShiftAutoTransition(60, 5)).toBe(false);
-      expect(dayNight.getMode()).toBe('day');
-
-      // 6 completed missions -> triggers Night!
-      expect(dayNight.checkShiftAutoTransition(10, 6)).toBe(true);
+      dayNight.setClockMinutes(16 * 60 + 45, true); // final mission slot
       expect(dayNight.getMode()).toBe('night');
-      expect(dayNight.isAutoTransitionDone()).toBe(true);
+      expect(dayNight.getNightFactor()).toBeCloseTo(0.5);
+
+      dayNight.setClockMinutes(17 * 60, true); // leaving / campaign complete
+      expect(dayNight.getNightFactor()).toBe(1);
+
+      dayNight.resetShift();
+      expect(dayNight.getClockMinutes()).toBe(6 * 60);
+      expect(dayNight.getMode()).toBe('day');
+      expect(dayNight.getNightFactor()).toBe(0);
     });
 
-    it('respects manual player settings override and never overrides player choice automatically', () => {
+    it('schedule overrides the main-menu night backdrop when gameplay resumes', () => {
       const dayNight = new DayNightSystem();
-      expect(dayNight.getMode()).toBe('day');
+      dayNight.setMode('night', true); // menu backdrop
+      expect(dayNight.getNightFactor()).toBe(1);
 
-      // Player manually chooses Day in settings
-      dayNight.setMode('day', true, true);
-      expect(dayNight.isManualOverride()).toBe(true);
-
-      // Reaching 300s or 6 missions must NOT override manual choice
-      expect(dayNight.checkShiftAutoTransition(320, 7)).toBe(false);
+      dayNight.setClockMinutes(12 * 60 + 15, true); // Steak lunch slot
       expect(dayNight.getMode()).toBe('day');
-      expect(dayNight.isAutoTransitionDone()).toBe(false);
+      expect(dayNight.getNightFactor()).toBe(0);
+      expect(dayNight.isManualOverride()).toBe(false);
     });
   });
 

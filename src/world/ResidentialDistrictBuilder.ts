@@ -205,6 +205,15 @@ function buildShiranHouse(
     { blocksCamera: true },
   );
 
+  // Locked front door: solid until the final drive-home objective unlocks
+  // it (MissionPropsController 'home-door-lock' progression rule toggles it).
+  collision.addBox(
+    'home-door-lock',
+    new THREE.Vector3(doorMinX, 0, houseMinZ - 0.12),
+    new THREE.Vector3(doorMaxX, 2.2, houseMinZ + wallT),
+    true,
+  );
+
   addVisualBox(
     house,
     'home-front-door',

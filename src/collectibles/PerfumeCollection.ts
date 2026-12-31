@@ -30,17 +30,6 @@ export interface PerfumeEntry extends PerfumeDefinition {
 
 export const PERFUME_CATALOG: readonly PerfumeDefinition[] = [
   {
-    id: 'perfume-jpg-le-male',
-    modelId: 'jpg-le-male',
-    nameKey: 'item.perfume-jpg-le-male',
-    descriptionKey: 'perfume.jpg-le-male.desc',
-    sourceKey: 'perfume.jpg-le-male.source',
-    flavorKey: 'perfume.jpg-le-male.flavor',
-    rarity: 'Signature Rare',
-    obtainableInBuild: true,
-    accentColor: '#e6be53',
-  },
-  {
     id: 'perfume-armani-code',
     modelId: 'armani-code',
     nameKey: 'item.perfume-armani-code',
@@ -76,7 +65,8 @@ export const PERFUME_CATALOG: readonly PerfumeDefinition[] = [
 ] as const;
 
 /**
- * Real-world 4-bottle Perfume Collection built on CollectibleManager
+ * Real-world 3-bottle Perfume Collection (JPG Le Male removed from the
+ * display in Part C; its bottle model is kept for the future drawer choice) built on CollectibleManager
  * (single source of truth for collected state, duplicate protection, and localization).
  */
 export class PerfumeCollection {

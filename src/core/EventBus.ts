@@ -6,7 +6,6 @@ export type PlayerAnimState = 'idle' | 'walk' | 'run' | 'sprint' | 'jump' | 'sit
 export interface GameEvents {
   'player:stateChanged': { state: PlayerAnimState; grounded: boolean };
   'graphics:changed': { quality: GraphicsQuality };
-  'timeOfDay:changed': { mode: 'day' | 'night'; manual?: boolean };
   'debug:toggled': { visible: boolean };
   'pointerlock:changed': { locked: boolean };
   'input:interact': Record<string, never>;
@@ -28,6 +27,8 @@ export interface GameEvents {
   'input:fire': Record<string, never>;
   'input:confirm': Record<string, never>;
   'input:cameraDigit': { index: number };
+  'input:cctvZoomIn': Record<string, never>;
+  'input:cctvZoomOut': Record<string, never>;
   'input:steakKey': { code: string };
   'aimMode:changed': { mode: 'toggle' | 'hold' };
   'save:reset': Record<string, never>;
@@ -81,6 +82,7 @@ export interface GameEvents {
     index: number;
     total: number;
     channel?: 'radio';
+    choices?: Array<{ id: string; text: string }>;
   };
   'dialogue:progress': {
     progress: number;
@@ -102,7 +104,12 @@ export interface GameEvents {
     collectedCount: number;
     totalCount: number;
   };
-  'computer:changed': { open: boolean; activeCam: number };
+  'computer:changed': {
+    open: boolean;
+    activeCam: number;
+    zoom: number;
+    reason: 'open' | 'camera' | 'zoom' | 'close';
+  };
   'phone:changed': {
     open: boolean;
     unreadCount: number;
@@ -115,7 +122,6 @@ export interface GameEvents {
     title: string;
     objectiveTitle: string;
     progressText: string;
-    money: number;
     status: 'idle' | 'active' | 'completed_screen' | 'campaign_complete' | 'ending';
     completedMissions: string[];
     testingMode: boolean;
@@ -138,7 +144,6 @@ export interface GameEvents {
     missionId?: string | null;
     title: string;
     message: string;
-    moneyReward: number;
     itemReward?: string;
     isCampaignEnd: boolean;
   };

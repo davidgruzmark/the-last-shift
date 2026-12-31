@@ -3,7 +3,7 @@ import { i18n } from '../i18n/LocalizationManager';
 import { getCampaignOrdinal } from '../missions/MissionDefinitions';
 import type { CollectibleManager } from './CollectibleManager';
 
-export type WatchRarity = 'Common' | 'Rare' | 'Epic' | 'Legendary';
+export type WatchRarity = 'Epic' | 'Legendary';
 
 export interface WatchDefinition {
   readonly id: string;
@@ -29,26 +29,6 @@ export interface WatchEntry extends WatchDefinition {
 
 export const WATCH_CATALOG: readonly WatchDefinition[] = [
   {
-    id: 'watch-gshock',
-    nameKey: 'item.watch-gshock',
-    descriptionKey: 'watch.gshock.desc',
-    sourceKey: 'watch.gshock.source',
-    flavorKey: 'watch.gshock.flavor',
-    rarity: 'Common',
-    obtainableInBuild: true,
-    accentColor: '#94a3b8',
-  },
-  {
-    id: 'watch-omega-seamaster',
-    nameKey: 'item.watch-omega-seamaster',
-    descriptionKey: 'watch.omega-seamaster.desc',
-    sourceKey: 'watch.omega-seamaster.source',
-    flavorKey: 'watch.omega-seamaster.flavor',
-    rarity: 'Rare',
-    obtainableInBuild: true,
-    accentColor: '#60a5fa',
-  },
-  {
     id: 'watch-tag-carrera',
     nameKey: 'item.watch-tag-carrera',
     descriptionKey: 'watch.tag-carrera.desc',
@@ -59,21 +39,24 @@ export const WATCH_CATALOG: readonly WatchDefinition[] = [
     accentColor: '#C98A2C',
   },
   {
+    // Hidden for now (Part C): data/model kept so the Rolex can return later,
+    // but it is not visible, collectible, or counted in progress/achievements.
     id: 'watch-rolex-daytona',
     nameKey: 'item.watch-rolex-daytona',
     descriptionKey: 'watch.rolex-daytona.desc',
     sourceKey: 'watch.rolex-daytona.source',
     flavorKey: 'watch.rolex-daytona.flavor',
     rarity: 'Legendary',
-    obtainableInBuild: true,
+    obtainableInBuild: false,
     accentColor: '#ffda1a',
     grantsSlowMotion: true,
   },
 ] as const;
 
 /**
- * Real-world 4-watch Collection wrapping CollectibleManager so Casio G-Shock,
- * Omega Seamaster Diver 300M, TAG Heuer Carrera, and M03 Gold Rolex Daytona (Slow-Mo) stay unified.
+ * Watch Collection wrapping CollectibleManager. Only the TAG Heuer Carrera
+ * is obtainable now; Casio/Omega were removed entirely and the Gold Rolex
+ * Daytona (Slow-Mo) is hidden with its data kept for a later return.
  */
 export class WatchCollection {
   private readonly collectibles: CollectibleManager;
@@ -85,7 +68,7 @@ export class WatchCollection {
   }
 
   getEntries(): WatchEntry[] {
-    return WATCH_CATALOG.map((def) => {
+    return WATCH_CATALOG.filter((def) => def.obtainableInBuild).map((def) => {
       const ord = def.sourceMissionId ? getCampaignOrdinal(def.sourceMissionId) : null;
       return {
         ...def,

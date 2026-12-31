@@ -3,8 +3,10 @@ import { createPitchConeMesh } from '../assets/collectibles/FootballModel';
 import { createNpcModel, type NpcModelResult } from '../assets/characters/NpcModel';
 import {
   createJpgLeMaleBottle,
+  createPerfumeBottle,
   type PerfumeBottleRig,
 } from '../assets/collectibles/PerfumeBottleModel';
+import { sfx } from '../audio/SoundEffects';
 import { createWatchModel } from '../assets/collectibles/WatchModel';
 import { createFlatbedCart, createForklift } from '../assets/environments/IkeaFurnitureAssets';
 import type { MaterialPalette } from '../assets/materials/Palette';
@@ -247,6 +249,22 @@ export class MissionPropsController {
   // M07 Lunch Break: Stolen Wolt delivery order on the Staff Break Room table
   private readonly m7WoltBagProp: SimpleMissionProp;
   private m7WoltBagChecked = false;
+
+  // M11 Perfume Drawer: permanent control-room dresser, sliding drawer with
+  // both emergency bottles, and the spray-scene particle burst.
+  private readonly perfumeDrawerProp: SimpleMissionProp;
+  private readonly perfumeDrawerSlide: THREE.Group;
+  private readonly acquaBottle: THREE.Group;
+  private readonly leMaleBottle: THREE.Group;
+  private readonly sprayPoints: THREE.Points;
+  private readonly sprayVelocities: Float32Array;
+  private drawerOpenAmount = 0;
+  private drawerOpenTarget = 0;
+  private sprayTimer = -1;
+  private sprayChoice: 'acqua-di-gio' | 'le-male-le-parfum' | null = null;
+
+  // Kfir's house front door stays locked until the final mission.
+  private readonly homeDoorLockProp: SimpleMissionProp;
 
   constructor(
     palette: MaterialPalette,
@@ -838,6 +856,117 @@ export class MissionPropsController {
       },
     });
 
+
+    // --- M11: Perfume dresser against the control-room west wall ---
+    const dresser = new THREE.Group();
+    dresser.name = 'PerfumeDresser';
+    const dresserBody = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.02, 1.5), palette.wood);
+    dresserBody.position.set(-0.55, 0.51, 0);
+    dresserBody.castShadow = true;
+    dresserBody.receiveShadow = true;
+    const dresserTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 1.58), palette.darkWood);
+    dresserTop.position.set(-0.55, 1.045, 0);
+    dresserTop.castShadow = true;
+    // Two fixed drawer fronts below the perfume drawer.
+    for (const fy of [0.24, 0.52]) {
+      const front = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 1.36), palette.darkWood);
+      front.position.set(-0.26, fy, 0);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), palette.metalDark);
+      knob.position.set(-0.22, fy, 0);
+      dresser.add(front, knob);
+    }
+    dresser.add(dresserBody, dresserTop);
+
+    // Sliding top drawer: front panel + tray + both emergency bottles.
+    this.perfumeDrawerSlide = new THREE.Group();
+    this.perfumeDrawerSlide.name = 'PerfumeDrawerSlide';
+    const drawerFront = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 1.36), palette.darkWood);
+    drawerFront.position.set(-0.26, 0.82, 0);
+    const drawerKnob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), palette.metalDark);
+    drawerKnob.position.set(-0.215, 0.82, 0);
+    const drawerTray = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 1.3), palette.wood);
+    drawerTray.position.set(-0.5, 0.7, 0);
+    const drawerBack = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.2, 1.3), palette.wood);
+    drawerBack.position.set(-0.72, 0.8, 0);
+    this.perfumeDrawerSlide.add(drawerFront, drawerKnob, drawerTray, drawerBack);
+
+    const acquaRig = createPerfumeBottle('acqua-di-gio');
+    this.acquaBottle = acquaRig.group;
+    this.acquaBottle.scale.setScalar(0.62);
+    this.acquaBottle.position.set(-0.5, 0.72, -0.34);
+    this.acquaBottle.rotation.y = Math.PI / 2;
+    const leMaleRig = createPerfumeBottle('jpg-le-male');
+    this.leMaleBottle = leMaleRig.group;
+    this.leMaleBottle.scale.setScalar(0.62);
+    this.leMaleBottle.position.set(-0.5, 0.72, 0.34);
+    this.leMaleBottle.rotation.y = Math.PI / 2;
+    this.perfumeDrawerSlide.add(this.acquaBottle, this.leMaleBottle);
+    dresser.add(this.perfumeDrawerSlide);
+
+    // Spray burst particles (hidden until a scent is chosen).
+    const sprayCount = 90;
+    const sprayPositions = new Float32Array(sprayCount * 3);
+    this.sprayVelocities = new Float32Array(sprayCount * 3);
+    const sprayGeo = new THREE.BufferGeometry();
+    sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPositions, 3));
+    this.sprayPoints = new THREE.Points(
+      sprayGeo,
+      new THREE.PointsMaterial({
+        color: 0xbfefff,
+        size: 0.045,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      }),
+    );
+    this.sprayPoints.visible = false;
+    dresser.add(this.sprayPoints);
+
+    this.collision.addBox(
+      'perfume-dresser',
+      new THREE.Vector3(-6.95, 0, 3.85),
+      new THREE.Vector3(-6.35, 1.07, 5.35),
+      true,
+    );
+
+    this.perfumeDrawerProp = new SimpleMissionProp({
+      id: 'm11-perfume-drawer',
+      type: 'interact',
+      position: WORLD_ANCHORS.controlRoom.perfumeDrawer.position,
+      floor: WORLD_ANCHORS.controlRoom.perfumeDrawer.floor,
+      promptText: '[E] Open the perfume drawer',
+      radius: 2.6,
+      priority: 1.8,
+      ringY: 0.03,
+      colliderIds: ['perfume-dresser'],
+      mesh: dresser,
+      isEligible: () =>
+        this.missions.getActiveMission()?.id === 'mission-11' &&
+        this.missions.getActiveObjective()?.id === 'm11-open-drawer',
+      onTrigger: () => {
+        this.drawerOpenTarget = 1;
+        this.missions.notifyInteract('m11-perfume-drawer');
+      },
+    });
+
+    // --- Home front door lock (entry only in the final mission/ending) ---
+    this.homeDoorLockProp = new SimpleMissionProp({
+      id: 'home-front-door-lock',
+      type: 'interact',
+      position: WORLD_ANCHORS.home.frontDoor.position,
+      floor: 1,
+      promptText: '[E] Try the front door',
+      radius: 2.4,
+      priority: 1.6,
+      ringY: 0.1,
+      mesh: new THREE.Group(),
+      isEligible: () => this.missions.getActiveMission()?.id !== 'mission-09',
+      onTrigger: () => {
+        sfx.playDoorLock();
+        this.missions.notifyInteract('home-front-door-lock');
+      },
+    });
+
     const allProps = [
       this.radioProp,
       this.warehouseClueProp,
@@ -852,6 +981,8 @@ export class MissionPropsController {
       this.m5SuspectConfrontProp,
       this.m5PerfumeBottleProp,
       this.m7WoltBagProp,
+      this.perfumeDrawerProp,
+      this.homeDoorLockProp,
     ];
     for (const prop of allProps) {
       prop.setVisible(false);
@@ -1038,6 +1169,16 @@ export class MissionPropsController {
     this.m5BottleRig.group.rotation.set(0, 0, 0);
     this.m5BottleRig.group.scale.setScalar(1.25);
     this.m7WoltBagChecked = false;
+    this.drawerOpenAmount = 0;
+    this.drawerOpenTarget = 0;
+    this.sprayTimer = -1;
+    this.sprayChoice = null;
+    this.sprayPoints.visible = false;
+    this.perfumeDrawerSlide.position.x = 0;
+    this.acquaBottle.position.set(-0.5, 0.72, -0.34);
+    this.acquaBottle.rotation.set(0, Math.PI / 2, 0);
+    this.leMaleBottle.position.set(-0.5, 0.72, 0.34);
+    this.leMaleBottle.rotation.set(0, Math.PI / 2, 0);
 
     this.lastProgressionSig = '';
     this.progression.clearFlags();
@@ -1186,6 +1327,41 @@ export class MissionPropsController {
         this.m7WoltBagProp.setVisible(false);
       }
     });
+
+    this.progression.registerRule('m11-perfume-drawer', (state: WorldProgressionState) => {
+      // The dresser is permanent furniture: interactive only during its
+      // objective, passive display otherwise (drawer stays as left).
+      if (
+        state.activeMissionId === 'mission-11' &&
+        state.activeObjectiveId === 'm11-open-drawer'
+      ) {
+        this.perfumeDrawerProp.setVisible(true);
+      } else {
+        this.perfumeDrawerProp.setPassiveDisplay(true);
+      }
+    });
+
+    this.progression.registerRule('home-door-lock', (state: WorldProgressionState) => {
+      // Kfir's house cannot be entered before the end: the front door is
+      // locked until he is actually driving home in the final mission
+      // (or the campaign is complete).
+      const unlocked =
+        state.completedMissions.has('mission-09') ||
+        (state.activeMissionId === 'mission-09' &&
+          state.activeObjectiveId === 'm9-drive-home');
+      this.collision.setColliderEnabled('home-door-lock', !unlocked);
+      this.homeDoorLockProp.setVisible(!unlocked);
+    });
+  }
+
+  /** Test/inspection helper: is the perfume drawer currently open? */
+  isPerfumeDrawerOpen(): boolean {
+    return this.drawerOpenAmount > 0.5;
+  }
+
+  /** Test/inspection helper: which scent is spraying / was sprayed. */
+  getSprayChoice(): 'acqua-di-gio' | 'le-male-le-parfum' | null {
+    return this.sprayChoice;
   }
 
   getDynamicMarkerPosition(obj: MissionObjectiveDef): THREE.Vector3 | null {
@@ -1231,6 +1407,13 @@ export class MissionPropsController {
   }
 
   handleScriptEvent(eventId: string): void {
+    if (eventId.startsWith('m11_perfume_spray:')) {
+      const choice = eventId.slice('m11_perfume_spray:'.length);
+      if (choice === 'acqua-di-gio' || choice === 'le-male-le-parfum') {
+        this.startPerfumeSpray(choice);
+      }
+      return;
+    }
     if (eventId === 'm7_wolt_bag_cutscene') {
       this.m7WoltBagChecked = true;
       this.m7WoltBagProp.setPassiveDisplay(true);
@@ -1310,6 +1493,73 @@ export class MissionPropsController {
     }
   }
 
+  private startPerfumeSpray(choice: 'acqua-di-gio' | 'le-male-le-parfum'): void {
+    this.sprayChoice = choice;
+    this.drawerOpenTarget = 1;
+    this.sprayTimer = 0;
+    sfx.playPerfumeSpray();
+    const bottle = choice === 'acqua-di-gio' ? this.acquaBottle : this.leMaleBottle;
+    const origin = new THREE.Vector3(
+      bottle.position.x + 0.05,
+      bottle.position.y + 0.38,
+      bottle.position.z,
+    );
+    const positions = this.sprayPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < positions.count; i++) {
+      positions.setXYZ(i, origin.x, origin.y, origin.z);
+      const spread = 0.55;
+      this.sprayVelocities[i * 3] = 0.9 + Math.random() * 0.9;
+      this.sprayVelocities[i * 3 + 1] = (Math.random() - 0.25) * spread;
+      this.sprayVelocities[i * 3 + 2] = (Math.random() - 0.5) * spread;
+    }
+    positions.needsUpdate = true;
+    (this.sprayPoints.material as THREE.PointsMaterial).color.setHex(
+      choice === 'acqua-di-gio' ? 0x9be8e0 : 0xffd98a,
+    );
+    this.sprayPoints.visible = true;
+  }
+
+  private updatePerfumeDrawer(dt: number): void {
+    // Drawer slide easing.
+    const diff = this.drawerOpenTarget - this.drawerOpenAmount;
+    if (Math.abs(diff) > 0.001) {
+      this.drawerOpenAmount += diff * Math.min(1, dt * 5);
+      this.perfumeDrawerSlide.position.x = this.drawerOpenAmount * 0.38;
+    }
+    if (this.sprayTimer < 0) return;
+    this.sprayTimer += dt;
+    const t = this.sprayTimer;
+    const bottle =
+      this.sprayChoice === 'acqua-di-gio' ? this.acquaBottle : this.leMaleBottle;
+    if (bottle) {
+      const lift = Math.sin(Math.min(1, t / 1.4) * Math.PI);
+      bottle.position.y = 0.72 + lift * 0.34;
+      bottle.rotation.z = -lift * 0.5;
+    }
+    const positions = this.sprayPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < positions.count; i++) {
+      positions.setXYZ(
+        i,
+        positions.getX(i) + this.sprayVelocities[i * 3] * dt,
+        positions.getY(i) + this.sprayVelocities[i * 3 + 1] * dt,
+        positions.getZ(i) + this.sprayVelocities[i * 3 + 2] * dt,
+      );
+    }
+    positions.needsUpdate = true;
+    (this.sprayPoints.material as THREE.PointsMaterial).opacity = Math.max(
+      0,
+      0.85 * (1 - t / 1.4),
+    );
+    if (t >= 1.4) {
+      this.sprayTimer = -1;
+      this.sprayPoints.visible = false;
+      if (bottle) {
+        bottle.position.y = 0.72;
+        bottle.rotation.z = 0;
+      }
+    }
+  }
+
   update(dt: number, playerPos?: THREE.Vector3): void {
     const activeMission = this.missions.getActiveMission();
     const activeObj = this.missions.getActiveObjective();
@@ -1322,6 +1572,7 @@ export class MissionPropsController {
       this.lastProgressionSig = sig;
       this.progression.sync(mId, objId, snap.completedMissions);
     }
+    this.updatePerfumeDrawer(dt);
 
     if (this.m1ActivityGroup.visible && !this.m1ActivityHalted) {
       const target = this.m1ActivityForward ? M1_ACTIVITY_END : M1_ACTIVITY_START;

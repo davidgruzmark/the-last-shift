@@ -3,50 +3,84 @@ export type FootstepSurface = 'tile' | 'asphalt' | 'grass';
 export interface FootstepDspProfile {
   readonly attackSec: number;
   readonly durationSec: number;
-  readonly bodyCutoff: number;
-  readonly bodyQ: number;
-  readonly bodyPeak: number;
-  readonly brushCutoff: number;
-  readonly brushQ: number;
-  readonly brushPeak: number;
+  /** Single lowpass cutoff for the one noise source (see playFootstep). */
+  readonly cutoff: number;
+  readonly q: number;
+  readonly peak: number;
 }
 
+/**
+ * One coherent footstep per stride. This used to layer two noise sources
+ * (a lowpassed "body" thud plus a bandpassed "brush" hiss offset by 3ms),
+ * which read as two different footsteps at once — most obvious in the
+ * quiet Security Breach mission. A single noise burst through one lowpass
+ * with a soft attack is one sound; surface only shifts its cutoff/level.
+ */
 export function getFootstepDspProfile(surface: FootstepSurface, running = false): FootstepDspProfile {
-  const speed = running ? 1.06 : 1;
+  const speed = running ? 1.08 : 1;
   if (surface === 'grass') {
-    return {
-      attackSec: 0.010,
-      durationSec: 0.082,
-      bodyCutoff: 430,
-      bodyQ: 0.65,
-      bodyPeak: 0.050 * speed,
-      brushCutoff: 980,
-      brushQ: 0.62,
-      brushPeak: 0.012 * speed,
-    };
+    return { attackSec: 0.011, durationSec: 0.085, cutoff: 520, q: 0.6, peak: 0.042 * speed };
   }
   if (surface === 'asphalt') {
-    return {
-      attackSec: 0.009,
-      durationSec: 0.072,
-      bodyCutoff: 390,
-      bodyQ: 0.68,
-      bodyPeak: 0.052 * speed,
-      brushCutoff: 1080,
-      brushQ: 0.65,
-      brushPeak: 0.010 * speed,
-    };
+    return { attackSec: 0.009, durationSec: 0.072, cutoff: 560, q: 0.62, peak: 0.045 * speed };
   }
-  return {
-    attackSec: 0.010,
-    durationSec: 0.068,
-    bodyCutoff: 460,
-    bodyQ: 0.65,
-    bodyPeak: 0.048 * speed,
-    brushCutoff: 1180,
-    brushQ: 0.62,
-    brushPeak: 0.009 * speed,
-  };
+  return { attackSec: 0.010, durationSec: 0.068, cutoff: 620, q: 0.6, peak: 0.041 * speed };
+}
+
+/**
+ * Distance attenuation for NPC footsteps (and any positional step): full
+ * level up close, smoothly inaudible past ~14m so a patrolling intruder is
+ * a soft cue, never a second full-volume footstep track.
+ */
+export function footstepGainForDistance(distanceM: number): number {
+  if (!Number.isFinite(distanceM) || distanceM <= 1.5) return 1;
+  if (distanceM >= 14) return 0;
+  const t = (distanceM - 1.5) / 12.5;
+  return (1 - t) * (1 - t) * 0.55;
+}
+
+/**
+ * Israeli police צ'קלקה (hi-lo two-tone) profile. The classic two-tone
+ * alternates two pitches roughly once a second with a short glide between
+ * them — not the fast 1.9Hz square-flipped triangle yelp this replaced,
+ * whose hard transitions and triangle harmonics were piercing. A sine
+ * carrier plus a quiet octave through a lowpass keeps the body of the
+ * sound without the harsh top end.
+ */
+export const POLICE_SIREN_PROFILE = {
+  /** Centre frequency; tones are centre ± depth (650 / 910 Hz). */
+  centerHz: 780,
+  depthHz: 130,
+  /** Full hi-lo cycle rate: each tone lasts ~0.9s. */
+  cycleHz: 0.55,
+  /** Lowpass smoothing the square LFO into gliding tone transitions. */
+  glideFilterHz: 3.2,
+  /** Output lowpass: rolls off piercing harmonics. */
+  lowpassHz: 1500,
+  /** Octave harmonic level relative to the fundamental. */
+  harmonicGain: 0.16,
+  /** Peak gain at reference distance, before SFX volume / attenuation. */
+  peakGain: 0.034,
+  /** Distance (m) at which attenuation reaches ~half level. */
+  referenceDistanceM: 16,
+} as const;
+
+/** Siren level vs listener distance: near-full in the lot, fading down the boulevard. */
+export function policeSirenGainForDistance(distanceM: number): number {
+  if (!Number.isFinite(distanceM) || distanceM <= 4) return 1;
+  const d = distanceM - 4;
+  return 1 / (1 + d / POLICE_SIREN_PROFILE.referenceDistanceM);
+}
+
+/**
+ * Doppler-ish pitch factor from radial velocity (positive = approaching).
+ * Clamped to a subtle ±7% so arrival/departure bend the tone without
+ * turning it into a cartoon slide.
+ */
+export function policeSirenDopplerFactor(radialVelocityMps: number): number {
+  if (!Number.isFinite(radialVelocityMps)) return 1;
+  const clamped = Math.max(-24, Math.min(24, radialVelocityMps));
+  return Math.max(0.93, Math.min(1.07, 1 + clamped / 343));
 }
 
 /**
@@ -68,9 +102,12 @@ export class SoundEffects {
   private sizzleGain: GainNode | null = null;
   private sizzleSrc: AudioBufferSourceNode | null = null;
   private sirenOsc: OscillatorNode | null = null;
+  private sirenHarmonicOsc: OscillatorNode | null = null;
   private sirenGain: GainNode | null = null;
   private sirenLfo: OscillatorNode | null = null;
   private sirenActive = false;
+  private sirenDistanceM = 10;
+  private sirenDoppler = 1;
   private quickReverbFartBuffer: AudioBuffer | null = null;
   private quickReverbFartLoading: Promise<AudioBuffer | null> | null = null;
 
@@ -195,39 +232,118 @@ export class SoundEffects {
     this.playTone(880, 620, 0.14, 'square', 0.13, 0.18);
   }
 
+  /** CCTV tape rewind: fast descending chirps under a soft hiss. */
+  playCctvRewind(): void {
+    for (let i = 0; i < 6; i++) {
+      this.playTone(1900 - i * 220, 900 - i * 110, 0.16, 'sawtooth', 0.035, i * 0.22);
+    }
+    this.playNoise(1.4, 0.02, 2600, 'highpass');
+  }
+
+  /** Car window smash on the replay feed (muffled, through the terminal). */
+  playGlassSmash(): void {
+    this.playNoise(0.16, 0.14, 3400, 'highpass');
+    this.playTone(2400, 1500, 0.1, 'triangle', 0.06, 0.02);
+    this.playTone(3100, 2100, 0.14, 'sine', 0.045, 0.07);
+    this.playImpactThud();
+  }
+
   /**
-   * Looping two-tone police siren (alternating ~660/960 Hz yelp) for the
-   * mission-00 police pickup. Idempotent; safely no-ops headless/muted.
-   * Always pair with stopPoliceSiren() when the car parks, departs, or the
-   * sequence is skipped/reset.
+   * Looping Israeli hi-lo police siren (צ'קלקה) for the mission-00 police
+   * pickup. Idempotent; safely no-ops headless/muted. Pair with
+   * stopPoliceSiren() and feed updatePoliceSiren() the car-to-listener
+   * distance/radial velocity for attenuation + doppler while it drives.
    */
   startPoliceSiren(): void {
     if (this.sirenActive) return;
     this.sirenActive = true;
+    this.sirenDistanceM = 26;
+    this.sirenDoppler = 1;
     const ctx = this.ensureContext();
     if (!ctx) return;
     if (!this.sirenOsc || !this.sirenGain || !this.sirenLfo) {
+      const P = POLICE_SIREN_PROFILE;
+      // Sine carrier: fundamental only, no piercing triangle/square harmonics.
       this.sirenOsc = ctx.createOscillator();
-      this.sirenOsc.type = 'triangle';
-      this.sirenOsc.frequency.setValueAtTime(810, ctx.currentTime);
-      // Square-wave LFO through a gain scaler flips the carrier between the
-      // two siren tones roughly twice a second.
+      this.sirenOsc.type = 'sine';
+      this.sirenOsc.frequency.setValueAtTime(P.centerHz, ctx.currentTime);
+      // Quiet octave for body, through the same output lowpass.
+      this.sirenHarmonicOsc = ctx.createOscillator();
+      this.sirenHarmonicOsc.type = 'sine';
+      this.sirenHarmonicOsc.frequency.setValueAtTime(P.centerHz * 2, ctx.currentTime);
+      const harmonicGain = ctx.createGain();
+      harmonicGain.gain.setValueAtTime(P.harmonicGain, ctx.currentTime);
+      // Square LFO through a lowpass control filter: the two tones glide
+      // into each other over ~0.15s instead of flipping instantly.
       this.sirenLfo = ctx.createOscillator();
       this.sirenLfo.type = 'square';
-      this.sirenLfo.frequency.setValueAtTime(1.9, ctx.currentTime);
+      this.sirenLfo.frequency.setValueAtTime(P.cycleHz, ctx.currentTime);
       const lfoGain = ctx.createGain();
-      lfoGain.gain.setValueAtTime(150, ctx.currentTime);
+      lfoGain.gain.setValueAtTime(P.depthHz, ctx.currentTime);
+      const glide = ctx.createBiquadFilter();
+      glide.type = 'lowpass';
+      glide.frequency.setValueAtTime(P.glideFilterHz, ctx.currentTime);
+      glide.Q.setValueAtTime(0.5, ctx.currentTime);
       this.sirenLfo.connect(lfoGain);
-      lfoGain.connect(this.sirenOsc.frequency);
+      lfoGain.connect(glide);
+      glide.connect(this.sirenOsc.frequency);
+      const harmonicLfoGain = ctx.createGain();
+      harmonicLfoGain.gain.setValueAtTime(P.depthHz * 2, ctx.currentTime);
+      glide.connect(harmonicLfoGain);
+      harmonicLfoGain.connect(this.sirenHarmonicOsc.frequency);
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.setValueAtTime(P.lowpassHz, ctx.currentTime);
+      lowpass.Q.setValueAtTime(0.5, ctx.currentTime);
       this.sirenGain = ctx.createGain();
       this.sirenGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      this.sirenOsc.connect(this.sirenGain);
+      this.sirenOsc.connect(lowpass);
+      this.sirenHarmonicOsc.connect(harmonicGain);
+      harmonicGain.connect(lowpass);
+      lowpass.connect(this.sirenGain);
       this.sirenGain.connect(ctx.destination);
       this.sirenOsc.start();
+      this.sirenHarmonicOsc.start();
       this.sirenLfo.start();
     }
-    const peak = this.muted ? 0.0001 : 0.045 * this.volume;
-    this.sirenGain.gain.setTargetAtTime(peak, ctx.currentTime, 0.25);
+    this.applySirenGain(0.4);
+  }
+
+  /**
+   * Positional siren update while the car drives: distance attenuation and
+   * a doppler-ish pitch bend (approaching = sharper, leaving = flatter).
+   * Safe to call every frame; no-ops when the siren is off/headless.
+   */
+  updatePoliceSiren(distanceM: number, radialVelocityMps = 0): void {
+    if (Number.isFinite(distanceM)) this.sirenDistanceM = Math.max(0, distanceM);
+    this.sirenDoppler = policeSirenDopplerFactor(radialVelocityMps);
+    if (!this.sirenActive || !this.ctx) return;
+    if (this.sirenOsc) {
+      this.sirenOsc.detune.setTargetAtTime(
+        1200 * Math.log2(this.sirenDoppler),
+        this.ctx.currentTime,
+        0.18,
+      );
+    }
+    if (this.sirenHarmonicOsc) {
+      this.sirenHarmonicOsc.detune.setTargetAtTime(
+        1200 * Math.log2(this.sirenDoppler),
+        this.ctx.currentTime,
+        0.18,
+      );
+    }
+    this.applySirenGain(0.18);
+  }
+
+  private applySirenGain(timeConstant: number): void {
+    if (!this.ctx || !this.sirenGain) return;
+    const silent = this.muted || this.volume <= 0 || !this.sirenActive;
+    const peak = silent
+      ? 0.0001
+      : POLICE_SIREN_PROFILE.peakGain *
+        this.volume *
+        policeSirenGainForDistance(this.sirenDistanceM);
+    this.sirenGain.gain.setTargetAtTime(Math.max(0.0001, peak), this.ctx.currentTime, timeConstant);
   }
 
   stopPoliceSiren(): void {
@@ -251,7 +367,14 @@ export class SoundEffects {
     this.playTone(880, 880, 0.16, 'sine', 0.15, 0.42);
   }
 
-  playFootstep(surface: FootstepSurface = 'tile', running = false): void {
+  /**
+   * One footstep = one noise source through one lowpass. `gainScale`
+   * attenuates positional NPC steps (see footstepGainForDistance); the
+   * player's own steps use the default full level.
+   */
+  playFootstep(surface: FootstepSurface = 'tile', running = false, gainScale = 1): void {
+    const scale = Math.max(0, Math.min(1, gainScale));
+    if (scale <= 0.001) return;
     this.footstepParity = 1 - this.footstepParity;
     const leftRightVariation = this.footstepParity === 0 ? 0.97 : 1.03;
     const randomVariation = 0.985 + Math.random() * 0.03;
@@ -260,18 +383,10 @@ export class SoundEffects {
     this.playSoftFootstepNoise(
       profile.durationSec,
       profile.attackSec,
-      profile.bodyPeak,
-      profile.bodyCutoff * pitchScale,
+      profile.peak * scale,
+      profile.cutoff * pitchScale,
       'lowpass',
-      profile.bodyQ,
-    );
-    this.playSoftFootstepNoise(
-      profile.durationSec * 0.82,
-      profile.attackSec + 0.003,
-      profile.brushPeak,
-      profile.brushCutoff * pitchScale,
-      'bandpass',
-      profile.brushQ,
+      profile.q,
     );
   }
 
@@ -393,6 +508,12 @@ export class SoundEffects {
 
   playPanSizzle(): void {
     this.playNoise(0.18, 0.025, 2400, 'highpass', 0.7);
+  }
+
+  /** Two short aerosol bursts for the perfume-drawer spray scene. */
+  playPerfumeSpray(): void {
+    this.playNoise(0.16, 0.05, 5200, 'highpass', 0.7);
+    this.playNoise(0.16, 0.045, 5200, 'highpass', 0.7, 0.22);
   }
 
   playWaterWash(): void {
@@ -538,8 +659,7 @@ export class SoundEffects {
       this.sizzleGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.05);
     }
     if (this.sirenGain) {
-      const peak = silent || !this.sirenActive ? 0.0001 : 0.045 * this.volume;
-      this.sirenGain.gain.setTargetAtTime(peak, this.ctx.currentTime, 0.05);
+      this.applySirenGain(0.05);
     }
   }
 
@@ -549,6 +669,7 @@ export class SoundEffects {
     cutoff: number,
     filterType: BiquadFilterType = 'lowpass',
     q = 1,
+    delaySec = 0,
   ): void {
     const ctx = this.ensureContext();
     if (!ctx || this.muted || this.volume <= 0) return;
@@ -559,7 +680,7 @@ export class SoundEffects {
     filter.frequency.value = cutoff;
     if (filter.Q) filter.Q.value = q;
     const gain = ctx.createGain();
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + delaySec;
     const peak = Math.max(0.0002, gainPeak * this.volume);
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(peak, now + 0.008);

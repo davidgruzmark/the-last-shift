@@ -115,6 +115,13 @@ describe('Residential district, road, and Shiran home', () => {
     expect(verge.position.y).toBeLessThan(homeFloor.position.y);
     expect(collision.getColliders().find((c) => c.id === 'parking-bound-s')).toBeDefined();
     expect(collision.getColliders().find((c) => c.id === 'home-front-door')).toBeUndefined();
+    // Front door is locked until the final drive-home objective.
+    const doorLock = collision.getColliders().find((c) => c.id === 'home-door-lock');
+    expect(doorLock?.enabled).toBe(true);
+    expect(
+      collision.isPositionClear(WORLD_ANCHORS.home.frontDoor.position, PLAYER_CONFIG.radius, PLAYER_CONFIG.height),
+    ).toBe(false);
+    collision.setColliderEnabled('home-door-lock', false);
 
     const route = [
       new THREE.Vector3(50.5, 0, 70.0),

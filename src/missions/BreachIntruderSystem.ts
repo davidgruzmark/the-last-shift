@@ -265,6 +265,10 @@ class BreachIntruderActor implements Interactable, ShootableTarget {
     this.meshGroup.visible = visible;
   }
 
+  isVisible(): boolean {
+    return this.visible;
+  }
+
   isNeutralized(): boolean {
     return this.neutralized;
   }

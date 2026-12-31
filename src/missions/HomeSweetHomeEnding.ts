@@ -227,6 +227,7 @@ export class HomeSweetHomeEnding {
   private phase: EndingPhase = 'idle';
   private elapsed = 0;
   private dialogueStarted = false;
+  private stellaLineStarted = false;
   private callStarted = false;
   private finished = false;
   private ps5Powered = false;
@@ -261,6 +262,7 @@ export class HomeSweetHomeEnding {
     this.phase = 'arrive';
     this.elapsed = 0;
     this.dialogueStarted = false;
+    this.stellaLineStarted = false;
     this.callStarted = false;
     this.finished = false;
     this.ps5Powered = false;
@@ -366,6 +368,17 @@ export class HomeSweetHomeEnding {
       this.updateCouchWalk(Math.min(1, this.elapsed / COUCH_WALK_DURATION));
       if (this.elapsed >= COUCH_WALK_DURATION) this.enterPhase('sit');
     } else if (this.phase === 'sit') {
+      if (!this.stellaLineStarted && !this.deps.dialogue.isActive()) {
+        this.stellaLineStarted = true;
+        this.deps.dialogue.start(i18n.t('speaker.KFIR'), [
+          {
+            speaker: 'KFIR',
+            speakerKey: 'speaker.KFIR',
+            text: i18n.t('ending.kfir.stella'),
+            textKey: 'ending.kfir.stella',
+          },
+        ]);
+      }
       this.applyHeldScene();
       this.frameSitCamera(Math.min(1, this.elapsed / SIT_DURATION));
       if (this.elapsed >= SIT_DURATION) this.enterPhase('ps5');

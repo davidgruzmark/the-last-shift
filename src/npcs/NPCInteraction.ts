@@ -173,8 +173,9 @@ export class NPCInteraction implements Interactable {
    * from wherever the NPC currently stands.
    */
   setPatrolEnabled(enabled: boolean): void {
+    const wasEnabled = this.patrolEnabled;
     this.patrolEnabled = enabled;
-    if (!enabled) {
+    if (!enabled && wasEnabled) {
       this.clearPath();
       this.patrolPause = 0;
       this.patrolStallTimer = 0;
