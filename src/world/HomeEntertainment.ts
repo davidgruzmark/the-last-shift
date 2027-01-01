@@ -930,16 +930,18 @@ export class HomeEntertainment extends THREE.Group {
   }
 
   private buildBeer(): THREE.Group {
-    // The couch beer is explicitly the Stella Artois Kfir took from the
-    // Floor 3 staff fridge before driving home (mission-09 objective).
+    // The couch beer is the beer Kfir took from the Floor 3 staff fridge
+    // before driving home (mission-09 objective).
     const rig = createBeerModel('stella-artois');
     const beer = rig.group;
     beer.name = 'home-couch-beer';
     beer.userData.variant = 'stella-artois';
-    beer.scale.setScalar(0.42);
+    // ~0.33m tall: a normal beer bottle in hand, not a miniature
+    // (0.42 read tiny on the couch). Same scale as the bag bottle.
+    beer.scale.setScalar(0.62);
     for (const sparkle of rig.sparkles) sparkle.visible = false;
 
-    // Readable STELLA ARTOIS label plate on the bottle front.
+    // Readable generic beer label plate on the bottle front.
     let labelAdded = false;
     if (typeof document !== 'undefined') {
       const canvas = document.createElement('canvas');
@@ -954,16 +956,16 @@ export class HomeEntertainment extends THREE.Group {
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
         ctx.font = 'bold 30px sans-serif';
-        ctx.fillText('STELLA', canvas.width / 2, 62);
+        ctx.fillText('בירה', canvas.width / 2, 68);
         ctx.font = 'bold 24px sans-serif';
-        ctx.fillText('ARTOIS', canvas.width / 2, 108);
+        ctx.fillText('BEER', canvas.width / 2, 108);
         const tex = new THREE.CanvasTexture(canvas);
         tex.colorSpace = THREE.SRGBColorSpace;
         const plate = new THREE.Mesh(
           new THREE.PlaneGeometry(0.13, 0.065),
           new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }),
         );
-        plate.name = 'home-couch-beer-stella-label';
+        plate.name = 'home-couch-beer-label';
         plate.position.set(0, 0.14, 0.09);
         beer.add(plate);
         labelAdded = true;
@@ -974,7 +976,7 @@ export class HomeEntertainment extends THREE.Group {
         new THREE.PlaneGeometry(0.13, 0.065),
         new THREE.MeshStandardMaterial({ color: 0xfef9ec, roughness: 0.5 }),
       );
-      plate.name = 'home-couch-beer-stella-label';
+      plate.name = 'home-couch-beer-label';
       plate.position.set(0, 0.14, 0.09);
       beer.add(plate);
     }

@@ -43,6 +43,11 @@ export interface CampaignSaveData {
   stellaTakenHome?: boolean;
   m0StoppedSuspects?: string[];
   m8NeutralizedIntruders?: string[];
+  /**
+   * Shiran's break-in message state. Absent = not arrived yet (or an old
+   * save; MissionManager then derives it from completed missions).
+   */
+  shiranBreakInState?: 'pending' | 'answered';
   controlRoomLockState?: ControlRoomLockState;
   playerX?: number;
   playerY?: number;
@@ -158,6 +163,11 @@ export class SaveManager {
         m8NeutralizedIntruders: Array.isArray(parsed.m8NeutralizedIntruders)
           ? parsed.m8NeutralizedIntruders.filter((v): v is string => typeof v === 'string')
           : [],
+        shiranBreakInState:
+          parsed.shiranBreakInState === 'pending' ||
+          parsed.shiranBreakInState === 'answered'
+            ? parsed.shiranBreakInState
+            : undefined,
         controlRoomLockState: lockState,
         playerX: optionalFinite(parsed.playerX),
         playerY: optionalFinite(parsed.playerY),

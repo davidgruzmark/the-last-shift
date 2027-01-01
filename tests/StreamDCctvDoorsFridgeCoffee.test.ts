@@ -261,7 +261,7 @@ describe('Stream D: fridge put-in / take-out + Stella objectives', () => {
     expect(fridge.hasItem('lunch')).toBe(true);
   });
 
-  it('perfume mission then requires putting Stella in; final retrieves it cold', () => {
+  it('perfume mission then requires putting the beer in; final retrieves it cold', () => {
     const m11 = getMissionById('mission-11')!;
     expect(m11.objectives.map((o) => o.id)).toEqual([
       'm11-open-drawer',
@@ -270,7 +270,7 @@ describe('Stream D: fridge put-in / take-out + Stella objectives', () => {
     expect(m11.objectives[1].targetId).toBe('fridge-put-stella');
     const m9 = getMissionById('mission-09')!;
     const stella = m9.objectives.find((o) => o.id === 'm9-take-stella')!;
-    expect(stella.title).toContain('cold Stella');
+    expect(stella.title).toContain('cold beer');
   });
 });
 

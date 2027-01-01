@@ -10,6 +10,56 @@ export interface ScreenNavState {
   verticalHint: 'same' | 'up' | 'down';
 }
 
+
+/** HUD panels the objective marker must never overlap (fractions of viewport). */
+export const MARKER_HUD_RECTS: ReadonlyArray<{
+  x0: number; y0: number; x1: number; y1: number;
+}> = [
+  { x0: 0, y0: 0, x1: 0.31, y1: 0.15 }, // top-left controls
+  { x0: 0.33, y0: 0, x1: 0.67, y1: 0.19 }, // top-centre objective
+  { x0: 0.79, y0: 0, x1: 1, y1: 0.18 }, // top-right status
+  { x0: 0.81, y0: 0.69, x1: 1, y1: 1 }, // minimap
+  { x0: 0.46, y0: 0.92, x1: 0.83, y1: 1 }, // bottom controls
+  { x0: 0, y0: 0.87, x1: 0.37, y1: 1 }, // bottom-left weapon
+];
+
+/**
+ * Pushes a marker point (pixels) out of every HUD rect to the nearest
+ * rect edge, keeping it inside the viewport. Pure/testable.
+ */
+export function clampMarkerToPlayArea(
+  x: number,
+  y: number,
+  viewportW: number,
+  viewportH: number,
+): { x: number; y: number } {
+  let px = Math.min(Math.max(x, 36), viewportW - 36);
+  let py = Math.min(Math.max(y, 28), viewportH - 28);
+  for (const r of MARKER_HUD_RECTS) {
+    const rx0 = r.x0 * viewportW;
+    const ry0 = r.y0 * viewportH;
+    const rx1 = r.x1 * viewportW;
+    const ry1 = r.y1 * viewportH;
+    if (px <= rx0 || px >= rx1 || py <= ry0 || py >= ry1) continue;
+    // Candidate exits; prefer pushing below top panels / above bottom
+    // panels (keeps the marker near its screen edge), else sideways.
+    const exits = [
+      { x: px, y: ry1 + 24, cost: ry1 - py },
+      { x: px, y: ry0 - 24, cost: py - ry0 },
+      { x: rx0 - 40, y: py, cost: px - rx0 },
+      { x: rx1 + 40, y: py, cost: rx1 - px },
+    ].filter(
+      (e) => e.x >= 36 && e.x <= viewportW - 36 && e.y >= 28 && e.y <= viewportH - 28,
+    );
+    exits.sort((a, b) => a.cost - b.cost);
+    if (exits.length > 0) {
+      px = exits[0].x;
+      py = exits[0].y;
+    }
+  }
+  return { x: px, y: py };
+}
+
 /**
  * World-space 3D objective beacon + screen-space directional indicator calculator.
  */
@@ -113,11 +163,17 @@ export class ObjectiveMarker {
       !isBehind && Math.abs(ndcX) <= 0.88 && Math.abs(ndcY) <= 0.85;
 
     if (onScreen) {
+      const clamped = clampMarkerToPlayArea(
+        (ndcX * 0.5 + 0.5) * viewportW,
+        Math.max(70, (-ndcY * 0.5 + 0.5) * viewportH - 36),
+        viewportW,
+        viewportH,
+      );
       return {
         visible: verticalHint !== 'same',
         offScreen: false,
-        x: (ndcX * 0.5 + 0.5) * viewportW,
-        y: Math.max(70, (-ndcY * 0.5 + 0.5) * viewportH - 36),
+        x: clamped.x,
+        y: clamped.y,
         angleRad: 0,
         distanceMeters: dist,
         verticalHint,
@@ -130,11 +186,17 @@ export class ObjectiveMarker {
     const clampedNdcX = (ndcX / maxNdc) * 0.86;
     const clampedNdcY = (ndcY / maxNdc) * 0.78;
 
+    const clamped = clampMarkerToPlayArea(
+      (clampedNdcX * 0.5 + 0.5) * viewportW,
+      (-clampedNdcY * 0.5 + 0.5) * viewportH,
+      viewportW,
+      viewportH,
+    );
     return {
       visible: true,
       offScreen: true,
-      x: (clampedNdcX * 0.5 + 0.5) * viewportW,
-      y: (-clampedNdcY * 0.5 + 0.5) * viewportH,
+      x: clamped.x,
+      y: clamped.y,
       angleRad: angle,
       distanceMeters: dist,
       verticalHint,

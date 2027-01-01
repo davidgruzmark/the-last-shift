@@ -124,6 +124,13 @@ export function policeSirenDopplerFactor(radialVelocityMps: number): number {
  * insertion, turning, locking, footsteps, and gameplay interactions.
  * Safely no-ops in headless/Node environments.
  */
+export const FART_ECHO_GAIN = 0.32;
+export const FART_ECHO_LOWPASS_HZ = 650;
+export const FART_ECHO_TAPS: ReadonlyArray<readonly [number, number]> = [
+  [0.22, 0.35],
+  [0.46, 0.18],
+];
+
 export class SoundEffects {
   private ctx: AudioContext | null = null;
   private volume = 0.8;
@@ -507,6 +514,52 @@ export class SoundEffects {
     source.connect(gain);
     gain.connect(ctx.destination);
     source.start();
+  }
+
+  /**
+   * The same fart heard again from the store POV: quieter, low-passed
+   * (muffled through walls/distance) with two soft delay taps so it
+   * reads as an echo across the store. One-shot, no loop.
+   */
+  playDistantFartEcho(): void {
+    if (typeof window === 'undefined' || this.muted || this.volume <= 0) return;
+    const ctx = this.ensureContext();
+    const playThrough = (buffer: AudioBuffer): void => {
+      if (!ctx || this.muted || this.volume <= 0) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = FART_ECHO_LOWPASS_HZ;
+      const gain = ctx.createGain();
+      gain.gain.value = Math.min(1, this.volume * FART_ECHO_GAIN);
+      source.connect(lowpass);
+      lowpass.connect(gain);
+      gain.connect(ctx.destination);
+      // Echo taps: delayed, quieter repeats off the store walls.
+      for (const [delaySec, tapGain] of FART_ECHO_TAPS) {
+        const delay = ctx.createDelay(1);
+        delay.delayTime.value = delaySec;
+        const tap = ctx.createGain();
+        tap.gain.value = tapGain;
+        lowpass.connect(delay);
+        delay.connect(tap);
+        tap.connect(gain);
+      }
+      source.start();
+    };
+    if (ctx && this.quickReverbFartBuffer) {
+      playThrough(this.quickReverbFartBuffer);
+      return;
+    }
+    if (ctx) {
+      void this.loadQuickReverbFart(ctx).then((decoded) => {
+        if (decoded) playThrough(decoded);
+        else this.playTone(110, 52, 0.3, 'sawtooth', 0.035);
+      });
+      return;
+    }
+    this.playTone(110, 52, 0.3, 'sawtooth', 0.035);
   }
 
   /** Plays the Quick Reverb Fart MP3 (with HTMLAudio and procedural fallback) on stall entry. */

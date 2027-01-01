@@ -130,8 +130,8 @@ describe('Part D — final mission order, perfume drawer, Lior rewrite, house lo
 
     const keys = drainDialogue(dialogue);
     expect(keys).toContain('m11.done.1');
-    expect(TRANSLATIONS.he['m11.done.1']).toContain('הסטלה שקניתי בדרך לכאן');
-    expect(TRANSLATIONS.en['m11.done.1']).toContain('Stella I bought on the way here');
+    expect(TRANSLATIONS.he['m11.done.1']).toContain('הבירה שקניתי בדרך לכאן');
+    expect(TRANSLATIONS.en['m11.done.1']).toContain('beer I bought on the way here');
     // Right after perfume, Stella goes into the staff fridge to chill.
     expect(mm.getActiveObjective()?.id).toBe('m11-put-stella-fridge');
     mm.notifyInteract('fridge-put-stella');
@@ -480,14 +480,14 @@ describe('Part D — final mission order, perfume drawer, Lior rewrite, house lo
     expect(b.mm.getActiveObjective()?.id).toBe('m9-leave-store');
   });
 
-  it('ending couch beer is the Stella Artois with a readable label (silent sit, no dialogue line)', () => {
+  it('ending couch beer is the beer with a readable generic label (silent sit, no dialogue line)', () => {
     const assets = new AssetManager();
     const palette = createPalette(assets);
     const entertainment = new HomeEntertainment(palette);
     const beer = entertainment.getObjectByName('home-couch-beer');
     expect(beer).toBeDefined();
     expect(beer?.userData.variant).toBe('stella-artois');
-    expect(entertainment.getObjectByName('home-couch-beer-stella-label')).toBeDefined();
+    expect(entertainment.getObjectByName('home-couch-beer-label')).toBeDefined();
   });
 
   it('dialogue sentences end with punctuation (David ambient lines)', () => {

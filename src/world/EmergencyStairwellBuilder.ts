@@ -467,6 +467,68 @@ export function buildExteriorEmergencyStairwell(
     surfaceMeta: { floor: 2, zoneId: 'Emergency Stairwell' },
   });
 
+
+  // F2 doorway dressing: the landing met a blank wall gap and the
+  // interior floor slab read as a floating beige platform. Frame the
+  // opening, hang a push-bar fire door held open flat against the
+  // exterior wall, sign it, and fascia the slab edge so the landing
+  // clearly connects into the building.
+  {
+    const doorMat = new THREE.MeshStandardMaterial({
+      color: 0x3f6212, roughness: 0.55, metalness: 0.25, flatShading: true,
+    });
+    const frameMat = bracketDarkSteelMat;
+    // Jambs + header around the z=[21.9..23.8] opening at x=45.15.
+    for (const jambZ of [21.92, 23.78]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.65, 0.14), frameMat);
+      jamb.position.set(45.15, 5.8 + 1.325, jambZ);
+      jamb.castShadow = true;
+      group.add(jamb);
+    }
+    const header = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 2.0), frameMat);
+    header.position.set(45.15, 5.8 + 2.62, 22.85);
+    group.add(header);
+    // Fire door leaf, open flat against the exterior wall north of the
+    // opening, with push bar and small wired-glass window.
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.45, 1.05), doorMat);
+    leaf.name = 'stair-f2-fire-door-open';
+    leaf.position.set(45.42, 5.8 + 1.225, 21.32);
+    leaf.castShadow = true;
+    group.add(leaf);
+    const pushBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.85), brushedRailSteelMat);
+    pushBar.position.set(45.49, 5.8 + 1.05, 21.32);
+    group.add(pushBar);
+    const doorWindow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.03, 0.55, 0.28),
+      new THREE.MeshStandardMaterial({ color: 0xbfd9e8, roughness: 0.2, metalness: 0.4 }),
+    );
+    doorWindow.position.set(45.46, 5.8 + 1.75, 21.32);
+    group.add(doorWindow);
+    // Green EXIT sign above the opening, exterior side.
+    const exitSign = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.3, 1.0),
+      new THREE.MeshStandardMaterial({
+        color: 0x15803d, emissive: 0x16a34a, emissiveIntensity: 0.85, roughness: 0.4,
+      }),
+    );
+    exitSign.name = 'stair-f2-exit-sign';
+    exitSign.position.set(45.42, 5.8 + 2.42, 22.85);
+    group.add(exitSign);
+    // Dark steel fascia under the interior slab's east edge + support
+    // columns, so the floor reads as building structure, not a slab
+    // floating into the wall.
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.34, 10.0), frameMat);
+    fascia.name = 'stair-f2-slab-fascia';
+    fascia.position.set(45.04, 5.8 - 0.17, 19.0);
+    group.add(fascia);
+    for (const colZ of [15.2, 20.6]) {
+      const column = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5.8, 0.28), structuralSteelMat);
+      column.position.set(45.3, 2.9, colZ);
+      column.castShadow = true;
+      group.add(column);
+    }
+  }
+
   // Upper tier: F2 (z=21.8, Y=5.8) -> F2.5 Landing (z=16.0, Y=8.6) -> F3 Landing (z=21.8, Y=11.4)
   addStairFlight('stair-flight-2a', 46.55, 2.06, 16.0, 21.8, 5.8, FLOOR2_5_Y, 'max', 2, 3, 14);
   addLanding('stair-landing-2-5', FLOOR2_5_Y, 14.7, 2.6, 'transition', 2, 3, false);

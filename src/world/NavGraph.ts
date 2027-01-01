@@ -57,8 +57,44 @@ export const ESCALATOR_LANES = {
 } as const;
 
 export function escalatorSurfaceY(z: number): number {
-  const t = THREE.MathUtils.clamp((12.6 - z) / (12.6 - 1.4), 0, 1);
+  // Matches the visible step band exactly: flat landing at z>=12,
+  // incline z 12..2, flat landing at z<=2. The old 12.6..1.4 ramp put
+  // riders up to ~0.25m inside the steps near the top.
+  const t = THREE.MathUtils.clamp((12 - z) / 10, 0, 1);
   return t * ESCALATOR_RISE_Y;
+}
+
+/**
+ * One escalator step on its loop, by distance along the visible path.
+ * Steps emerge flat from under the bottom landing plate, climb the
+ * incline, flatten at the top landing, then recycle hidden under the
+ * truss (visible=false) instead of sinking through the floor.
+ */
+export interface EscalatorStepPose { y: number; z: number; visible: boolean }
+export const ESCALATOR_STEP_FLAT = 0.85;
+export const ESCALATOR_STEP_INCLINE = Math.hypot(10, ESCALATOR_RISE_Y);
+export const ESCALATOR_STEP_VISIBLE_LEN =
+  ESCALATOR_STEP_FLAT * 2 + ESCALATOR_STEP_INCLINE;
+export const ESCALATOR_STEP_LOOP_LEN = ESCALATOR_STEP_VISIBLE_LEN + 1.7;
+
+export function escalatorStepPose(distance: number): EscalatorStepPose {
+  const d =
+    ((distance % ESCALATOR_STEP_LOOP_LEN) + ESCALATOR_STEP_LOOP_LEN) %
+    ESCALATOR_STEP_LOOP_LEN;
+  if (d < ESCALATOR_STEP_FLAT) {
+    // Bottom flat: slides out from under the landing plate.
+    return { y: 0, z: 12.85 - d, visible: true };
+  }
+  if (d < ESCALATOR_STEP_FLAT + ESCALATOR_STEP_INCLINE) {
+    const t = (d - ESCALATOR_STEP_FLAT) / ESCALATOR_STEP_INCLINE;
+    return { y: t * ESCALATOR_RISE_Y, z: 12 - t * 10, visible: true };
+  }
+  if (d < ESCALATOR_STEP_VISIBLE_LEN) {
+    const flat = d - ESCALATOR_STEP_FLAT - ESCALATOR_STEP_INCLINE;
+    return { y: ESCALATOR_RISE_Y, z: 2 - flat, visible: true };
+  }
+  // Hidden return under the truss/landing plates.
+  return { y: -0.6, z: 1.15, visible: false };
 }
 
 /**

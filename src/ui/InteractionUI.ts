@@ -90,6 +90,7 @@ export class InteractionUI {
   private phoneContactStatusEl!: HTMLElement;
   private phoneClosePillEl!: HTMLButtonElement;
   private phoneMessagesEl!: HTMLElement;
+  private phoneRequiredReplyEl!: HTMLElement;
   private phoneInputEl!: HTMLInputElement;
   private phoneTimeEl!: HTMLElement;
   private callOverlayEl!: HTMLElement;
@@ -230,6 +231,7 @@ export class InteractionUI {
             <div class="phone-call-overlay hidden" id="phone-call-overlay" role="region" aria-label="Incoming Call"></div>
 
             <div class="chat-thread" id="phone-messages"></div>
+            <div class="phone-required-reply hidden" id="phone-required-reply"></div>
 
             <form class="chat-composer" id="phone-composer">
               <input
@@ -279,6 +281,7 @@ export class InteractionUI {
     this.phoneContactStatusEl = this.container.querySelector('#phone-contact-status')!;
     this.phoneClosePillEl = this.container.querySelector('#btn-phone-close-pill')!;
     this.phoneMessagesEl = this.container.querySelector('#phone-messages')!;
+    this.phoneRequiredReplyEl = this.container.querySelector('#phone-required-reply')!;
     this.phoneInputEl = this.container.querySelector('#phone-input')!;
     this.phoneTimeEl = this.container.querySelector('#phone-status-time')!;
     this.callOverlayEl = this.container.querySelector('#phone-call-overlay')!;
@@ -297,6 +300,16 @@ export class InteractionUI {
     });
 
     this.container.addEventListener('keydown', (e) => {
+      const replyOptions = this.phone.getRequiredShiranReplyOptions();
+      if (this.phone.isOpen() && this.phone.getActiveThread() === 'shiran' && replyOptions.length > 0) {
+        const replyIdx = Number(e.key) - 1;
+        if (Number.isInteger(replyIdx) && replyOptions[replyIdx]) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.phone.sendRequiredShiranReply(replyOptions[replyIdx]);
+          return;
+        }
+      }
       const choices = this.dialogue.getCurrentLine()?.choices;
       if (!choices?.length) return;
       const idx = Number(e.key) - 1;
@@ -781,6 +794,7 @@ export class InteractionUI {
       this.phoneMessagesEl.innerHTML = `<div class="chat-day-divider">${escapeHtml(i18n.t('phone.empty'))}</div>`;
       this.lastRenderedMsgCount = 0;
       this.lastRenderedThread = activeThread;
+      this.renderRequiredShiranReply(isShiran);
       return;
     }
 
@@ -816,6 +830,33 @@ export class InteractionUI {
 
     this.phoneMessagesEl.innerHTML = `<div class="chat-day-divider">${escapeHtml(i18n.t('phone.today'))}</div>${bubblesHtml}`;
     this.phoneMessagesEl.scrollTop = this.phoneMessagesEl.scrollHeight;
+    this.renderRequiredShiranReply(isShiran);
+  }
+
+  private renderRequiredShiranReply(isShiran: boolean): void {
+    const options = isShiran ? this.phone.getRequiredShiranReplyOptions() : [];
+    if (options.length === 0) {
+      this.phoneRequiredReplyEl.classList.add('hidden');
+      this.phoneRequiredReplyEl.innerHTML = '';
+      return;
+    }
+    this.phoneRequiredReplyEl.classList.remove('hidden');
+    this.phoneRequiredReplyEl.innerHTML = `
+      <div class="phone-required-reply-title">${escapeHtml(i18n.t('phone.requiredReply'))}</div>
+      ${options
+        .map(
+          (key, i) => `<button type="button" class="phone-required-reply-btn" data-reply-key="${escapeHtml(key)}"><kbd>${i + 1}</kbd><span>${escapeHtml(i18n.t(key))}</span></button>`,
+        )
+        .join('')}
+    `;
+    this.phoneRequiredReplyEl
+      .querySelectorAll<HTMLButtonElement>('.phone-required-reply-btn')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sfx.playUiTick();
+          if (btn.dataset.replyKey) this.phone.sendRequiredShiranReply(btn.dataset.replyKey);
+        });
+      });
   }
 
   private renderCallOverlay(): void {
