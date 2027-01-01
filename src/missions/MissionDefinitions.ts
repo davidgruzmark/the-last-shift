@@ -1615,7 +1615,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Ice-cold, just like I planned at 06:00. One Stella for the couch — you are coming home with me tonight.',
+              text: 'That is everything. Time to head home.',
               textKey: 'm9.stella.take.1',
             },
           ],

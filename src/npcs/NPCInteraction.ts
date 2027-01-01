@@ -758,22 +758,36 @@ export class NPCInteraction implements Interactable {
 
     if (this.freeRoam && this.patrolEnabled && !this.dialogue.isActive()) {
       this.tickChatCooldowns(dt);
+      // ...unless this NPC is the active dialogue speaker: he stays put
+      // for the conversation even if it happens on a landing.
+      const inTransit =
+        this.isInEscalatorTransit() &&
+        !(dialogueClearance && this.isDialogueSpeaker(dialogueClearance));
+      if (this.chatPartner && inTransit) {
+        // Never hold a chat on an escalator landing — keep moving.
+        this.cancelChat();
+      }
       if (this.chatPartner) {
         this.updateChat(dt);
         return;
       }
-      if (!playerNearby) {
-        this.maybeStartChanceChat(dt, otherNpcs);
-        if (this.chatPartner) {
-          this.updateChat(dt);
-          return;
+      // In escalator transit (riding or on a landing) the NPC keeps walking
+      // even when Kfir is close: freezing to face him there deadlocks the
+      // landing, with the conveyor pushing Kfir into the NPC indefinitely.
+      if (!playerNearby || inTransit) {
+        if (!inTransit) {
+          this.maybeStartChanceChat(dt, otherNpcs);
+          if (this.chatPartner) {
+            this.updateChat(dt);
+            return;
+          }
         }
         this.updateRoam(dt, playerPos, otherNpcs);
         return;
       }
     }
 
-    if (this.patrolEnabled && this.patrolPoints && !this.dialogue.isActive() && !playerNearby) {
+    if (this.patrolEnabled && this.patrolPoints && !this.dialogue.isActive() && (!playerNearby || (this.isInEscalatorTransit() && !(dialogueClearance && this.isDialogueSpeaker(dialogueClearance))))) {
       if (this.patrolPause > 0) {
         this.patrolPause = Math.max(0, this.patrolPause - dt);
         this.meshGroup.position.copy(this.worldPos);
@@ -870,7 +884,7 @@ export class NPCInteraction implements Interactable {
       return;
     }
 
-    if (playerNearby && playerPos && !this.hasActivePath()) {
+    if (playerNearby && playerPos && !this.hasActivePath() && !this.isInEscalatorTransit()) {
       const pDx = playerPos.x - this.worldPos.x;
       const pDz = playerPos.z - this.worldPos.z;
       if (Math.hypot(pDx, pDz) > 0.05) {
@@ -932,8 +946,21 @@ export class NPCInteraction implements Interactable {
     }
   }
 
+  /**
+   * Escalator transit zone: the slope/atrium void plus both landings
+   * (F2 top z -1.6..1.4, F1 bottom z 12.6..15.0). NPCs must never idle,
+   * chat, or freeze facing the player here — it blocks the escalator exit.
+   */
+  isInEscalatorTransit(pos: THREE.Vector3 = this.worldPos): boolean {
+    if (pos.x <= 19.4 || pos.x >= 29.6) return false;
+    if (pos.z > 1.4 && pos.z < 12.6) return true; // slope / atrium void
+    if (pos.y > 4.5 && pos.z >= -1.6 && pos.z <= 1.4) return true; // F2 landing
+    if (pos.y < 1.3 && pos.z >= 12.6 && pos.z <= 15.0) return true; // F1 landing
+    return false;
+  }
+
   private inAtriumTransitBox(pos: THREE.Vector3): boolean {
-    return pos.x > 19.4 && pos.x < 29.6 && pos.z > 1.4 && pos.z < 12.6;
+    return this.isInEscalatorTransit(pos);
   }
 
   private canChatWith(other: NPCInteraction): boolean {
@@ -1192,6 +1219,10 @@ export class NPCInteraction implements Interactable {
     playerPos?: THREE.Vector3,
     otherNpcs?: readonly NPCInteraction[],
   ): void {
+    if (this.isInEscalatorTransit()) {
+      this.roamDepartDelay = 0;
+      this.roamPause = 0;
+    }
     if (this.roamDepartDelay > 0) {
       this.roamDepartDelay -= dt;
       this.meshGroup.position.copy(this.worldPos);
@@ -1207,7 +1238,7 @@ export class NPCInteraction implements Interactable {
     if (this.roamRoute.length === 0) {
       const goal = this.pickRoamGoal();
       if (!goal || !this.startRoamTo(goal)) {
-        this.roamPause = 1 + Math.random() * 2;
+        this.roamPause = this.isInEscalatorTransit() ? 0.2 : 1 + Math.random() * 2;
         this.meshGroup.position.copy(this.worldPos);
         this.applyArticulatedPose('idle', dt, 0);
         return;
@@ -1282,7 +1313,11 @@ export class NPCInteraction implements Interactable {
       goalId !== null &&
       (goalId.includes('queue') || goalId.includes('seat-approach') || goalId === 'f1-checkout-east');
     this.clearRoamRoute();
-    this.roamPause = routine ? 6 + Math.random() * 6 : randomNaturalPause();
+    this.roamPause = this.isInEscalatorTransit()
+      ? 0
+      : routine
+        ? 6 + Math.random() * 6
+        : randomNaturalPause();
     this.meshGroup.position.copy(this.worldPos);
     this.syncCollider();
   }
@@ -1312,9 +1347,10 @@ export class NPCInteraction implements Interactable {
       }
     }
     // Graceful give-up: pause briefly and choose somewhere else.
-    // No teleport recovery for ordinary stuck cases.
+    // No teleport recovery for ordinary stuck cases. In escalator transit
+    // repath immediately instead of pausing on the landing.
     this.clearRoamRoute();
-    this.roamPause = 1 + Math.random() * 1.5;
+    this.roamPause = this.isInEscalatorTransit() ? 0 : 1 + Math.random() * 1.5;
   }
 
   private updateEscalatorRide(
