@@ -19,6 +19,7 @@ import {
   type DialogueLine,
   type DialogueManager,
 } from './DialogueManager';
+import { NpcBrain, sharedPoiReservations } from './NpcBrain';
 
 export interface NpcDefinition {
   id: string;
@@ -55,6 +56,7 @@ export interface NpcRoamState {
   chattingWith: string | null;
   chatTimeLeft: number;
   chatCooldowns: Record<string, number>;
+  brainState?: string;
 }
 
 interface RoamStep {
@@ -156,6 +158,8 @@ export class NPCInteraction implements Interactable {
   private readonly chatCooldowns = new Map<string, number>();
   private readonly chatCounts = new Map<string, number>();
   private stallTimer = 0;
+  readonly brain: NpcBrain;
+  private playerNearbyTimer = 0;
   private patrolStallTimer = 0;
   private startleTimer = 0;
   private lastPlayerPos: THREE.Vector3 | null = null;
@@ -181,6 +185,7 @@ export class NPCInteraction implements Interactable {
     this.patrolSpeed = def.patrolSpeed ?? 1.5;
     this.pinned = def.pinned ?? false;
     this.freeRoam = def.freeRoam ?? false;
+    this.brain = new NpcBrain(def.id, this.freeRoam ? 'friend' : 'staff');
     this.interactionPoint = def.interactionPoint?.clone() ?? null;
 
     const visualConfig: NpcVisualConfig = {
@@ -231,6 +236,7 @@ export class NPCInteraction implements Interactable {
     const wasEnabled = this.patrolEnabled;
     this.patrolEnabled = enabled;
     if (!enabled && wasEnabled) {
+      this.brain.interrupt('scripted');
       this.cancelChat();
       this.clearRoamRoute();
       this.clearPath();
@@ -250,6 +256,7 @@ export class NPCInteraction implements Interactable {
   }
 
   setPath(points: readonly THREE.Vector3[], onArrive?: () => void, speed = 2.15): void {
+    this.brain.interrupt('scripted');
     this.cancelChat();
     this.clearRoamRoute();
     this.seated = false;
@@ -513,6 +520,9 @@ export class NPCInteraction implements Interactable {
   }
 
   onInteract(): void {
+    // Player dialogue preempts ambient life and releases any chat
+    // partner back to the scheduler immediately (reported freeze).
+    this.brain.interrupt('dialogue-with-player');
     this.cancelChat();
     this.patrolPause = randomNaturalPause();
     this.clearPath();
@@ -756,8 +766,15 @@ export class NPCInteraction implements Interactable {
       return;
     }
 
-    if (this.freeRoam && this.patrolEnabled && !this.dialogue.isActive()) {
+    const dialogueSpeaker =
+      this.dialogue.isActive() &&
+      (this.dialogue.getState().npcName === this.npcName ||
+        (dialogueClearance !== null &&
+          dialogueClearance !== undefined &&
+          this.isDialogueSpeaker(dialogueClearance)));
+    if (this.freeRoam && this.patrolEnabled && !dialogueSpeaker) {
       this.tickChatCooldowns(dt);
+      this.brain.tick(dt);
       // ...unless this NPC is the active dialogue speaker: he stays put
       // for the conversation even if it happens on a landing.
       const inTransit =
@@ -774,14 +791,21 @@ export class NPCInteraction implements Interactable {
       // In escalator transit (riding or on a landing) the NPC keeps walking
       // even when Kfir is close: freezing to face him there deadlocks the
       // landing, with the conveyor pushing Kfir into the NPC indefinitely.
-      if (!playerNearby || inTransit) {
-        if (!inTransit) {
+      // Standing near Kfir is a brief courtesy pause, never a freeze:
+      // after a few seconds the scheduler takes over again. This is the
+      // reported bug — two friends left motionless after Kfir talked to
+      // the third and walked away with him.
+      this.playerNearbyTimer = playerNearby && !inTransit ? this.playerNearbyTimer + dt : 0;
+      const courtesyPause = playerNearby && !inTransit && this.playerNearbyTimer < 3.5;
+      if (!courtesyPause) {
+        if (!inTransit && !playerNearby) {
           this.maybeStartChanceChat(dt, otherNpcs);
           if (this.chatPartner) {
             this.updateChat(dt);
             return;
           }
         }
+        this.brain.enter(this.isRidingEscalator() ? 'escalator-transit' : 'walk-to');
         this.updateRoam(dt, playerPos, otherNpcs);
         return;
       }
@@ -915,6 +939,7 @@ export class NPCInteraction implements Interactable {
       chattingWith: this.chatPartner?.id ?? null,
       chatTimeLeft: Math.max(0, this.chatTimer),
       chatCooldowns: Object.fromEntries(this.chatCooldowns),
+      brainState: this.brain.state,
     };
   }
 
@@ -924,6 +949,7 @@ export class NPCInteraction implements Interactable {
   }
 
   private clearRoamRoute(): void {
+    sharedPoiReservations.release(this.id);
     this.roamGoalNodeId = null;
     this.roamGoalZone = null;
     this.roamRoute = [];
@@ -992,9 +1018,13 @@ export class NPCInteraction implements Interactable {
     if (!this.canChatWith(other)) return false;
     const duration = durationSec ?? 4 + Math.random() * 4;
     this.chatPartner = other;
-    this.chatTimer = duration;
+    this.chatTimer = Math.min(duration, 8);
     other.chatPartner = this;
-    other.chatTimer = duration;
+    other.chatTimer = this.chatTimer;
+    this.brain.partnerId = other.id;
+    other.brain.partnerId = this.id;
+    this.brain.enter('chat');
+    other.brain.enter('chat');
     this.roamSpeedCur = 0;
     other.roamSpeedCur = 0;
     return true;
@@ -1016,13 +1046,17 @@ export class NPCInteraction implements Interactable {
 
   private cancelChat(): void {
     const partner = this.chatPartner;
+    this.brain.partnerId = null;
     if (!partner) return;
     this.chatPartner = null;
     this.chatTimer = 0;
     if (partner.chatPartner === this) {
       partner.chatPartner = null;
       partner.chatTimer = 0;
-      partner.roamPause = Math.max(partner.roamPause, 0.8);
+      partner.brain.releaseToScheduler();
+      // Released partners resume within a second, not after a long pause.
+      partner.roamPause = Math.min(partner.roamPause, 0.6);
+      partner.playerNearbyTimer = 99; // courtesy pause already served
     }
   }
 
@@ -1039,6 +1073,8 @@ export class NPCInteraction implements Interactable {
     this.chatTimer = 0;
     partner.chatPartner = null;
     partner.chatTimer = 0;
+    this.brain.partnerId = null;
+    partner.brain.partnerId = null;
     // Disperse to goals well away from each other; stagger departure.
     this.clearRoamRoute();
     partner.clearRoamRoute();
@@ -1088,6 +1124,10 @@ export class NPCInteraction implements Interactable {
     const wantOtherFloor = Math.random() < 0.38;
     const filtered = candidates.filter((node) => {
       if (node.id === this.lastRoamGoalId || node.id === excludeId) return false;
+      if (
+        sharedPoiReservations.holderCount(node.id) >= sharedPoiReservations.capacityOf(node.id) &&
+        sharedPoiReservations.reservedPoi(this.id) !== node.id
+      ) return false;
       const dist = Math.hypot(node.position.x - this.worldPos.x, node.position.z - this.worldPos.z);
       if (node.floor === this.floor && dist < 3.2) return false;
       if (avoidPos) {
@@ -1204,6 +1244,7 @@ export class NPCInteraction implements Interactable {
       from = target.clone();
     }
     if (steps.length === 0) steps.push({ position: goalNode.position.clone(), kind: 'walk' });
+    if (!sharedPoiReservations.tryReserve(this.id, nodeId)) return false;
     this.roamGoalNodeId = nodeId;
     this.roamGoalZone = goalNode.zone ?? null;
     this.roamRoute = steps;

@@ -186,8 +186,8 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
     );
     let stallExitedEvents = 0;
     bus.on('restroom:stallExited', () => stallExitedEvents++);
-    let fartHeardEvents = 0;
-    bus.on('restroom:fartHeard', () => fartHeardEvents++);
+    let fartEchoEvents = 0;
+    bus.on('restroom:fartEcho', () => fartEchoEvents++);
     const f2FloorState = {
       committedFloor: 2 as const,
       onTransition: false,
@@ -261,7 +261,7 @@ describe('Floor 2 Showroom Upgrades, Restaurant, Restrooms & Russian Cleaner Eas
       maxZ = Math.max(maxZ, pose.z);
       maxY = Math.max(maxY, pose.y);
     }
-    expect(fartHeardEvents).toBe(1);
+    expect(fartEchoEvents).toBe(1);
     expect(widestX).toBeLessThan(33); // pulled out west of the restroom entrance
     // Framing stays inside the store: pulling further south/higher showed
     // blue escalator/signage and void beyond the walls (player report).

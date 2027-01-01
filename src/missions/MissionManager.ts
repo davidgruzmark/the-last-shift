@@ -323,6 +323,7 @@ export class MissionManager {
       const { version: _v, savedAt: _s, ...preserved } = this.savedCampaignBeforeTest;
       return preserved;
     }
+    const shiranBreakInState = this.phone.getShiranBreakInState();
     return {
       campaignRevision: CAMPAIGN_REVISION,
       missionIndex: this.missionIndex,
@@ -336,8 +337,27 @@ export class MissionManager {
       stellaTakenHome: this.stellaTakenHome || undefined,
       m0StoppedSuspects: extra?.m0StoppedSuspects ?? [],
       m8NeutralizedIntruders: extra?.m8NeutralizedIntruders ?? [],
+      shiranBreakInState:
+        shiranBreakInState === 'none' ? undefined : shiranBreakInState,
       controlRoomLockState: this.controlRoomLockState,
     };
+  }
+
+  /**
+   * Shiran's break-in message follows campaign progress, never the other
+   * way round: before mission-08 is completed it does not exist (even if
+   * a save or snapshot claims otherwise); after completion it is pending
+   * until answered, across reloads.
+   */
+  private reconcileShiranBreakInState(data: CampaignSaveData): void {
+    if (!this.completedMissionIds.has('mission-08')) {
+      this.phone.restoreShiranBreakInState('none');
+      return;
+    }
+    const state =
+      data.shiranBreakInState ??
+      (this.phone.getShiranBreakInState() === 'answered' ? 'answered' : 'pending');
+    this.phone.restoreShiranBreakInState(state);
   }
 
   restoreSaveState(data: CampaignSaveData): boolean {
@@ -418,9 +438,12 @@ export class MissionManager {
       this.missionIndex = -1;
       this.objectiveIndex = 0;
       this.status = 'idle';
+      this.reconcileShiranBreakInState(data);
       this.activateMission(0);
       return true;
     }
+
+    this.reconcileShiranBreakInState(data);
 
     let resolvedIdx =
       data.activeMissionId !== undefined
@@ -512,6 +535,7 @@ export class MissionManager {
         this.completedMissionIds.add(currentId);
       }
       this.status = 'idle';
+      this.reconcileShiranBreakInState(data);
       this.activateMission(this.missions.findIndex((m) => m.id === 'mission-09'));
       return true;
     }
@@ -581,6 +605,7 @@ export class MissionManager {
     this.perfumeChoice = null;
     this.stellaTakenHome = false;
     this.resetLiorRunState();
+    this.phone.restoreShiranBreakInState('none');
     this.completedMissionIds.clear();
     this.completedSubTargets.clear();
     this.clearAllNpcOverrides();
@@ -2022,7 +2047,8 @@ export class MissionManager {
       this.phone.deliverShiranMilestone('m7-complete');
       this.phone.deliverFriendsMilestone('m7-complete');
     } else if (mission.id === 'mission-08') {
-      this.phone.deliverShiranMilestone('m8-complete');
+      // Shiran hears about the break-in only now that it is over (09:30).
+      this.phone.deliverShiranBreakInMessage();
       this.phone.deliverFriendsMilestone('m8-complete');
     }
 

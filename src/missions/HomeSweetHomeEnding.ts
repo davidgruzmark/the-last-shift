@@ -4,7 +4,6 @@ import { sfx } from '../audio/SoundEffects';
 import { i18n } from '../i18n/LocalizationManager';
 import type { DialogueManager } from '../npcs/DialogueManager';
 import type { PhoneManager } from '../ui/PhoneManager';
-import { CALL_SCENARIOS } from '../ui/PhoneManager';
 import type { EndingUI } from '../ui/EndingUI';
 import {
   getHomeEntertainment,
@@ -26,8 +25,6 @@ export type EndingPhase =
   | 'tvPlay'
   | 'pullback'
   | 'complete'
-  | 'call'
-  | 'hangup'
   | 'end'
   | 'done';
 
@@ -79,8 +76,6 @@ const SEATED_PHASES: ReadonlySet<EndingPhase> = new Set<EndingPhase>([
   'tvPlay',
   'pullback',
   'complete',
-  'call',
-  'hangup',
   'end',
 ]);
 
@@ -264,8 +259,8 @@ function samplePath(path: WalkPath, progress: number, outPos: THREE.Vector3): nu
 
 /**
  * In-engine HOME SWEET HOME cinematic: door, dialogue, kitchen beat, couch walk,
- * beer + PS5 power-on, TV gameplay reveal, complete cards, IKEA Security call,
- * then THE END.
+ * beer + PS5 power-on, TV gameplay reveal, complete card, then THE END.
+ * No incoming IKEA-security call at the end (David cut it).
  */
 export class HomeSweetHomeEnding {
   private readonly deps: HomeSweetHomeEndingDeps;
@@ -274,7 +269,6 @@ export class HomeSweetHomeEnding {
   private elapsed = 0;
   private sceneTime = 0;
   private dialogueStarted = false;
-  private callStarted = false;
   private finished = false;
   private ps5Powered = false;
   private blackoutRequested = false;
@@ -309,7 +303,6 @@ export class HomeSweetHomeEnding {
     this.elapsed = 0;
     this.sceneTime = 0;
     this.dialogueStarted = false;
-    this.callStarted = false;
     this.finished = false;
     this.ps5Powered = false;
     this.blackoutRequested = false;
@@ -475,25 +468,8 @@ export class HomeSweetHomeEnding {
       if (this.elapsed >= 1.7) this.enterPhase('complete');
     } else if (this.phase === 'complete') {
       this.deps.endingUI.showComplete();
-      if (this.elapsed >= 2.4) this.enterPhase('call');
-    } else if (this.phase === 'call') {
-      this.deps.endingUI.showCall();
-      if (!this.callStarted) {
-        this.callStarted = true;
-        this.deps.phone.triggerIncomingCall({
-          ...CALL_SCENARIOS.ikea_security,
-        });
-      }
-      this.deps.kfirRig.headGroup.rotation.y = 0.55;
-      if (this.elapsed >= 1.8) this.enterPhase('hangup');
-    } else if (this.phase === 'hangup') {
-      const lookShiran = this.elapsed > 0.7;
-      this.deps.kfirRig.headGroup.rotation.y = lookShiran ? -0.7 : 0.55;
-      if (this.elapsed > 1.3) {
-        if (this.deps.phone.getActiveCall()) this.deps.phone.declineCall();
-        if (this.deps.phone.isOpen()) this.deps.phone.closePhone();
-      }
-      if (this.elapsed >= 2.0) this.enterPhase('end');
+      // Straight to THE END: no incoming IKEA-security call.
+      if (this.elapsed >= 2.4) this.enterPhase('end');
     } else if (this.phase === 'end') {
       this.deps.endingUI.showTheEnd();
       if (this.elapsed >= 3.4 && !this.finished) {
@@ -528,7 +504,7 @@ export class HomeSweetHomeEnding {
     if (!this.isActive()) return;
     if (this.deps.dialogue.isActive()) this.deps.dialogue.close();
     if (this.deps.phone.getActiveCall()) this.deps.phone.declineCall();
-    if (this.deps.phone.isOpen()) this.deps.phone.closePhone();
+    if (this.deps.phone.isOpen()) this.deps.phone.closePhone(true);
     if (this.blackoutRequested) {
       this.blackoutRequested = false;
       this.deps.fadeFromBlack?.(0.4);
@@ -888,11 +864,8 @@ export class HomeSweetHomeEnding {
     rig.root.position.copy(KFIR_SEAT);
     rig.root.rotation.y = Math.PI / 2;
     this.applySeatedRig(rig, spec);
-    // Preserve the scripted phone-call head turn during call/hangup phases.
-    if (this.phase !== 'call' && this.phase !== 'hangup') {
-      rig.headGroup.rotation.x = 0.04 + (animate ? Math.sin(phaseT * 1.3) * 0.015 : 0);
-      rig.headGroup.rotation.y = -0.16 + (animate ? Math.sin(phaseT * 0.7) * 0.02 : 0);
-    }
+    rig.headGroup.rotation.x = 0.04 + (animate ? Math.sin(phaseT * 1.3) * 0.015 : 0);
+    rig.headGroup.rotation.y = -0.16 + (animate ? Math.sin(phaseT * 0.7) * 0.02 : 0);
     this.placeBeerOnTable();
     this.placeControllerBetweenHands(1);
   }
@@ -948,8 +921,8 @@ export class HomeSweetHomeEnding {
     const upX = -Math.sin(tilt);
     const upY = Math.cos(tilt);
     const held = this.tmpVecB.set(
-      hand.x - upX * 0.09,
-      hand.y - upY * 0.09,
+      hand.x - upX * 0.13,
+      hand.y - upY * 0.13,
       hand.z,
     );
     const world = held.clone().lerp(HOME_ENTERTAINMENT_ANCHORS.beerTable, 1 - handWeight);

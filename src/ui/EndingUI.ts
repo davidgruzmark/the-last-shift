@@ -2,13 +2,13 @@ import type { EventBus, GameEvents } from '../core/EventBus';
 import { i18n } from '../i18n/LocalizationManager';
 
 /**
- * Full-screen HOME SWEET HOME cards: mission complete, IKEA Security ring, THE END.
+ * Full-screen HOME SWEET HOME cards: mission complete, THE END.
  */
 export class EndingUI {
   private readonly root: HTMLElement;
   private readonly cardEl: HTMLElement;
   private unsubLang: (() => void) | null = null;
-  private mode: 'hidden' | 'complete' | 'call' | 'end' = 'hidden';
+  private mode: 'hidden' | 'complete' | 'end' = 'hidden';
 
   constructor(hudRoot: HTMLElement, eventBus: EventBus<GameEvents>) {
     this.root = document.createElement('div');
@@ -32,10 +32,6 @@ export class EndingUI {
     this.refresh();
   }
 
-  showCall(): void {
-    this.mode = 'call';
-    this.refresh();
-  }
 
   showTheEnd(): void {
     this.mode = 'end';
@@ -67,11 +63,6 @@ export class EndingUI {
       kicker.textContent = i18n.t('ending.missionCompleted');
       title.textContent = i18n.t('ending.survived');
       sub.textContent = i18n.t('ending.respect');
-    } else if (this.mode === 'call') {
-      kicker.textContent = i18n.t('ending.incoming');
-      title.textContent = i18n.t('call.ikeaSecurity.caller');
-      // No subtitle on the final card (the urgent-line text was cut).
-      sub.textContent = '';
     } else if (this.mode === 'end') {
       kicker.textContent = '';
       title.textContent = i18n.t('ending.theEnd');

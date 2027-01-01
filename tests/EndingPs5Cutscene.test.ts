@@ -330,16 +330,14 @@ describe('Shiran home entertainment rig and PS5 ending cutscene', () => {
     expect(fadeFromBlack).toHaveBeenLastCalledWith(0.6);
 
     advanceTo('complete');
-    advanceTo('call');
-    // Scripted phone-call head turn survives the held-pose refresh.
-    kfirRig.headGroup.rotation.y = 0.55;
+    // No incoming IKEA-security call: complete goes straight to THE END.
+    expect(phone.getActiveCall()).toBeNull();
     ending.applyHeldPoses();
     expect(kfirRig.hips.position.y).toBeCloseTo(0.51, 4);
-    expect(kfirRig.headGroup.rotation.y).toBeCloseTo(0.55, 4);
     expect(shiranHips.position.y).toBeLessThan(0.55);
 
-    advanceTo('hangup');
     advanceTo('end');
+    expect(phone.getActiveCall()).toBeNull();
     expect(ending.isHoldingTheEnd()).toBe(true);
     step(3.5);
     expect(finished).toBe(1);

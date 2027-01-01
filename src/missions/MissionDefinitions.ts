@@ -138,7 +138,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'Okay. Now the Stella I bought on the way here goes in the staff fridge — cold by clock-out.',
+              text: 'Okay. Now the beer I bought on the way here goes in the staff fridge — cold by clock-out.',
               textKey: 'm11.done.1',
             },
           ],
@@ -147,7 +147,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm11-put-stella-fridge',
         type: 'interact',
-        title: 'Put the Stella you bought on the way to work in the Floor 3 staff fridge ([E])',
+        title: 'Put the beer you bought on the way to work in the Floor 3 staff fridge ([E])',
         titleKey: 'm11.obj.stellaFridge',
         targetId: 'fridge-put-stella',
         targetPos: WORLD_ANCHORS.floor3.secretFridge.position.clone(),
@@ -160,7 +160,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
             {
               speaker: 'KFIR',
               speakerKey: 'speaker.KFIR',
-              text: 'There. Stella in the fridge, chilling until clock-out. Nobody touches it. Now we can start the shift.',
+              text: 'There. Beer in the fridge, chilling until clock-out. Nobody touches it. Now we can start the shift.',
               textKey: 'm11.stellaFridge.done.1',
             },
           ],
@@ -168,7 +168,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       },
     ],
     reward: {},
-    completionMessage: 'Perfume applied, Stella chilling. Shift officially started at 06:00.',
+    completionMessage: 'Perfume applied, beer chilling. Shift officially started at 06:00.',
     completionMessageKey: 'm11.complete',
   },
   {
@@ -1425,7 +1425,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
         {
           speaker: 'KFIR',
           speakerKey: 'speaker.KFIR',
-          text: 'Heading back to the Control Room terminal right now. Sidearm is ready in case they are still inside.',
+          text: 'Heading back to the Control Room terminal right now. Pistol is ready in case they are still inside.',
           textKey: 'm8.open.3',
         },
       ],
@@ -1602,7 +1602,7 @@ export const ALL_CAMPAIGN_MISSIONS: readonly MissionDefinition[] = [
       {
         id: 'm9-take-stella',
         type: 'collect',
-        title: 'Take your cold Stella Artois from the Floor 3 staff fridge before driving home',
+        title: 'Take your cold beer from the Floor 3 staff fridge before driving home',
         titleKey: 'm9.obj.stella',
         targetId: 'beer-stella-artois',
         targetPos: WORLD_ANCHORS.floor3.secretFridge.position.clone(),

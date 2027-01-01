@@ -439,7 +439,7 @@ body.slowmo-active::after {
 /* Unobtrusive Bottom Pointer Prompt */
 .hud-pointer-prompt {
   position: absolute;
-  bottom: 16px;
+  bottom: 112px;
   left: 50%;
   transform: translateX(-50%);
   padding: 5px 12px;
@@ -3801,4 +3801,50 @@ body.onboarding-active #minimap-layer {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.35s ease;
+}
+
+
+.phone-required-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  background: #171c24;
+  border-top: 1px solid #2b313c;
+  flex-shrink: 0;
+}
+.phone-required-reply.hidden { display: none; }
+.phone-required-reply-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--ikea-yellow);
+}
+.phone-required-reply-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: start;
+  appearance: none;
+  border: 1px solid #3d4553;
+  background: #0b0d10;
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  padding: 7px 10px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.phone-required-reply-btn:hover,
+.phone-required-reply-btn:focus-visible {
+  border-color: var(--ikea-yellow);
+  background: #1c222b;
+}
+.phone-required-reply-btn kbd {
+  font-size: 10px;
+  font-weight: 800;
+  border: 1px solid #3d4553;
+  padding: 1px 5px;
+  border-radius: 2px;
+  color: var(--ikea-yellow);
 }

@@ -151,8 +151,8 @@ export interface GameEvents {
   };
   'mission:scriptEvent': { eventId: string };
   'restroom:stallEntered': Record<string, never>;
-  /** The stall fart carries across the store; customers react in shock. */
-  'restroom:fartHeard': Record<string, never>;
+  /** Store-POV reveal: distant fart echo lands, everyone stops/turns. */
+  'restroom:fartEcho': Record<string, never>;
   'restroom:stallClosed': Record<string, never>;
   'restroom:stallExited': Record<string, never>;
   'restroom:autoWashHands': Record<string, never>;

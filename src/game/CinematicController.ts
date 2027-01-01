@@ -582,8 +582,27 @@ export class CinematicController {
       return candidates.find((c) => !tooCloseToOther(c)) ?? candidates[0];
     }
 
+    // Score by how much of the speaker's frame is actually visible, not
+    // just the centre ray: at the perfume drawer the centre ray grazed
+    // the cabinet corner while the cabinet slab filled the screen and
+    // hid Kfir. Sample head/chest/shoulder points around the lookAt.
+    const frameSamples = [
+      lookAt.clone(),
+      lookAt.clone().addScaledVector(right, 0.42),
+      lookAt.clone().addScaledVector(right, -0.42),
+      lookAt.clone().add(new THREE.Vector3(0, 0.28, 0)),
+      lookAt.clone().add(new THREE.Vector3(0, -0.5, 0)),
+    ];
+    const visibleFraction = (pos: THREE.Vector3): number => {
+      let clear = 0;
+      for (const sample of frameSamples) {
+        if (collision.hasLineOfSight(pos, sample)) clear++;
+      }
+      return clear / frameSamples.length;
+    };
+
     let bestClamped: THREE.Vector3 | null = null;
-    let bestClearance = -1;
+    let bestScore = -1;
 
     for (const desired of candidates) {
       if (tooCloseToOther(desired)) continue;
@@ -592,12 +611,25 @@ export class CinematicController {
       // leaving it inside the geometry. Clamping before the wall and
       // scoring by clearance lets a wider-angle candidate win instead.
       const clamped = collision.raycastCamera(lookAt, desired, 0.22, 0.3);
-      if (clamped.distanceTo(desired) < 0.025) {
+      if (tooCloseToOther(clamped)) continue;
+      const clearance = clamped.distanceTo(lookAt);
+      const visible = visibleFraction(clamped);
+      const unobstructed = clamped.distanceTo(desired) < 0.025;
+      // Frontness: a pure side profile (Maya regression) must not beat a
+      // slightly closer 3/4-front view just because it is fully clear.
+      const frontness =
+        clearance > 0.01
+          ? ((clamped.x - lookAt.x) * forward.x + (clamped.z - lookAt.z) * forward.z) /
+            clearance
+          : 0;
+      // First fully-clear, usable-distance, front-facing candidate in
+      // preference order wins; occluded/side ones never short-circuit.
+      if (unobstructed && visible >= 1 && clearance >= 1.35 && frontness > 0.42) {
         return clamped;
       }
-      const clearance = clamped.distanceTo(lookAt);
-      if (clearance > bestClearance && !tooCloseToOther(clamped)) {
-        bestClearance = clearance;
+      const score = visible * 20 + Math.min(clearance, 2.6) * 1.5 + frontness * 0.8;
+      if (score > bestScore) {
+        bestScore = score;
         bestClamped = clamped;
       }
     }
@@ -797,6 +829,15 @@ export class CinematicController {
       this.camLookAt.lerp(targetFrame.lookAt, blend);
     }
 
+    // Never let the blend path carry the camera through geometry (the
+    // perfume-cabinet slab filled the frame mid-glide): clamp the live
+    // position against colliders from the lookAt point every frame.
+    const blendCollision = this.getCollision();
+    if (blendCollision) {
+      this.camPos.copy(
+        blendCollision.raycastCamera(this.camLookAt, this.camPos, 0.22, 0.3),
+      );
+    }
     this.deps.thirdPersonCamera.applyCinematic(this.camPos, this.camLookAt);
 
     // Ride the fill light with the camera so the speaker stays lit even

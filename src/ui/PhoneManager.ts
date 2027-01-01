@@ -43,12 +43,28 @@ export const CALL_SCENARIOS = {
   },
 } as const;
 
+export const SHIRAN_REQUIRED_REPLY_MESSAGE_KEY = 'shiran.msg.m8';
+export const SHIRAN_REQUIRED_REPLY_OPTION_KEYS = [
+  'shiran.reply.m8.1',
+  'shiran.reply.m8.2',
+  'shiran.reply.m8.3',
+] as const;
+export const SHIRAN_RELIEVED_REPLY_KEY = 'shiran.msg.m8.relief';
+/**
+ * Shiran only hears about the break-in once it is over: MissionManager
+ * delivers this message when mission-08 (Security Breach, 09:30 slot)
+ * completes. It is deliberately NOT in the generic milestone map below,
+ * so no generic milestone call can seed it at shift start.
+ */
+export const SHIRAN_BREAK_IN_MILESTONE_ID = 'm8-complete';
+export const SHIRAN_BREAK_IN_ARRIVAL_TIME = '09:30';
+export type ShiranBreakInState = 'none' | 'pending' | 'answered';
+
 const SHIRAN_MILESTONE_KEYS: Record<string, string> = {
   'm2-complete': 'shiran.msg.m2',
   'm4-complete': 'shiran.msg.m4',
   'm5-complete': 'shiran.msg.m5',
   'm7-complete': 'shiran.msg.m7',
-  'm8-complete': 'shiran.msg.m8',
   'm9-trigger': 'shiran.msg.m9',
 };
 
@@ -111,6 +127,8 @@ export interface PhoneSnapshot {
   sentMilestones: string[];
   sentGroupEvents: string[];
   pendingGroupQueue: Array<{ remainingSec: number; memberId: FriendMemberId; textKey: string }>;
+  shiranBreakInAnswered?: boolean;
+  pendingShiranReliefSec?: number | null;
 }
 
 /**
@@ -130,6 +148,8 @@ export class PhoneManager {
   private activeCallOptions: IncomingCallOptions | null = null;
   private callStatus: 'ringing' | 'connected' | null = null;
   private openedForCall = false;
+  private shiranBreakInAnswered = false;
+  private pendingShiranReliefSec: number | null = null;
   private readonly eventBus?: EventBus<GameEvents>;
   private clockProvider?: () => string;
 
@@ -183,16 +203,42 @@ export class PhoneManager {
     return this.activeThread;
   }
 
-  setActiveThread(threadId: PhoneThreadId): void {
-    this.activeThread = threadId;
-    if (this.open) {
-      for (const msg of this.messages) {
-        if (msg.threadId === threadId) {
-          msg.read = true;
-        }
-      }
+  setActiveThread(threadId: PhoneThreadId): boolean {
+    // Once Kfir is looking at Shiran's break-in message he has to answer
+    // it before wandering off to another thread.
+    if (this.open && this.activeThread === 'shiran' && threadId !== 'shiran' && this.hasPendingShiranReply()) {
+      return false;
     }
+    this.activeThread = threadId;
+    if (this.open) this.markThreadRead(threadId);
     this.emitState(null);
+    return true;
+  }
+
+  private markThreadRead(threadId: PhoneThreadId): void {
+    for (const msg of this.messages) {
+      if (msg.threadId !== threadId) continue;
+      // The required-reply badge clears only when Kfir actually answers.
+      if (msg.textKey === SHIRAN_REQUIRED_REPLY_MESSAGE_KEY && !this.shiranBreakInAnswered) continue;
+      msg.read = true;
+    }
+  }
+
+  hasPendingShiranReply(): boolean {
+    return (
+      !this.shiranBreakInAnswered &&
+      this.messages.some(
+        (m) => m.threadId === 'shiran' && m.direction === 'incoming' && m.textKey === SHIRAN_REQUIRED_REPLY_MESSAGE_KEY,
+      )
+    );
+  }
+
+  getRequiredShiranReplyOptions(): readonly string[] {
+    return this.hasPendingShiranReply() ? SHIRAN_REQUIRED_REPLY_OPTION_KEYS : [];
+  }
+
+  canClosePhone(): boolean {
+    return !(this.open && this.activeThread === 'shiran' && this.hasPendingShiranReply());
   }
 
   getMessages(threadId?: PhoneThreadId): readonly PhoneMessage[] {
@@ -226,6 +272,25 @@ export class PhoneManager {
     senderKey?: string,
     senderId?: PhoneMessage['senderId'],
   ): PhoneMessage {
+    // The break-in message may only arrive via deliverShiranBreakInMessage
+    // (after mission-08 completes); a generic receive can never seed it.
+    if (
+      textKey === SHIRAN_REQUIRED_REPLY_MESSAGE_KEY &&
+      !this.sentMilestones.has(SHIRAN_BREAK_IN_MILESTONE_ID)
+    ) {
+      return {
+        id: `msg-${++this.msgCounter}`,
+        threadId,
+        sender,
+        senderId,
+        senderKey,
+        direction: 'incoming',
+        text,
+        textKey,
+        time,
+        read: true,
+      };
+    }
     const msg: PhoneMessage = {
       id: `msg-${++this.msgCounter}`,
       threadId,
@@ -236,7 +301,10 @@ export class PhoneManager {
       text,
       textKey,
       time,
-      read: this.open && this.activeThread === threadId,
+      read:
+        this.open &&
+        this.activeThread === threadId &&
+        !(textKey === SHIRAN_REQUIRED_REPLY_MESSAGE_KEY && !this.shiranBreakInAnswered),
     };
     this.messages.push(msg);
     const displaySender =
@@ -280,7 +348,24 @@ export class PhoneManager {
    * Advances staggered group chat delivery timers cleanly in real time.
    */
   update(dt: number): void {
-    if (dt <= 0 || this.pendingGroupQueue.length === 0) return;
+    if (dt <= 0) return;
+    if (this.pendingShiranReliefSec !== null) {
+      this.pendingShiranReliefSec -= dt;
+      if (this.pendingShiranReliefSec <= 0) {
+        this.pendingShiranReliefSec = null;
+        this.receiveMessage(
+          'SHIRAN',
+          i18n.t(SHIRAN_RELIEVED_REPLY_KEY),
+          this.formatNow(),
+          true,
+          'shiran',
+          SHIRAN_RELIEVED_REPLY_KEY,
+          'phone.contact.shiranName',
+          'shiran',
+        );
+      }
+    }
+    if (this.pendingGroupQueue.length === 0) return;
     for (let i = this.pendingGroupQueue.length - 1; i >= 0; i--) {
       this.pendingGroupQueue[i].remainingSec -= dt;
       if (this.pendingGroupQueue[i].remainingSec <= 0) {
@@ -329,12 +414,117 @@ export class PhoneManager {
     return this.sentMilestones.has(milestoneId);
   }
 
+  /**
+   * The one and only arrival path for Shiran's break-in message: called by
+   * MissionManager when the Security Breach mission completes. Timestamped
+   * with the breach slot (09:30), never the shift-start clock.
+   */
+  deliverShiranBreakInMessage(
+    time: string = SHIRAN_BREAK_IN_ARRIVAL_TIME,
+  ): PhoneMessage | null {
+    if (
+      this.sentMilestones.has(SHIRAN_BREAK_IN_MILESTONE_ID) ||
+      this.messages.some((m) => m.textKey === SHIRAN_REQUIRED_REPLY_MESSAGE_KEY)
+    ) {
+      return null;
+    }
+    this.sentMilestones.add(SHIRAN_BREAK_IN_MILESTONE_ID);
+    return this.receiveMessage(
+      'SHIRAN',
+      i18n.t(SHIRAN_REQUIRED_REPLY_MESSAGE_KEY),
+      time,
+      true,
+      'shiran',
+      SHIRAN_REQUIRED_REPLY_MESSAGE_KEY,
+      'phone.contact.shiranName',
+      'shiran',
+    );
+  }
+
+  getShiranBreakInState(): ShiranBreakInState {
+    if (!this.sentMilestones.has(SHIRAN_BREAK_IN_MILESTONE_ID)) return 'none';
+    return this.shiranBreakInAnswered ? 'answered' : 'pending';
+  }
+
+  /**
+   * Reconciles the break-in thread with campaign progress on save/load:
+   * 'none' (breach not completed yet) strips any seeded copy so it can
+   * never appear before the break-in; 'pending'/'answered' restore the
+   * message at its 09:30 arrival time after the breach.
+   */
+  restoreShiranBreakInState(state: ShiranBreakInState): void {
+    if (state === 'none') {
+      this.stripShiranBreakInMessages();
+      this.sentMilestones.delete(SHIRAN_BREAK_IN_MILESTONE_ID);
+      this.shiranBreakInAnswered = false;
+      this.pendingShiranReliefSec = null;
+    } else {
+      this.sentMilestones.add(SHIRAN_BREAK_IN_MILESTONE_ID);
+      this.shiranBreakInAnswered = state === 'answered';
+      this.ensureShiranBreakInMessage(state === 'answered');
+      if (state === 'answered') this.pendingShiranReliefSec = null;
+    }
+    this.emitState(null);
+  }
+
+  private stripShiranBreakInMessages(): void {
+    const replyKeys: readonly string[] = SHIRAN_REQUIRED_REPLY_OPTION_KEYS;
+    this.messages = this.messages.filter(
+      (m) =>
+        m.textKey !== SHIRAN_REQUIRED_REPLY_MESSAGE_KEY &&
+        m.textKey !== SHIRAN_RELIEVED_REPLY_KEY &&
+        !(m.textKey !== undefined && replyKeys.includes(m.textKey)),
+    );
+  }
+
+  private ensureShiranBreakInMessage(read: boolean): void {
+    const existing = this.messages.find(
+      (m) => m.textKey === SHIRAN_REQUIRED_REPLY_MESSAGE_KEY,
+    );
+    if (existing) {
+      existing.time = SHIRAN_BREAK_IN_ARRIVAL_TIME;
+      existing.read = read;
+      return;
+    }
+    this.messages.push({
+      id: `msg-${++this.msgCounter}`,
+      threadId: 'shiran',
+      sender: 'SHIRAN',
+      senderId: 'shiran',
+      senderKey: 'phone.contact.shiranName',
+      direction: 'incoming',
+      text: i18n.t(SHIRAN_REQUIRED_REPLY_MESSAGE_KEY),
+      textKey: SHIRAN_REQUIRED_REPLY_MESSAGE_KEY,
+      time: SHIRAN_BREAK_IN_ARRIVAL_TIME,
+      read,
+    });
+  }
+
   sendReply(text: string): PhoneMessage | null {
     const trimmed = text.trim();
     if (!trimmed) return null;
+    const answersShiran = this.activeThread === 'shiran' && this.hasPendingShiranReply();
     const msg = this.addOutgoing('KFIR', trimmed, this.formatNow(), this.activeThread);
+    if (answersShiran) this.completeShiranRequiredReply();
     this.emitState(null);
     return msg;
+  }
+
+  sendRequiredShiranReply(optionKey: string): PhoneMessage | null {
+    if (!this.hasPendingShiranReply()) return null;
+    if (!(SHIRAN_REQUIRED_REPLY_OPTION_KEYS as readonly string[]).includes(optionKey)) return null;
+    const msg = this.addOutgoing('KFIR', i18n.t(optionKey), this.formatNow(), 'shiran', optionKey);
+    this.completeShiranRequiredReply();
+    this.emitState(null);
+    return msg;
+  }
+
+  private completeShiranRequiredReply(): void {
+    this.shiranBreakInAnswered = true;
+    for (const msg of this.messages) {
+      if (msg.textKey === SHIRAN_REQUIRED_REPLY_MESSAGE_KEY) msg.read = true;
+    }
+    if (this.pendingShiranReliefSec === null) this.pendingShiranReliefSec = 1.4;
   }
 
   // --- Reusable Incoming Call API (kept completely separate from chat history) ---
@@ -393,22 +583,22 @@ export class PhoneManager {
   openPhone(): void {
     this.openedForCall = false;
     this.open = true;
-    for (const msg of this.messages) {
-      if (msg.threadId === this.activeThread) {
-        msg.read = true;
-      }
-    }
+    // An unanswered break-in message from Shiran is the first thing he sees.
+    if (this.hasPendingShiranReply()) this.activeThread = 'shiran';
+    this.markThreadRead(this.activeThread);
     this.emitState(null);
   }
 
-  closePhone(): void {
+  closePhone(force = false): boolean {
+    if (!force && !this.canClosePhone()) return false;
     if (this.activeCallOptions) {
       this.endCall();
     }
-    if (!this.open) return;
+    if (!this.open) return true;
     this.open = false;
     this.openedForCall = false;
     this.emitState(null);
+    return true;
   }
 
   private closeIfOpenedForCall(): void {
@@ -431,14 +621,17 @@ export class PhoneManager {
     text: string,
     time: string,
     threadId: PhoneThreadId,
+    textKey?: string,
   ): PhoneMessage {
     const msg: PhoneMessage = {
       id: `msg-${++this.msgCounter}`,
       threadId,
       sender,
+      senderId: 'kfir',
       senderKey: 'speaker.KFIR',
       direction: 'outgoing',
       text,
+      textKey,
       time,
       read: true,
     };
@@ -468,6 +661,8 @@ export class PhoneManager {
       sentMilestones: Array.from(this.sentMilestones),
       sentGroupEvents: Array.from(this.sentGroupEvents),
       pendingGroupQueue: this.pendingGroupQueue.map((q) => ({ ...q })),
+      shiranBreakInAnswered: this.shiranBreakInAnswered,
+      pendingShiranReliefSec: this.pendingShiranReliefSec,
     };
   }
 
@@ -481,6 +676,26 @@ export class PhoneManager {
     for (const id of snap.sentGroupEvents) this.sentGroupEvents.add(id);
     this.pendingGroupQueue.length = 0;
     for (const q of snap.pendingGroupQueue) this.pendingGroupQueue.push({ ...q });
+    this.shiranBreakInAnswered =
+      snap.shiranBreakInAnswered ??
+      this.messages.some(
+        (m) =>
+          m.direction === 'outgoing' &&
+          m.textKey !== undefined &&
+          (SHIRAN_REQUIRED_REPLY_OPTION_KEYS as readonly string[]).includes(m.textKey),
+      );
+    this.pendingShiranReliefSec = snap.pendingShiranReliefSec ?? null;
+    // A snapshot that never recorded the m8 milestone cannot contain the
+    // break-in message: strip any seeded copy so restoring a pre-breach
+    // snapshot never resurrects it. A recorded milestone restores the
+    // message at its arrival time, pending until answered.
+    if (!this.sentMilestones.has(SHIRAN_BREAK_IN_MILESTONE_ID)) {
+      this.stripShiranBreakInMessages();
+      this.shiranBreakInAnswered = false;
+      this.pendingShiranReliefSec = null;
+    } else {
+      this.ensureShiranBreakInMessage(this.shiranBreakInAnswered);
+    }
     this.activeCallOptions = null;
     this.callStatus = null;
     this.open = false;

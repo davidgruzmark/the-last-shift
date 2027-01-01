@@ -35,6 +35,11 @@ import { IKEA_COLORS, PARKING_ROAD_EXIT, WORLD_ZONES } from '../config/constants
 import type { CollisionManager } from './CollisionManager';
 import { buildExteriorEmergencyStairwell } from './EmergencyStairwellBuilder';
 import { addBox, addWallSegment, createCanvasSignMaterial, placeProp } from './WorldGeometryHelpers';
+import {
+  ESCALATOR_STEP_INCLINE,
+  ESCALATOR_STEP_LOOP_LEN,
+  escalatorStepPose,
+} from './NavGraph';
 
 const FLOOR2_HEIGHT = 5.8;
 const STORE_TWO_STORY_HEIGHT = 10.6;
@@ -531,7 +536,7 @@ function buildVerticalHub(
   });
 
   // Animated Escalator Trusses, Moving Stepped Treads, and Clear Up/Down Directional Arrows
-  const stepCount = 26;
+  const stepCount = 30;
   const upTreads: THREE.Mesh[] = [];
   const downTreads: THREE.Mesh[] = [];
   const upNoses: THREE.Mesh[] = [];
@@ -555,22 +560,32 @@ function buildVerticalHub(
     hub.add(soffit);
 
     for (let s = 0; s < stepCount; s++) {
-      const t = (s + 0.5) / stepCount;
+      const pose = escalatorStepPose((s / stepCount) * ESCALATOR_STEP_LOOP_LEN);
       const tread = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.12, 0.42), palette.metalGrey);
       tread.name = `EscalatorStep_${isUp ? 'Up' : 'Down'}_${s}`;
-      tread.position.set(ex, t * rise - 0.05, maxZ - t * run);
+      tread.position.set(ex, pose.y - 0.06, pose.z);
+      tread.visible = pose.visible;
       tread.receiveShadow = true;
 
-      const nose = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.025, 0.04), noseMat);
-      nose.position.set(ex, t * rise + 0.015, maxZ - t * run + (isUp ? 0.19 : -0.19));
-
-      hub.add(tread, nose);
+      // Yellow demarcation on BOTH tread edges, both directions: the
+      // down escalator previously hid its only strip on the far edge and
+      // read as plain stairs from the F1 landing.
+      const noses: THREE.Mesh[] = [];
+      for (const edge of [0.17, -0.17]) {
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.028, 0.07), noseMat);
+        nose.name = `EscalatorNose_${isUp ? 'Up' : 'Down'}_${s}_${edge > 0 ? 'S' : 'N'}`;
+        nose.position.set(ex, pose.y + 0.004, pose.z + edge);
+        nose.visible = pose.visible;
+        noses.push(nose);
+        hub.add(nose);
+      }
+      hub.add(tread);
       if (isUp) {
         upTreads.push(tread);
-        upNoses.push(nose);
+        upNoses.push(...noses);
       } else {
         downTreads.push(tread);
-        downNoses.push(nose);
+        downNoses.push(...noses);
       }
     }
 
@@ -587,39 +602,63 @@ function buildVerticalHub(
     const topPlate = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.028, 0.52), plateMat);
     topPlate.position.set(ex, rise + 0.015, minZ - 0.28);
     hub.add(bottomPlate, topPlate);
+    for (const [plateY, plateZ] of [[0.02, maxZ + 0.02], [rise + 0.02, minZ - 0.02]] as const) {
+      const comb = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.03, 0.3), brushedMat);
+      comb.name = `EscalatorComb_${isUp ? 'Up' : 'Down'}`;
+      comb.position.set(ex, plateY, plateZ);
+      hub.add(comb);
+    }
 
     const signMat = isUp ? upSignMat : downSignMat;
-    const addArrowPost = (name: string, x: number, yBase: number, z: number) => {
+    // Direction signs mount on the OUTER balustrade line, board running
+    // along z (not across the walkway) and bottom edge above head height.
+    // The old post at x=25.85 put the DOWN board across the stair lane at
+    // head height, clipping Kfir at the escalator exit. No sign collision.
+    const addArrowSign = (name: string, x: number, yBase: number, z: number) => {
       const signGroup = new THREE.Group();
       signGroup.name = name;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.8, 6), brushedMat);
-      post.position.y = 0.9;
-      const board = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.46, 0.06), signMat);
-      board.position.y = 1.95;
-      signGroup.add(post, board);
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.5), brushedMat);
+      bracket.position.set(0, 2.32, 0);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.86), signMat);
+      board.position.y = 2.08;
+      signGroup.add(bracket, board);
       signGroup.position.set(x, yBase, z);
       hub.add(signGroup);
     };
 
-    const signX = isUp ? 20.32 : 25.85;
-    addArrowPost(isUp ? 'EscalatorSign_Up_F1' : 'EscalatorSign_Down_F1', signX, 0, maxZ + 0.24);
-    addArrowPost(isUp ? 'EscalatorSign_Up_F2' : 'EscalatorSign_Down_F2', signX, rise, minZ - 0.24);
+    const signX = isUp ? 20.18 : 23.0;
+    addArrowSign(isUp ? 'EscalatorSign_Up_F1' : 'EscalatorSign_Down_F1', signX, 0, maxZ + 0.55);
+    addArrowSign(isUp ? 'EscalatorSign_Up_F2' : 'EscalatorSign_Down_F2', signX, rise, minZ - 0.55);
   });
 
   // Live continuous step animation synchronized with escalatorSpeed (1.8 m/s across 10m run = 0.18/s)
-  let stepPhase = 0;
-  const phaseRate = escalatorSpeed / run;
-  worldRoot.userData.updateEscalators = (dt: number): void => {
-    stepPhase = (stepPhase + dt * phaseRate) % 1;
+  // Steps travel the full loop: flat out of the bottom plate, incline,
+  // flat into the top plate, hidden return. Arc speed matches the
+  // conveyor's horizontal speed on the incline.
+  let stepDistance = 0;
+  const arcSpeed = escalatorSpeed * (ESCALATOR_STEP_INCLINE / run);
+  const placeSteps = (
+    treads: THREE.Mesh[],
+    noses: THREE.Mesh[],
+    x: number,
+    offset: number,
+  ): void => {
     for (let s = 0; s < stepCount; s++) {
-      const tUp = ((s + 0.5) / stepCount + stepPhase) % 1;
-      upTreads[s].position.set(21.6, tUp * rise - 0.05, maxZ - tUp * run);
-      upNoses[s].position.set(21.6, tUp * rise + 0.015, maxZ - tUp * run + 0.19);
-
-      const tDown = (((s + 0.5) / stepCount - stepPhase) % 1 + 1) % 1;
-      downTreads[s].position.set(24.4, tDown * rise - 0.05, maxZ - tDown * run);
-      downNoses[s].position.set(24.4, tDown * rise + 0.015, maxZ - tDown * run - 0.19);
+      const pose = escalatorStepPose(
+        (s / stepCount) * ESCALATOR_STEP_LOOP_LEN + offset,
+      );
+      treads[s].position.set(x, pose.y - 0.06, pose.z);
+      treads[s].visible = pose.visible;
+      noses[s * 2].position.set(x, pose.y + 0.004, pose.z + 0.17);
+      noses[s * 2].visible = pose.visible;
+      noses[s * 2 + 1].position.set(x, pose.y + 0.004, pose.z - 0.17);
+      noses[s * 2 + 1].visible = pose.visible;
     }
+  };
+  worldRoot.userData.updateEscalators = (dt: number): void => {
+    stepDistance = (stepDistance + dt * arcSpeed) % ESCALATOR_STEP_LOOP_LEN;
+    placeSteps(upTreads, upNoses, 21.6, stepDistance);
+    placeSteps(downTreads, downNoses, 24.4, -stepDistance);
   };
 
   // Wide Architectural Staircase Visual Treads (x = 27.9)

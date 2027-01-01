@@ -546,8 +546,9 @@ export class CustomerAISystem {
    */
   private readonly shockExtras: Array<{
     rig: NpcModelResult;
-    mark: THREE.Group;
     phase: number;
+    /** Head yaw (local) that points the face at the restroom entrance. */
+    headYawToRestroom: number;
   }> = [];
   private shockTimer = 0;
   private shockElapsed = 0;
@@ -738,13 +739,6 @@ export class CustomerAISystem {
 
     // Staged shock extras west of the Floor 2 restroom entrance (x=35),
     // facing it. Hidden until the fart cutaway; see triggerFartShock.
-    const shockMarkMat = new THREE.MeshStandardMaterial({
-      color: 0xffd21f,
-      emissive: 0x8a6d00,
-      emissiveIntensity: 0.55,
-      roughness: 0.4,
-      flatShading: true,
-    });
     const shockSpots: Array<{
       x: number;
       z: number;
@@ -814,18 +808,17 @@ export class CustomerAISystem {
         rig.root.userData.shockCart = cart;
         this.group.add(cart);
       }
-      // Chunky "!" above the head: bar + dot, readable at cutaway distance.
-      const mark = new THREE.Group();
-      mark.name = `FartShockMark_${idx}`;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.11), shockMarkMat);
-      bar.position.y = 0.16;
-      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), shockMarkMat);
-      dot.position.y = -0.14;
-      mark.add(bar, dot);
-      mark.position.set(spot.x, 5.8 + 2.15, spot.z);
-      mark.visible = false;
-      this.group.add(mark);
-      this.shockExtras.push({ rig, mark, phase: idx * 1.37 });
+      // No floating "!" marks (overkill): the reaction is the freeze,
+      // hands to mouth/nose, and heads turning toward the restrooms.
+      // Extras stand at varied angles so the head turn reads; body yaw
+      // is offset from the restroom direction, heads turn to it.
+      const bodyYaw = yaw + (idx % 2 === 0 ? 0.85 : -0.7);
+      rig.root.rotation.y = bodyYaw;
+      this.shockExtras.push({
+        rig,
+        phase: idx * 1.37,
+        headYawToRestroom: yaw - bodyYaw,
+      });
     });
   }
 
@@ -835,7 +828,6 @@ export class CustomerAISystem {
     this.shockElapsed = 0;
     for (const extra of this.shockExtras) {
       extra.rig.root.visible = true;
-      extra.mark.visible = true;
       const cart = extra.rig.root.userData.shockCart as THREE.Group | undefined;
       if (cart) cart.visible = true;
     }
@@ -849,7 +841,7 @@ export class CustomerAISystem {
     return this.shockExtras.filter((e) => e.rig.root.visible).length;
   }
 
-  private applyShockPose(rig: NpcModelResult, elapsed: number, phase: number): void {
+  private applyShockPose(rig: NpcModelResult, elapsed: number, phase: number, headYaw = 0): void {
     // Startled hop in the first beat, then frozen: hands to mouth/nose,
     // head pulled back, slight tremble. One pose, held — the joke is the
     // whole store stopping, not a dance.
@@ -862,7 +854,12 @@ export class CustomerAISystem {
     rig.rightLeg.rotation.x = -0.12;
     rig.leftKnee.rotation.x = 0.08;
     rig.rightKnee.rotation.x = 0.08;
-    rig.headGroup.rotation.set(-0.22, tremble * 2, 0.06);
+    // Heads turn toward the restrooms over the first beat of the echo,
+    // then hold. Clamped so it reads as a head turn, not an owl.
+    const turnK = THREE.MathUtils.clamp(elapsed / 0.45, 0, 1);
+    const easedTurn = turnK * turnK * (3 - 2 * turnK);
+    const clampedHeadYaw = THREE.MathUtils.clamp(headYaw, -1.0, 1.0);
+    rig.headGroup.rotation.set(-0.22, clampedHeadYaw * easedTurn + tremble * 2, 0.06);
   }
 
   getCustomerCount(): number {
@@ -994,18 +991,14 @@ export class CustomerAISystem {
       this.shockElapsed += safeDt;
       const done = this.shockTimer <= 0;
       for (const extra of this.shockExtras) {
-        this.applyShockPose(extra.rig, this.shockElapsed, extra.phase);
-        // "!" pops in staggered, then holds.
-        const pop = THREE.MathUtils.clamp(
-          (this.shockElapsed - extra.phase * 0.09) / 0.18,
-          0,
-          1,
+        this.applyShockPose(
+          extra.rig,
+          this.shockElapsed,
+          extra.phase,
+          extra.headYawToRestroom,
         );
-        extra.mark.scale.setScalar(Math.max(0.001, pop));
-        extra.mark.rotation.y = Math.sin(this.shockElapsed * 3 + extra.phase) * 0.25;
         if (done) {
           extra.rig.root.visible = false;
-          extra.mark.visible = false;
           const cart = extra.rig.root.userData.shockCart as THREE.Group | undefined;
           if (cart) cart.visible = false;
         }
@@ -1021,13 +1014,27 @@ export class CustomerAISystem {
           }
           if (!actor.seated) {
             const targetYaw = Math.atan2(35.0 - actor.position.x, 17.2 - actor.position.z);
-            actor.facingYaw = lerpAngle(actor.facingYaw, targetYaw, Math.min(1, 7 * safeDt), 3.2 * safeDt);
+            // Head turns first/fast toward the restrooms; body follows
+            // partway. The relative head yaw is what reads on camera.
+            let headRel = targetYaw - actor.facingYaw;
+            while (headRel > Math.PI) headRel -= Math.PI * 2;
+            while (headRel < -Math.PI) headRel += Math.PI * 2;
+            actor.facingYaw = lerpAngle(actor.facingYaw, targetYaw, Math.min(1, 2.2 * safeDt), 1.1 * safeDt);
             actor.rig.root.rotation.y = actor.facingYaw;
-            this.applyShockPose(actor.rig, this.shockElapsed, actor.headSwayPhase);
+            this.applyShockPose(actor.rig, this.shockElapsed, actor.headSwayPhase, headRel);
           } else {
             actor.rig.leftArm.rotation.set(-2.4, 0, -0.5);
             actor.rig.rightArm.rotation.set(-2.4, 0, 0.5);
-            actor.rig.headGroup.rotation.set(-0.25, 0, 0);
+            const seatYaw = Math.atan2(35.0 - actor.position.x, 17.2 - actor.position.z);
+            let headRel = seatYaw - actor.facingYaw;
+            while (headRel > Math.PI) headRel -= Math.PI * 2;
+            while (headRel < -Math.PI) headRel += Math.PI * 2;
+            const turnK = THREE.MathUtils.clamp(this.shockElapsed / 0.45, 0, 1);
+            actor.rig.headGroup.rotation.set(
+              -0.25,
+              THREE.MathUtils.clamp(headRel, -1.0, 1.0) * turnK,
+              0,
+            );
           }
         }
         return;
@@ -1832,6 +1839,14 @@ export class CustomerAISystem {
     const xBlend = Math.min(1, actor.escalatorProgress / 0.14);
     const x = start.x + (laneX - start.x) * xBlend;
     actor.position.set(x, escalatorSurfaceY(z), z);
+    if (actor.cartGroup) {
+      // Cart rides the step ahead of the customer; leaving it at the
+      // landing produced the black box spilling onto the exit.
+      const cartZ = z + (isUp ? -0.85 : 0.85);
+      actor.cartPosition.set(laneX, escalatorSurfaceY(cartZ), cartZ);
+      actor.cartGroup.position.copy(actor.cartPosition);
+      actor.cartGroup.rotation.y = isUp ? Math.PI : 0;
+    }
     actor.facingYaw = lerpAngle(actor.facingYaw, isUp ? Math.PI : 0, Math.min(1, 4 * dt), 2.5 * dt);
     actor.rig.root.position.copy(actor.position);
     actor.rig.root.rotation.y = actor.facingYaw;

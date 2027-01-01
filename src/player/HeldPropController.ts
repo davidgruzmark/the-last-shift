@@ -6,6 +6,7 @@ import {
   type PerfumeSprayChoice,
 } from '../assets/collectibles/PerfumeBottleModel';
 import { sfx } from '../audio/SoundEffects';
+import { createBeerModel } from '../assets/collectibles/BeerModel';
 
 export type HeldPropId = 'none' | 'radio' | 'phone' | 'bag' | 'coffee' | 'perfume';
 export type { PerfumeSprayChoice };
@@ -41,6 +42,13 @@ export function resolveHeldProp(request: HeldPropRequest): HeldPropId {
   if (request.bag && !request.gunDrawn) return 'bag';
   if (request.coffee && !request.gunDrawn) return 'coffee';
   return 'none';
+}
+
+/** Which hand carries the supermarket bag given the primary held prop. */
+export function resolveGroceryBagHand(prop: HeldPropId): 'left' | 'right' {
+  // The walkie-talkie lives in the left hand, so the bag swaps right for
+  // radio scenes; perfume/phone/coffee/gun use the right, bag stays left.
+  return prop === 'radio' ? 'right' : 'left';
 }
 
 /** Live perfume-spray scene state, driven by MissionPropsController's timer. */
@@ -286,6 +294,45 @@ export function buildWoltBag(scale = 1): THREE.Group {
   return group;
 }
 
+
+/**
+ * Supermarket shopping bag with the beer Kfir bought on the way to work:
+ * white plastic bag, carry handles meeting at the grip (group origin),
+ * bottle neck/label sticking out of the top at believable scale
+ * (bottle ~0.33m tall, same scale as the ending couch beer).
+ */
+export function buildSupermarketBag(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'kfir-supermarket-bag';
+  const plastic = mat(0xf5f2ea, 0.85);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.34, 0.17), plastic);
+  body.position.y = -0.24;
+  const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.045, 0.18), mat(0xe7e1d2, 0.85));
+  cuff.position.y = -0.085;
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.302, 0.07, 0.172), mat(0x2e7d32, 0.7));
+  stripe.position.y = -0.3;
+  group.add(body, cuff, stripe);
+  const handleMat = mat(0xe7e1d2, 0.85);
+  for (const side of [-1, 1]) {
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.1, 0.018), handleMat);
+    handle.position.set(side * 0.075, -0.02, 0);
+    handle.rotation.z = side * -0.55;
+    group.add(handle);
+  }
+  // Beer bottle inside: body hidden in the bag, shoulder/neck/cap and the
+  // top of the label above the rim so it reads as a beer in a bag.
+  const beer = createBeerModel('stella-artois').group;
+  beer.name = 'supermarket-bag-beer';
+  beer.scale.setScalar(0.62);
+  beer.position.set(0.03, -0.34, 0);
+  beer.rotation.z = 0.06;
+  group.add(beer);
+  group.traverse((child) => {
+    if (child instanceof THREE.Mesh) child.castShadow = true;
+  });
+  return group;
+}
+
 /** Soft radial sprite so mist particles render as round puffs, not squares. */
 function createMistSpriteTexture(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
@@ -319,6 +366,10 @@ export class HeldPropController {
   private readonly phoneProp: THREE.Group;
   private readonly bagProp: THREE.Group;
   private readonly coffeeProp: THREE.Group;
+  private readonly groceryBagLeft: THREE.Group;
+  private readonly groceryBagRight: THREE.Group;
+  private groceryBagVisible = false;
+  private groceryBagHand: 'left' | 'right' | null = null;
   private readonly perfumeProps: Record<PerfumeSprayChoice, THREE.Group>;
   private perfumeChoice: PerfumeSprayChoice | null = null;
   private perfumePuffsFired = 0;
@@ -371,6 +422,20 @@ export class HeldPropController {
     this.coffeeProp.scale.setScalar(1.3);
     this.coffeeProp.visible = false;
     rig.rightForearm.add(this.coffeeProp);
+
+    // Supermarket bag rides whichever forearm is free (see
+    // resolveGroceryBagHand); counter-rotations mirror the Wolt bag pose
+    // so it hangs plumb from the grip in either hand.
+    this.groceryBagLeft = buildSupermarketBag();
+    this.groceryBagLeft.position.set(0, -0.29, 0.01);
+    this.groceryBagLeft.rotation.set(0.563, -0.084, -0.17);
+    this.groceryBagLeft.visible = false;
+    rig.leftForearm.add(this.groceryBagLeft);
+    this.groceryBagRight = buildSupermarketBag();
+    this.groceryBagRight.position.set(0, -0.29, 0.01);
+    this.groceryBagRight.rotation.set(0.563, 0.084, 0.17);
+    this.groceryBagRight.visible = false;
+    rig.rightForearm.add(this.groceryBagRight);
     // Perfume bottles ride the right hand at the same scale as the drawer
     // bottles (0.68) so pickup/put-back reads as the same physical bottle.
     // The counter-rotation was solved against the spray pose so the bottle
@@ -478,6 +543,14 @@ export class HeldPropController {
     return this.bagProp.visible;
   }
 
+  isGroceryBagVisible(): boolean {
+    return this.groceryBagVisible;
+  }
+
+  getGroceryBagHand(): 'left' | 'right' | null {
+    return this.groceryBagHand;
+  }
+
   /** Which scent's bottle is in Kfir's hand right now (null when none). */
   getPerfumeChoice(): PerfumeSprayChoice | null {
     return this.current === 'perfume' ? this.perfumeChoice : null;
@@ -503,6 +576,10 @@ export class HeldPropController {
     this.phoneProp.visible = false;
     this.bagProp.visible = false;
     this.coffeeProp.visible = false;
+    this.groceryBagLeft.visible = false;
+    this.groceryBagRight.visible = false;
+    this.groceryBagVisible = false;
+    this.groceryBagHand = null;
     this.perfumeProps['acqua-di-gio'].visible = false;
     this.perfumeProps['le-male-le-parfum'].visible = false;
     this.mistPoints.visible = false;
@@ -625,8 +702,13 @@ export class HeldPropController {
     prop: HeldPropId,
     speaking = false,
     perfume?: PerfumeSprayState | null,
+    groceryBag = false,
   ): void {
     this.current = prop;
+    this.groceryBagVisible = groceryBag;
+    this.groceryBagHand = groceryBag ? resolveGroceryBagHand(prop) : null;
+    this.groceryBagLeft.visible = groceryBag && this.groceryBagHand === 'left';
+    this.groceryBagRight.visible = groceryBag && this.groceryBagHand === 'right';
     this.radioProp.visible = prop === 'radio';
     this.phoneProp.visible = prop === 'phone';
     this.bagProp.visible = prop === 'bag';
@@ -672,6 +754,21 @@ export class HeldPropController {
         : prop === 'perfume' && perfume
           ? perfumePoseAt(perfume.elapsed)
           : { ...POSES[prop] };
+    if (groceryBag) {
+      // Bag arm hangs low by the hip in the free hand; the primary prop
+      // keeps its own arm/head pose untouched.
+      if (this.groceryBagHand === 'left') {
+        target.leftX = -0.42;
+        target.leftZ = 0.14;
+        target.leftElbowX = -0.15;
+        target.leftElbowZ = 0.05;
+      } else {
+        target.rightX = POSES.bag.rightX;
+        target.rightZ = POSES.bag.rightZ;
+        target.rightElbowX = POSES.bag.rightElbowX;
+        target.rightElbowZ = POSES.bag.rightElbowZ;
+      }
+    }
     if (speaking && (prop === 'radio' || prop === 'phone')) {
       const bob = Math.sin(this.talkTime * 7.5) * 0.03;
       if (prop === 'radio') target.leftElbowX += bob;
@@ -691,7 +788,7 @@ export class HeldPropController {
       next[key] = damp(this.pose[key], target[key]);
     });
     this.pose = next;
-    if (prop === 'none') {
+    if (prop === 'none' && !groceryBag) {
       // Only unwind the joints PlayerAnimation does not own.
       this.rig.leftForearm.rotation.x = this.pose.leftElbowX;
       this.rig.leftForearm.rotation.z = this.pose.leftElbowZ;

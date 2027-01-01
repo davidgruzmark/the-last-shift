@@ -100,7 +100,7 @@ import {
   RESTROOM_CLEANER_POS,
   RESTROOM_CLEANER_YAW,
   FART_SHOCK_TOTAL_SEC,
-  FART_HEARD_AT_SEC,
+  FART_ECHO_AT_SEC,
 } from '../world/RestroomBuilder';
 import { RoadTrafficSystem } from '../world/RoadTrafficSystem';
 import { WORLD_ANCHORS } from '../world/WorldAnchors';
@@ -1085,7 +1085,7 @@ export class GameEngine {
       this.cinematicController.stopAll();
       this.dialogue.close();
       this.computer.close();
-      this.phone.closePhone();
+      this.phone.closePhone(true);
       this.collectionUI.close();
       if (this.steakMiniGame.isActive()) this.steakMiniGame.leave();
       if (this.footballMiniGame.isMatchActive() || this.footballMiniGame.isMatchEnded()) {
@@ -1773,10 +1773,11 @@ export class GameEngine {
       sfx.playQuickReverbFart();
       this.syncOverlayState();
     });
-    this.eventBus.on('restroom:fartHeard', () => {
-      // The whole store heard it: customers freeze in shock while the
-      // camera zooms out to them, and the music ducks under the silence.
-      this.customerAI.triggerFartShock(FART_SHOCK_TOTAL_SEC - FART_HEARD_AT_SEC + 0.4);
+    this.eventBus.on('restroom:fartEcho', () => {
+      // Camera is on the store POV now: the fart echoes back from afar
+      // and everyone stops and turns their head toward the restrooms.
+      sfx.playDistantFartEcho();
+      this.customerAI.triggerFartShock(FART_SHOCK_TOTAL_SEC - FART_ECHO_AT_SEC + 0.4);
       this.syncOverlayState();
     });
     this.eventBus.on('restroom:stallExited', () => this.syncOverlayState());
@@ -1813,6 +1814,8 @@ export class GameEngine {
       }
       this.lastPhoneUnread = unreadCount;
       this.state.unreadMessages = unreadCount;
+      // Persist phone-driven story state (e.g. answering Shiran) promptly.
+      this.persistCampaignState();
       this.syncOverlayState();
     });
     this.eventBus.on('phone:callChanged', () => this.syncOverlayState());
@@ -2707,7 +2710,17 @@ export class GameEngine {
       gunDrawn: this.weaponController.isDrawn(),
       coffee: this.coffeeStation.isHoldingCup() && !this.vehicleManager.isInVehicle(),
     });
-    this.heldProps.update(dt, prop, speaking, perfume);
+    // The beer bought on the way to work rides in a supermarket bag from
+    // spawn until it goes in the staff fridge (then the fridge/take-home
+    // flow owns it). Seated or gun drawn, the bag is set down out of
+    // frame and comes back when he stands / holsters.
+    const fridge = this.collectionProps.getSecretBeerFridge();
+    const groceryBag =
+      fridge?.getStellaState(this.collectibles.hasCollected('beer-stella-artois')) ===
+        'carried' &&
+      !this.playerController.isSeated() &&
+      !this.weaponController.isDrawn();
+    this.heldProps.update(dt, prop, speaking, perfume, groceryBag);
   }
 
   private capturePreTestWorldSnapshotIfNeeded(): void {
@@ -2734,7 +2747,7 @@ export class GameEngine {
     this.cinematicController.stopAll();
     this.dialogue.close();
     this.computer.close();
-    this.phone.closePhone();
+    this.phone.closePhone(true);
     this.collectionUI.close();
     this.settingsUI.close();
     if (this.steakMiniGame.isActive()) {
@@ -2866,7 +2879,7 @@ export class GameEngine {
     this.cinematicController.stopAll();
     this.dialogue.close();
     this.computer.close();
-    this.phone.closePhone();
+    this.phone.closePhone(true);
     this.collectionUI.close();
     this.settingsUI.close();
     if (this.steakMiniGame.isActive()) {
@@ -3178,7 +3191,7 @@ export class GameEngine {
     this.missionsPanel.hide();
     this.collectionUI.close();
     this.settingsUI.close();
-    this.phone.closePhone();
+    this.phone.closePhone(true);
     this.mainMenu.show(this.sessionActive || Boolean(this.saveManager.load()));
     this.stageMenuKfir();
     this.worldManager.setTimeOfDay('night');
@@ -3298,7 +3311,7 @@ export class GameEngine {
     );
     // No leftover dialogue/phone UI may sit over the cinematic.
     if (this.dialogue.isActive()) this.dialogue.close();
-    if (this.phone.isOpen()) this.phone.closePhone();
+    if (this.phone.isOpen()) this.phone.closePhone(true);
     this.heldProps.hideAll();
     this.homeEnding.start();
     this.syncOverlayState();

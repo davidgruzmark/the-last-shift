@@ -667,8 +667,10 @@ export const FART_SHOCK_HOLD_SEC = 2.4;
 export const FART_SHOCK_ZOOM_BACK_SEC = 1.3;
 export const FART_SHOCK_TOTAL_SEC =
   FART_SHOCK_BEAT_SEC + FART_SHOCK_ZOOM_OUT_SEC + FART_SHOCK_HOLD_SEC + FART_SHOCK_ZOOM_BACK_SEC;
-/** When the fart lands in the store and customers freeze (just after the sound). */
-export const FART_HEARD_AT_SEC = 0.35;
+/** When the camera reaches the store POV: the fart echoes back across
+ * the store (distant, muffled) and everyone stops and turns their head
+ * toward the restrooms. Not at the stall fart itself. */
+export const FART_ECHO_AT_SEC = FART_SHOCK_BEAT_SEC + FART_SHOCK_ZOOM_OUT_SEC;
 // Framing stays tight on the shocked customers and the restroom entrance:
 // pulling further south/higher exposed the blue escalator, WC sign and
 // restaurant band plus a wall of grey (player report, PR #12 follow-up).
@@ -721,7 +723,7 @@ export function setupRestroomInteractions(
   let doorTargetYaw = DOOR_CLOSED_YAW;
   // Seconds since the stall door closed on Kfir (fart + shock cutaway clock).
   let shockElapsed = Number.POSITIVE_INFINITY;
-  let fartHeardEmitted = false;
+  let fartEchoEmitted = false;
   const isFartShockActive = (): boolean =>
     state === 'occupied' && shockElapsed < FART_SHOCK_TOTAL_SEC;
   const doorBasePosition = doorPivot?.position.clone() ?? new THREE.Vector3(41.8, RESTROOM_FLOOR_Y + 0.18, 16.1);
@@ -993,7 +995,7 @@ export function setupRestroomInteractions(
             inStall = true;
             state = 'occupied';
             shockElapsed = 0;
-            fartHeardEmitted = false;
+            fartEchoEmitted = false;
             eventBus?.emit('restroom:stallEntered', {});
             eventBus?.emit('restroom:stallClosed', {});
           }
@@ -1023,9 +1025,9 @@ export function setupRestroomInteractions(
       }
       if (state === 'occupied') {
         shockElapsed += Math.max(0, dt);
-        if (!fartHeardEmitted && shockElapsed >= FART_HEARD_AT_SEC) {
-          fartHeardEmitted = true;
-          eventBus?.emit('restroom:fartHeard', {});
+        if (!fartEchoEmitted && shockElapsed >= FART_ECHO_AT_SEC) {
+          fartEchoEmitted = true;
+          eventBus?.emit('restroom:fartEcho', {});
         }
         playerFacingYaw = -Math.PI / 2;
         if (doorClosed && doorPivot) {
